@@ -1,0 +1,588 @@
+
+"use strict";
+
+const DEFAULT_ROLES = [
+  "Ministro de louvor","Vocal principal","Backing vocal",
+  "Violão","Guitarra","Baixo","Teclado","Piano","Bateria",
+  "Percussão","Saxofone","Violino","Técnico de som","Projeção"
+];
+
+const STORAGE_KEY = "escala_louvor_v2";
+
+let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
+let currentEventId = null;
+
+const $ = id => document.getElementById(id);
+
+function uid(){
+  return Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+}
+
+function esc(value){
+  return String(value ?? "").replace(/[&<>"']/g,c=>({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function loadDB(){
+  try{
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if(saved){
+      const data = JSON.parse(saved);
+      db.members = Array.isArray(data.members) ? data.members : [];
+      db.events = Array.isArray(data.events) ? data.events.map(e=>({
+        ...e,assignments:Array.isArray(e.assignments)?e.assignments:[]
+      })) : [];
+      db.roles = Array.isArray(data.roles) ? data.roles : [...DEFAULT_ROLES];
+    }
+  }catch(error){
+    alert("Erro ao carregar os dados salvos.");
+  }
+}
+
+function saveDB(){
+  try{
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(db));
+    renderAll();
+  }catch(error){
+    alert("Não foi possível salvar os dados. Verifique o espaço disponível.");
+  }
+}
+
+function today(){
+  const d = new Date();
+  const local = new Date(d.getTime()-d.getTimezoneOffset()*60000);
+  return local.toISOString().slice(0,10);
+}
+
+function dateLabel(date){
+  if(!date)return "";
+  return new Date(date+"T12:00:00").toLocaleDateString("pt-BR");
+}
+
+function sortedEvents(){
+  return [...db.events].sort((a,b)=>
+    (a.date+a.time).localeCompare(b.date+b.time)
+  );
+}
+
+function showDialog(id){
+  $(id).showModal();
+}
+
+function closeDialogs(){
+  document.querySelectorAll("dialog").forEach(d=>d.close());
+}
+
+document.querySelectorAll("[data-close]").forEach(button=>{
+  button.addEventListener("click",closeDialogs);
+});
+
+document.querySelectorAll("dialog").forEach(dialog=>{
+  dialog.addEventListener("click",event=>{
+    if(event.target===dialog)dialog.close();
+  });
+});
+
+// NAVEGAÇÃO
+
+function navigate(page){
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach(b=>
+    b.classList.toggle("active",b.dataset.page===page)
+  );
+
+  $(page).classList.add("active");
+
+  const titles={
+    dashboard:"Painel geral",
+    members:"Integrantes",
+    schedules:"Escalas",
+    roles:"Funções",
+    backup:"Backup e segurança"
+  };
+
+  $("page-title").textContent=titles[page];
+  renderAll();
+}
+
+document.querySelectorAll(".nav-btn").forEach(button=>{
+  button.addEventListener("click",()=>navigate(button.dataset.page));
+});
+
+// PAINEL
+
+function renderDashboard(){
+  $("stat-members").textContent=db.members.length;
+  $("stat-events").textContent=db.events.length;
+
+  const upcoming=db.events.filter(e=>e.date>=today());
+  $("stat-upcoming").textContent=upcoming.length;
+
+  $("stat-assignments").textContent=db.events.reduce(
+    (total,e)=>total+e.assignments.length,0
+  );
+
+  const events=sortedEvents().filter(e=>e.date>=today()).slice(0,5);
+
+  $("dashboard-events").innerHTML=events.length
+    ?events.map(eventCard).join("")
+    :'<div class="empty">Nenhum evento futuro cadastrado.</div>';
+
+  $("dashboard-team").innerHTML=db.members.length
+    ?db.members.slice(0,8).map(m=>`
+      <div class="assignment">
+        <strong>${esc(m.name)}</strong>
+        <span>${m.roles.map(r=>`<span class="tag">${esc(r)}</span>`).join("")}</span>
+      </div>
+    `).join("")
+    :'<div class="empty">Cadastre os primeiros integrantes.</div>';
+}
+
+// INTEGRANTES
+
+function updateFilters(){
+  const select=$("member-filter");
+  const old=select.value;
+
+  select.innerHTML='<option value="">Todas as funções</option>'+
+    db.roles.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("");
+
+  select.value=old;
+}
+
+function renderMembers(){
+  const search=$("member-search").value.toLowerCase();
+  const role=$("member-filter").value;
+
+  const list=db.members.filter(m=>
+    (m.name.toLowerCase().includes(search)||
+    (m.phone||"").includes(search)) &&
+    (!role||m.roles.includes(role))
+  );
+
+  $("members-table").innerHTML=list.length
+    ?list.map(m=>`
+      <tr>
+        <td><strong>${esc(m.name)}</strong></td>
+        <td>${esc(m.phone||"—")}</td>
+        <td>${m.roles.map(r=>`<span class="tag">${esc(r)}</span>`).join("")}</td>
+        <td><span class="tag ${m.status==="Ativo"?"green":"red"}">${esc(m.status)}</span></td>
+        <td>
+          <div class="actions">
+            <button class="btn secondary small" data-action="edit-member" data-id="${esc(m.id)}">Editar</button>
+            <button class="btn danger small" data-action="delete-member" data-id="${esc(m.id)}">Excluir</button>
+          </div>
+        </td>
+      </tr>
+    `).join("")
+    :'<tr><td colspan="5" class="empty">Nenhum integrante encontrado.</td></tr>';
+}
+
+function openMember(id=null){
+  $("member-form").reset();
+  $("member-id").value=id||"";
+  $("member-dialog-title").textContent=id?"Editar integrante":"Novo integrante";
+
+  $("role-checkboxes").innerHTML=db.roles.map(r=>`
+    <label><input type="checkbox" name="member-role" value="${esc(r)}"> ${esc(r)}</label>
+  `).join("");
+
+  if(id){
+    const m=db.members.find(x=>x.id===id);
+    if(!m)return;
+
+    $("member-name").value=m.name;
+    $("member-phone").value=m.phone||"";
+    $("member-status").value=m.status;
+    $("member-notes").value=m.notes||"";
+
+    document.querySelectorAll('[name="member-role"]').forEach(c=>{
+      c.checked=m.roles.includes(c.value);
+    });
+  }
+
+  showDialog("member-dialog");
+}
+
+$("member-form").addEventListener("submit",event=>{
+  event.preventDefault();
+
+  const id=$("member-id").value;
+  const roles=[...document.querySelectorAll('[name="member-role"]:checked')]
+    .map(c=>c.value);
+
+  if(!roles.length){
+    alert("Selecione pelo menos uma função.");
+    return;
+  }
+
+  const member={
+    id:id||uid(),
+    name:$("member-name").value.trim(),
+    phone:$("member-phone").value.trim(),
+    status:$("member-status").value,
+    roles,
+    notes:$("member-notes").value.trim()
+  };
+
+  if(!member.name)return;
+
+  if(id){
+    db.members=db.members.map(m=>m.id===id?member:m);
+  }else{
+    db.members.push(member);
+  }
+
+  closeDialogs();
+  saveDB();
+});
+
+function deleteMember(id){
+  const member=db.members.find(m=>m.id===id);
+  if(!member)return;
+
+  if(!confirm("Excluir "+member.name+"?"))return;
+
+  db.members=db.members.filter(m=>m.id!==id);
+  saveDB();
+}
+
+// EVENTOS E ESCALAS
+
+function eventCard(e){
+  return `
+    <article class="event-card">
+      <div class="event-date">${dateLabel(e.date)} · ${esc(e.time)}</div>
+      <h3>${esc(e.name)}</h3>
+      <p>${esc(e.type)} ${e.location?" · "+esc(e.location):""}</p>
+      <p>${e.assignments.length} integrante(s) escalado(s)</p>
+      <div class="actions no-print">
+        <button class="btn small" data-action="assign" data-id="${esc(e.id)}">Montar equipe</button>
+        <button class="btn secondary small" data-action="edit-event" data-id="${esc(e.id)}">Editar</button>
+        <button class="btn danger small" data-action="delete-event" data-id="${esc(e.id)}">Excluir</button>
+      </div>
+    </article>
+  `;
+}
+
+function openEvent(id=null){
+  $("event-form").reset();
+  $("event-id").value=id||"";
+  $("event-dialog-title").textContent=id?"Editar evento":"Nova escala";
+
+  if(id){
+    const e=db.events.find(x=>x.id===id);
+    if(!e)return;
+
+    $("event-name").value=e.name;
+    $("event-type").value=e.type;
+    $("event-date").value=e.date;
+    $("event-time").value=e.time;
+    $("event-location").value=e.location||"";
+    $("event-notes").value=e.notes||"";
+  }else{
+    $("event-date").value=today();
+    $("event-time").value="19:00";
+  }
+
+  showDialog("event-dialog");
+}
+
+$("event-form").addEventListener("submit",event=>{
+  event.preventDefault();
+
+  const id=$("event-id").value;
+  const old=db.events.find(e=>e.id===id);
+
+  const item={
+    id:id||uid(),
+    name:$("event-name").value.trim(),
+    type:$("event-type").value,
+    date:$("event-date").value,
+    time:$("event-time").value,
+    location:$("event-location").value.trim(),
+    notes:$("event-notes").value.trim(),
+    assignments:old?old.assignments:[]
+  };
+
+  if(!item.name)return;
+
+  if(id){
+    db.events=db.events.map(e=>e.id===id?item:e);
+  }else{
+    db.events.push(item);
+  }
+
+  closeDialogs();
+  saveDB();
+
+  if(!id)openAssignments(item.id);
+});
+
+function renderSchedules(){
+  const month=$("schedule-month").value;
+  const type=$("schedule-type").value;
+
+  const events=sortedEvents().filter(e=>
+    (!month||e.date.startsWith(month))&&
+    (!type||e.type===type)
+  );
+
+  $("schedules-list").innerHTML=events.length
+    ?events.map(eventCard).join("")
+    :'<article class="card empty">Nenhuma escala encontrada.</article>';
+}
+
+function deleteEvent(id){
+  if(!confirm("Excluir esta escala e todas as designações?"))return;
+  db.events=db.events.filter(e=>e.id!==id);
+  saveDB();
+}
+
+// MONTAGEM DA EQUIPE
+
+function openAssignments(id){
+  currentEventId=id;
+
+  const event=db.events.find(e=>e.id===id);
+  if(!event)return;
+
+  $("assign-event-info").innerHTML=
+    `<strong>${esc(event.name)}</strong><br>${dateLabel(event.date)} às ${esc(event.time)}`;
+
+  $("assign-role").innerHTML=db.roles.map(r=>
+    `<option value="${esc(r)}">${esc(r)}</option>`
+  ).join("");
+
+  $("assign-role").onchange=populateAssignmentMembers;
+
+  populateAssignmentMembers();
+  renderAssignments();
+
+  showDialog("assign-dialog");
+}
+
+function populateAssignmentMembers(){
+  const role=$("assign-role").value;
+
+  const members=db.members.filter(m=>
+    m.status==="Ativo"&&m.roles.includes(role)
+  );
+
+  $("assign-member").innerHTML=members.length
+    ?members.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")
+    :'<option value="">Nenhum integrante disponível</option>';
+}
+
+$("assign-form").addEventListener("submit",event=>{
+  event.preventDefault();
+
+  const item=db.events.find(e=>e.id===currentEventId);
+  const member=db.members.find(m=>m.id===$("assign-member").value);
+  const role=$("assign-role").value;
+
+  if(!item||!member){
+    alert("Cadastre um integrante ativo com esta função.");
+    return;
+  }
+
+  if(item.assignments.some(a=>a.memberId===member.id&&a.role===role)){
+    alert("Este integrante já está escalado nesta função.");
+    return;
+  }
+
+  const conflict=db.events.find(e=>
+    e.id!==item.id&&
+    e.date===item.date&&
+    e.time===item.time&&
+    e.assignments.some(a=>a.memberId===member.id)
+  );
+
+  if(conflict&&!confirm(
+    member.name+" já está escalado em "+conflict.name+
+    " no mesmo horário. Deseja continuar?"
+  ))return;
+
+  item.assignments.push({
+    id:uid(),
+    memberId:member.id,
+    memberName:member.name,
+    role
+  });
+
+  saveDB();
+  renderAssignments();
+  populateAssignmentMembers();
+});
+
+function renderAssignments(){
+  const item=db.events.find(e=>e.id===currentEventId);
+  if(!item)return;
+
+  $("assign-list").innerHTML=item.assignments.length
+    ?item.assignments.map(a=>`
+      <div class="assignment">
+        <div><strong>${esc(a.role)}</strong><br>${esc(a.memberName)}</div>
+        <button class="btn danger small" data-action="remove-assignment" data-id="${esc(a.id)}">Remover</button>
+      </div>
+    `).join("")
+    :'<div class="empty">Nenhum integrante escalado.</div>';
+}
+
+function removeAssignment(id){
+  const item=db.events.find(e=>e.id===currentEventId);
+  if(!item)return;
+
+  item.assignments=item.assignments.filter(a=>a.id!==id);
+  saveDB();
+  renderAssignments();
+}
+
+// FUNÇÕES E INSTRUMENTOS
+
+function renderRoles(){
+  $("roles-list").innerHTML=db.roles.map((r,i)=>`
+    <div class="assignment">
+      <span>${esc(r)}</span>
+      <button class="btn danger small" data-action="delete-role" data-id="${i}">Excluir</button>
+    </div>
+  `).join("");
+}
+
+function addRole(){
+  const role=prompt("Nome da nova função ou instrumento:");
+  if(!role||!role.trim())return;
+
+  const name=role.trim();
+
+  if(db.roles.some(r=>r.toLowerCase()===name.toLowerCase())){
+    alert("Esta função já existe.");
+    return;
+  }
+
+  db.roles.push(name);
+  saveDB();
+}
+
+function removeRole(index){
+  const role=db.roles[index];
+  if(!confirm("Remover a função "+role+"?"))return;
+
+  db.roles.splice(index,1);
+  saveDB();
+}
+
+// BACKUP
+
+function exportBackup(){
+  const blob=new Blob(
+    [JSON.stringify(db,null,2)],
+    {type:"application/json"}
+  );
+
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");
+
+  link.href=url;
+  link.download="backup-escala-louvor.json";
+  link.click();
+
+  URL.revokeObjectURL(url);
+}
+
+function importBackup(file){
+  if(!file)return;
+
+  const reader=new FileReader();
+
+  reader.onload=()=>{
+    try{
+      const data=JSON.parse(reader.result);
+
+      if(!Array.isArray(data.members)||
+         !Array.isArray(data.events)||
+         !Array.isArray(data.roles)){
+        throw new Error("Formato inválido");
+      }
+
+      if(!confirm("Restaurar backup? Os dados atuais serão substituídos."))return;
+
+      db={
+        members:data.members,
+        events:data.events.map(e=>({
+          ...e,
+          assignments:Array.isArray(e.assignments)?e.assignments:[]
+        })),
+        roles:data.roles
+      };
+
+      saveDB();
+      alert("Backup restaurado com sucesso!");
+    }catch(error){
+      alert("Arquivo de backup inválido.");
+    }
+
+    $("import-file").value="";
+  };
+
+  reader.readAsText(file);
+}
+
+function clearData(){
+  if(!confirm("Deseja apagar todos os dados?"))return;
+  if(!confirm("Esta operação não pode ser desfeita. Continuar?"))return;
+
+  db={members:[],events:[],roles:[...DEFAULT_ROLES]};
+  saveDB();
+}
+
+// AÇÕES DA INTERFACE
+
+document.addEventListener("click",event=>{
+  const button=event.target.closest("[data-action]");
+  if(!button)return;
+
+  const id=button.dataset.id;
+  const action=button.dataset.action;
+
+  switch(action){
+    case "edit-member":openMember(id);break;
+    case "delete-member":deleteMember(id);break;
+    case "assign":openAssignments(id);break;
+    case "edit-event":openEvent(id);break;
+    case "delete-event":deleteEvent(id);break;
+    case "remove-assignment":removeAssignment(id);break;
+    case "delete-role":removeRole(Number(id));break;
+  }
+});
+
+$("new-member").addEventListener("click",()=>openMember());
+$("new-event").addEventListener("click",()=>openEvent());
+$("new-event-dashboard").addEventListener("click",()=>openEvent());
+$("new-role").addEventListener("click",addRole);
+
+$("member-search").addEventListener("input",renderMembers);
+$("member-filter").addEventListener("change",renderMembers);
+$("schedule-month").addEventListener("change",renderSchedules);
+$("schedule-type").addEventListener("change",renderSchedules);
+
+$("print-schedules").addEventListener("click",()=>window.print());
+
+$("export-backup").addEventListener("click",exportBackup);
+$("import-button").addEventListener("click",()=>$("import-file").click());
+$("import-file").addEventListener("change",e=>importBackup(e.target.files[0]));
+$("clear-data").addEventListener("click",clearData);
+
+// RENDERIZAÇÃO
+
+function renderAll(){
+  updateFilters();
+  renderDashboard();
+  renderMembers();
+  renderSchedules();
+  renderRoles();
+}
+
+loadDB();
+renderAll();
