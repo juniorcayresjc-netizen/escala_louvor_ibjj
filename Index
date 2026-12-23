@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="Sistema de gestão de escalas de músicos e cantores de igrejas.">
+  <title>Escala de Louvor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo">♪ <span>ESCALA</span></div>
+    <p class="nav-title">MENU PRINCIPAL</p>
+    <nav>
+      <button class="nav-btn active" data-page="dashboard">▦ Painel</button>
+      <button class="nav-btn" data-page="members">♙ Integrantes</button>
+      <button class="nav-btn" data-page="schedules">♫ Escalas</button>
+      <button class="nav-btn" data-page="roles">⚙ Funções</button>
+      <button class="nav-btn" data-page="backup">▤ Backup</button>
+    </nav>
+    <div class="sidebar-footer">GESTÃO DO MINISTÉRIO<br>Versão 2.0</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">Painel geral</h1>
+        <p>Organização do ministério de louvor</p>
+      </div>
+      <span class="user">♪ Ministério de Louvor</span>
+    </header>
+
+    <section id="dashboard" class="page active">
+      <div class="stats">
+        <article class="card"><small>Integrantes</small><strong id="stat-members">0</strong></article>
+        <article class="card"><small>Escalas cadastradas</small><strong id="stat-events">0</strong></article>
+        <article class="card"><small>Próximas escalas</small><strong id="stat-upcoming">0</strong></article>
+        <article class="card"><small>Participações</small><strong id="stat-assignments">0</strong></article>
+      </div>
+      <article class="card">
+        <div class="section-head">
+          <h2>Próximos eventos</h2>
+          <button class="btn" id="new-event-dashboard">+ Nova escala</button>
+        </div>
+        <div id="dashboard-events"></div>
+      </article>
+      <article class="card space-top">
+        <div class="section-head"><h2>Equipe cadastrada</h2></div>
+        <div id="dashboard-team"></div>
+      </article>
+    </section>
+
+    <section id="members" class="page">
+      <div class="section-head">
+        <h2>Integrantes do ministério</h2>
+        <button class="btn" id="new-member">+ Cadastrar integrante</button>
+      </div>
+      <article class="card">
+        <div class="filters">
+          <input id="member-search" placeholder="Buscar por nome ou telefone">
+          <select id="member-filter"><option value="">Todas as funções</option></select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Nome</th><th>Telefone</th><th>Funções</th><th>Status</th><th>Ações</th></tr></thead>
+            <tbody id="members-table"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="schedules" class="page">
+      <div class="section-head">
+        <h2>Escalas</h2>
+        <div class="actions">
+          <button class="btn secondary" id="print-schedules">Imprimir</button>
+          <button class="btn" id="new-event">+ Criar escala</button>
+        </div>
+      </div>
+      <div class="filters">
+        <input type="month" id="schedule-month">
+        <select id="schedule-type">
+          <option value="">Todos os eventos</option>
+          <option>Culto</option><option>Ensaio</option>
+          <option>Vigília</option><option>Evento especial</option><option>Outro</option>
+        </select>
+      </div>
+      <div id="schedules-list"></div>
+    </section>
+
+    <section id="roles" class="page">
+      <div class="section-head">
+        <h2>Funções e instrumentos</h2>
+        <button class="btn" id="new-role">+ Nova função</button>
+      </div>
+      <article class="card">
+        <p class="muted">Funções disponíveis para cadastrar integrantes e montar escalas.</p>
+        <div id="roles-list"></div>
+      </article>
+    </section>
+
+    <section id="backup" class="page">
+      <article class="card">
+        <h2>Backup e segurança</h2>
+        <p class="muted">Exporte os dados para guardar uma cópia ou restaure um backup anterior.</p>
+        <div class="actions">
+          <button class="btn" id="export-backup">Baixar backup</button>
+          <button class="btn secondary" id="import-button">Restaurar backup</button>
+          <input type="file" id="import-file" accept=".json" hidden>
+        </div>
+        <hr>
+        <h3>Apagar dados</h3>
+        <button class="btn danger" id="clear-data">Apagar todos os dados</button>
+      </article>
+    </section>
+    <footer>ESCALA DE LOUVOR · Organização e excelência no servir.</footer>
+  </main>
+
+  <dialog id="member-dialog">
+    <form id="member-form">
+      <div class="dialog-head"><h2 id="member-dialog-title">Novo integrante</h2><button type="button" class="close" data-close>×</button></div>
+      <input type="hidden" id="member-id">
+      <label>Nome completo *</label>
+      <input id="member-name" required maxlength="80">
+      <label>Telefone</label>
+      <input id="member-phone" type="tel">
+      <label>Status</label>
+      <select id="member-status"><option>Ativo</option><option>Inativo</option></select>
+      <label>Funções e instrumentos *</label>
+      <div id="role-checkboxes" class="checkboxes"></div>
+      <label>Observações</label>
+      <textarea id="member-notes"></textarea>
+      <div class="dialog-actions"><button type="button" class="btn secondary" data-close>Cancelar</button><button class="btn">Salvar integrante</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="event-dialog">
+    <form id="event-form">
+      <div class="dialog-head"><h2 id="event-dialog-title">Nova escala</h2><button type="button" class="close" data-close>×</button></div>
+      <input type="hidden" id="event-id">
+      <label>Nome do evento *</label><input id="event-name" required>
+      <label>Tipo</label>
+      <select id="event-type"><option>Culto</option><option>Ensaio</option><option>Vigília</option><option>Evento especial</option><option>Outro</option></select>
+      <div class="two-cols">
+        <div><label>Data *</label><input id="event-date" type="date" required></div>
+        <div><label>Horário *</label><input id="event-time" type="time" required></div>
+      </div>
+      <label>Local</label><input id="event-location">
+      <label>Observações</label><textarea id="event-notes"></textarea>
+      <div class="dialog-actions"><button type="button" class="btn secondary" data-close>Cancelar</button><button class="btn">Salvar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="assign-dialog">
+    <div class="dialog-head"><h2>Montar equipe</h2><button type="button" class="close" data-close>×</button></div>
+    <div id="assign-event-info" class="notice"></div>
+    <form id="assign-form">
+      <label>Função</label><select id="assign-role" required></select>
+      <label>Integrante</label><select id="assign-member" required></select>
+      <div class="dialog-actions"><button class="btn">Adicionar à escala</button></div>
+    </form>
+    <h3>Equipe escalada</h3>
+    <div id="assign-list"></div>
+  </dialog>
+
+  <script src="script.js"></script>
+</body>
+</html>
