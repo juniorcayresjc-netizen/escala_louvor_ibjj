@@ -1,4 +1,3 @@
-
 # ♪ Escala de Louvor
 
 Sistema de gerenciamento de escalas de músicos e cantores para igrejas.
