@@ -84,6 +84,20 @@ as $$
   select member_id from public.profiles where user_id = auth.uid()
 $$;
 
+create or replace function public.member_has_event(p_event_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.assignments
+    where event_id = p_event_id
+      and member_id = public.current_member_id()
+  );
+$;
+
 alter table public.profiles enable row level security;
 alter table public.members enable row level security;
 alter table public.roles enable row level security;
@@ -141,11 +155,7 @@ create policy "admin or assigned member reads events" on public.events
 for select to authenticated
 using (
   public.is_ministry_admin()
-  or exists (
-    select 1 from public.assignments a
-    where a.event_id = events.id
-      and a.member_id = public.current_member_id()
-  )
+  or public.member_has_event(events.id)
 );
 
 drop policy if exists "admin manages events" on public.events;
@@ -160,11 +170,7 @@ for select to authenticated
 using (
   public.is_ministry_admin()
   or member_id = public.current_member_id()
-  or exists (
-    select 1 from public.assignments mine
-    where mine.event_id = assignments.event_id
-      and mine.member_id = public.current_member_id()
-  )
+  or public.member_has_event(assignments.event_id)
 );
 
 drop policy if exists "admin manages assignments" on public.assignments;
