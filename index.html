@@ -14,15 +14,12 @@
     <form id="login-form" class="auth-card">
       <div class="auth-brand">♪ ESCALA DE LOUVOR</div>
       <h1>Acesso ao aplicativo</h1>
-      <p>Entre com seu e-mail. Enviaremos um link ou código de acesso.</p>
+      <p>Entre com seu e-mail e sua senha cadastrada.</p>
       <label for="login-email">E-mail</label>
-      <input id="login-email" type="email" autocomplete="email" required placeholder="seu@email.com">
-      <button id="send-login" class="btn" type="submit">Enviar acesso por e-mail</button>
-      <div id="otp-area" hidden>
-        <label for="login-otp">Código recebido por e-mail</label>
-        <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" placeholder="Digite o código">
-        <button id="verify-otp" class="btn secondary" type="button">Confirmar código</button>
-      </div>
+      <input id="login-email" type="email" autocomplete="username" required placeholder="seu@email.com">
+      <label for="login-password">Senha</label>
+      <input id="login-password" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
+      <button id="send-login" class="btn" type="submit">Entrar</button>
       <p id="auth-message" class="auth-message" role="status"></p>
     </form>
   </section>
