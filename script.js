@@ -58,7 +58,7 @@ window.supabaseClient.auth.onAuthStateChange((event, session) => {
       return;
     }
     if (session?.user && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION")) {
-      checkAdminSession(session);
+      queueMicrotask(() => checkAdminSession(session));
     }
   });
 
