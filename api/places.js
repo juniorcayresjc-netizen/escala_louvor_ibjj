@@ -1,4 +1,4 @@
-// Pesquisa de endereços e locais usando Photon (OpenStreetMap), sem chave ou faturamento.
+// Pesquisa de endereços com Nominatim / OpenStreetMap.
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -11,36 +11,35 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const url = new URL("https://photon.komoot.io/api/");
+    const url = new URL("https://nominatim.openstreetmap.org/search");
     url.searchParams.set("q", query);
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("addressdetails", "1");
     url.searchParams.set("limit", "6");
-    url.searchParams.set("lang", "pt");
+    url.searchParams.set("countrycodes", "br");
+    url.searchParams.set("accept-language", "pt-BR");
 
-    const photonResponse = await fetch(url, {
-      headers: { "User-Agent": "EscalaDeLouvor/1.0 (local search)" }
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "EscalaDeLouvor/1.0 (https://escalalouvoribjj.vercel.app/)",
+        "Accept": "application/json"
+      }
     });
-    if (!photonResponse.ok) {
-      console.error("Photon search failed:", photonResponse.status);
-      return res.status(502).json({ error: "O serviço de pesquisa de locais está indisponível no momento." });
+
+    if (!response.ok) {
+      console.error("Nominatim search failed:", response.status);
+      return res.status(502).json({ error: "O serviço de pesquisa de endereços está temporariamente indisponível. Tente novamente em instantes." });
     }
 
-    const data = await photonResponse.json();
-    const suggestions = (data.features || []).map(feature => {
-      const p = feature.properties || {};
-      const parts = [
-        p.name,
-        p.street && p.housenumber ? p.street + ", " + p.housenumber : p.street,
-        p.suburb,
-        p.city || p.town || p.village,
-        p.state,
-        p.country
-      ].filter(Boolean);
-      return { text: [...new Set(parts)].join(", ") };
-    }).filter(item => item.text).slice(0, 6);
+    const data = await response.json();
+    const suggestions = (Array.isArray(data) ? data : [])
+      .map(item => ({ text: item.display_name }))
+      .filter(item => item.text)
+      .slice(0, 6);
 
     return res.status(200).json({ suggestions });
   } catch (error) {
-    console.error("Local search failed:", error);
-    return res.status(502).json({ error: "Não foi possível pesquisar locais agora." });
+    console.error("Nominatim request failed:", error);
+    return res.status(502).json({ error: "Não foi possível consultar os endereços agora." });
   }
 };
