@@ -975,7 +975,7 @@ function renderAll(){
 }
 
 
- // PESQUISA DE LOCAIS COM GOOGLE PLACES (via função segura da Vercel)
+ // PESQUISA DE LOCAIS (Photon / OpenStreetMap)
 const locationInput = $("event-location");
 const locationSuggestions = $("location-suggestions");
 let locationSearchTimer = null;
@@ -988,15 +988,25 @@ function hideLocationSuggestions(){
   }
 }
 
+function showLocationMessage(message){
+  if(!locationSuggestions) return;
+  locationSuggestions.innerHTML = '<div class="location-suggestion">' + esc(message) + '</div>';
+  locationSuggestions.hidden = false;
+}
+
 function showLocationSuggestions(items){
   if(!locationSuggestions) return;
+  if(!items.length){
+    showLocationMessage("Nenhum local encontrado. Tente informar outro nome ou endereço.");
+    return;
+  }
   locationSuggestions.innerHTML = items.map((item,index)=>
     `<button type="button" class="location-suggestion" role="option" data-location-index="${index}">
       <span class="location-suggestion-title">${esc(item.text)}</span>
       <small>Selecionar endereço</small>
     </button>`
   ).join("");
-  locationSuggestions.hidden = items.length === 0;
+  locationSuggestions.hidden = false;
   locationSuggestions._items = items;
 }
 
@@ -1006,6 +1016,7 @@ if(locationInput && locationSuggestions){
     clearTimeout(locationSearchTimer);
     if(locationSearchController) locationSearchController.abort();
     if(query.length<3){hideLocationSuggestions();return;}
+    showLocationMessage("Pesquisando locais...");
     locationSearchTimer=setTimeout(async()=>{
       locationSearchController=new AbortController();
       try{
@@ -1016,12 +1027,12 @@ if(locationInput && locationSuggestions){
           signal:locationSearchController.signal
         });
         const result=await response.json();
-        if(!response.ok) throw new Error(result.error||"Falha ao pesquisar locais.");
+        if(!response.ok) throw new Error(result.error||"Erro HTTP "+response.status);
         showLocationSuggestions(result.suggestions||[]);
       }catch(error){
         if(error.name!=="AbortError"){
-          console.error("Pesquisa Google Places:",error);
-          hideLocationSuggestions();
+          console.error("Pesquisa de locais:",error);
+          showLocationMessage("Não foi possível pesquisar: "+(error.message||"verifique sua conexão e tente novamente."));
         }
       }
     },350);
