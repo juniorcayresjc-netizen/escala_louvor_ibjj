@@ -198,30 +198,65 @@ async function loadCloudDirectory(){
 async function saveMemberToCloud(member,isNew){
   const client=window.supabaseClient;
   let savedMember;
-  if(isNew){
-    const {data,error}=await client.from("members").insert({
-      name:member.name,phone:member.phone,status:member.status,notes:member.notes
-    }).select("id,name,phone,status,notes").single();
-    if(error) throw error;
-    savedMember=data;
-  }else{
-    const {data,error}=await client.from("members").update({
-      name:member.name,phone:member.phone,status:member.status,notes:member.notes
-    }).eq("id",member.id).select("id,name,phone,status,notes").single();
-    if(error) throw error;
-    savedMember=data;
+  let stage="validar dados";
+
+  const isUuid=value=>typeof value==="string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+  try{
+    if(!member.name) throw new Error("O nome do integrante está vazio.");
+
+    if(isNew){
+      stage="cadastrar integrante";
+      const {data,error}=await client.from("members").insert({
+        name:member.name,phone:member.phone,status:member.status,notes:member.notes
+      }).select("id,name,phone,status,notes").single();
+      if(error) throw error;
+      savedMember=data;
+    }else{
+      stage="validar identificador do integrante";
+      if(!isUuid(member.id)) throw new Error("O identificador do integrante não é um UUID válido.");
+      stage="atualizar integrante";
+      const {data,error}=await client.from("members").update({
+        name:member.name,phone:member.phone,status:member.status,notes:member.notes
+      }).eq("id",member.id).select("id,name,phone,status,notes").single();
+      if(error) throw error;
+      savedMember=data;
+    }
+
+    if(!savedMember || !isUuid(savedMember.id)){
+      throw new Error("O banco não retornou um identificador UUID válido para o integrante.");
+    }
+
+    stage="buscar funções selecionadas";
+    const {data:roles,error:rolesError}=await client.from("roles")
+      .select("id,name").in("name",member.roles);
+    if(rolesError) throw rolesError;
+    if((roles||[]).length!==member.roles.length) {
+      throw new Error("Uma ou mais funções não foram encontradas no banco.");
+    }
+    if(roles.some(role=>!isUuid(role.id))){
+      throw new Error("O banco retornou uma função com identificador UUID inválido.");
+    }
+
+    stage="limpar funções anteriores";
+    const {error:clearError}=await client.from("member_roles").delete()
+      .eq("member_id",savedMember.id);
+    if(clearError) throw clearError;
+
+    stage="vincular funções ao integrante";
+    if(roles.length){
+      const {error:linkError}=await client.from("member_roles").insert(
+        roles.map(role=>({member_id:savedMember.id,role_id:role.id}))
+      );
+      if(linkError) throw linkError;
+    }
+
+    return {...savedMember,roles:member.roles};
+  }catch(error){
+    console.error("Falha na etapa: "+stage,error);
+    throw new Error("Etapa: "+stage+". "+(error.message || String(error)));
   }
-  const {data:roles,error:rolesError}=await client.from("roles")
-    .select("id,name").in("name",member.roles);
-  if(rolesError) throw rolesError;
-  if((roles||[]).length!==member.roles.length) throw new Error("Uma ou mais funções não foram encontradas no banco.");
-  const {error:clearError}=await client.from("member_roles").delete().eq("member_id",savedMember.id);
-  if(clearError) throw clearError;
-  const {error:linkError}=await client.from("member_roles").insert(
-    roles.map(role=>({member_id:savedMember.id,role_id:role.id}))
-  );
-  if(linkError) throw linkError;
-  return {...savedMember,roles:member.roles};
 }
 
 async function deleteMemberFromCloud(id){
