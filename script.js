@@ -799,7 +799,7 @@ function renderRoles(){
   `).join("");
 }
 
-function addRole(){
+async function addRole(){
   const role=prompt("Nome da nova função ou instrumento:");
   if(!role||!role.trim())return;
 
@@ -810,16 +810,66 @@ function addRole(){
     return;
   }
 
-  db.roles.push(name);
-  saveDB();
+  if(!cloudDirectoryReady){
+    alert("A conexão com o banco ainda não está pronta. Atualize a página e tente novamente.");
+    return;
+  }
+
+  const {error}=await window.supabaseClient.from("roles").insert({name});
+  if(error){
+    console.error("Erro ao cadastrar função:",error);
+    alert("Não foi possível cadastrar a função no banco: "+error.message);
+    return;
+  }
+
+  await loadCloudDirectory();
+  renderAll();
+  alert("Função cadastrada com sucesso!");
 }
 
-function removeRole(index){
+async function removeRole(index){
   const role=db.roles[index];
+  if(!role)return;
   if(!confirm("Remover a função "+role+"?"))return;
 
-  db.roles.splice(index,1);
-  saveDB();
+  if(!cloudDirectoryReady){
+    alert("A conexão com o banco ainda não está pronta. Atualize a página e tente novamente.");
+    return;
+  }
+
+  const client=window.supabaseClient;
+  const {data:roleRow,error:findError}=await client
+    .from("roles").select("id").eq("name",role).maybeSingle();
+  if(findError||!roleRow){
+    alert("Não foi possível localizar esta função no banco.");
+    return;
+  }
+
+  const [memberLinks,assignments]=await Promise.all([
+    client.from("member_roles").select("member_id",{count:"exact",head:true}).eq("role_id",roleRow.id),
+    client.from("assignments").select("id",{count:"exact",head:true}).eq("role_id",roleRow.id)
+  ]);
+
+  if(memberLinks.error||assignments.error){
+    const error=memberLinks.error||assignments.error;
+    alert("Não foi possível verificar o uso desta função: "+error.message);
+    return;
+  }
+
+  if((memberLinks.count||0)>0||(assignments.count||0)>0){
+    alert("Esta função está vinculada a integrantes ou escalas. Remova esses vínculos antes de excluir a função.");
+    return;
+  }
+
+  const {error:deleteError}=await client.from("roles").delete().eq("id",roleRow.id);
+  if(deleteError){
+    alert("Não foi possível excluir a função no banco: "+deleteError.message);
+    return;
+  }
+
+  await loadCloudDirectory();
+  renderAll();
+  alert("Função excluída com sucesso!");
 }
 
 // BACKUP
