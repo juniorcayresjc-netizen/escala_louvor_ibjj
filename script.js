@@ -431,7 +431,9 @@ function openMember(id=null){
 
 $("member-form").addEventListener("submit",async event=>{
   event.preventDefault();
-  const id=$("member-id").value;
+  const rawId=$("member-id").value.trim();
+  const isExistingCloudMember=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawId);
+  const id=isExistingCloudMember?rawId:"";
   const roles=[...document.querySelectorAll('[name="member-role"]:checked')].map(c=>c.value);
   if(!roles.length){alert("Selecione pelo menos uma função.");return;}
   const member={
@@ -443,8 +445,8 @@ $("member-form").addEventListener("submit",async event=>{
   if(submitButton) submitButton.disabled=true;
   try{
     if(!cloudDirectoryReady) throw new Error(cloudDirectoryError || "A conexão com o banco ainda não está pronta. Atualize a página e entre novamente.");
-    const saved=await saveMemberToCloud(member,Boolean(id));
-    if(id) db.members=db.members.map(item=>item.id===id?saved:item);
+    const saved=await saveMemberToCloud(member,!isExistingCloudMember);
+    if(isExistingCloudMember) db.members=db.members.map(item=>item.id===id?saved:item);
     else db.members.push(saved);
     closeDialogs();
     saveDB();
