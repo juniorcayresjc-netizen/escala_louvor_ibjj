@@ -1035,7 +1035,7 @@ if(locationInput && locationSuggestions){
           showLocationMessage("Não foi possível pesquisar: "+(error.message||"verifique sua conexão e tente novamente."));
         }
       }
-    },350);
+    },1000);
   });
 
   locationSuggestions.addEventListener("click",event=>{
