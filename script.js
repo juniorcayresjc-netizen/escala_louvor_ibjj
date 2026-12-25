@@ -97,41 +97,19 @@ async function initializeAuthentication(){
 $("login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const email = $("login-email").value.trim();
+  const password = $("login-password").value;
   const button = $("send-login");
   button.disabled = true;
-  setAuthMessage("Enviando instruções para seu e-mail...");
+  setAuthMessage("Verificando seu acesso...");
 
-  const { error } = await window.supabaseClient.auth.signInWithOtp({
+  const { data, error } = await window.supabaseClient.auth.signInWithPassword({
     email,
-    options: { emailRedirectTo: window.location.origin, shouldCreateUser: false }
+    password
   });
 
   button.disabled = false;
   if (error) {
-    setAuthMessage("Não foi possível enviar o acesso: " + error.message, true);
-    return;
-  }
-
-  $("otp-area").hidden = false;
-  setAuthMessage("Enviamos um e-mail. Use o link recebido ou digite o código abaixo.");
-});
-
-$("verify-otp").addEventListener("click", async () => {
-  const email = $("login-email").value.trim();
-  const token = $("login-otp").value.trim();
-  if (!email || !token) {
-    setAuthMessage("Informe o e-mail e o código recebido.", true);
-    return;
-  }
-
-  const { data, error } = await window.supabaseClient.auth.verifyOtp({
-    email,
-    token,
-    type: "email"
-  });
-
-  if (error) {
-    setAuthMessage("Não foi possível confirmar o código: " + error.message, true);
+    setAuthMessage("Não foi possível entrar: " + error.message, true);
     return;
   }
 
