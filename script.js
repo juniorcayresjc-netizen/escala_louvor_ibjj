@@ -975,7 +975,7 @@ function renderAll(){
 }
 
 
- // PESQUISA DE LOCAIS (Photon / OpenStreetMap)
+ // PESQUISA DE LOCAIS (Nominatim / OpenStreetMap)
 const locationInput = $("event-location");
 const locationSuggestions = $("location-suggestions");
 let locationSearchTimer = null;
@@ -1020,11 +1020,10 @@ if(locationInput && locationSuggestions){
     locationSearchTimer=setTimeout(async()=>{
       locationSearchController=new AbortController();
       try{
-        const response=await fetch("/api/places",{
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({query}),
-          signal:locationSearchController.signal
+        const response=await fetch("/api/places?query="+encodeURIComponent(query),{
+          method:"GET",
+          signal:locationSearchController.signal,
+          cache:"no-store"
         });
         const result=await response.json();
         if(!response.ok) throw new Error(result.error||"Erro HTTP "+response.status);
