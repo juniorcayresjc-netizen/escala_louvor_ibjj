@@ -9,7 +9,23 @@
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body>
+<body class="auth-locked">
+  <section id="auth-screen" class="auth-screen">
+    <form id="login-form" class="auth-card">
+      <div class="auth-brand">♪ ESCALA DE LOUVOR</div>
+      <h1>Acesso ao aplicativo</h1>
+      <p>Entre com seu e-mail. Enviaremos um link ou código de acesso.</p>
+      <label for="login-email">E-mail</label>
+      <input id="login-email" type="email" autocomplete="email" required placeholder="seu@email.com">
+      <button id="send-login" class="btn" type="submit">Enviar acesso por e-mail</button>
+      <div id="otp-area" hidden>
+        <label for="login-otp">Código recebido por e-mail</label>
+        <input id="login-otp" inputmode="numeric" autocomplete="one-time-code" placeholder="Digite o código">
+        <button id="verify-otp" class="btn secondary" type="button">Confirmar código</button>
+      </div>
+      <p id="auth-message" class="auth-message" role="status"></p>
+    </form>
+  </section>
   <aside class="sidebar">
     <div class="logo">♪ <span>ESCALA</span></div>
     <p class="nav-title">MENU PRINCIPAL</p>
@@ -29,7 +45,7 @@
         <h1 id="page-title">Painel geral</h1>
         <p>Organização do ministério de louvor</p>
       </div>
-      <span class="user">♪ Ministério de Louvor</span>
+      <div class="user-area"><span class="user" id="user-email">♪ Ministério de Louvor</span><button class="btn secondary small" id="logout-button" type="button">Sair</button></div>
     </header>
 
     <section id="dashboard" class="page active">
