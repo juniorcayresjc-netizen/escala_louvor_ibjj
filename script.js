@@ -164,15 +164,6 @@ async function loadCloudDirectory(){
     const client=window.supabaseClient;
     let {data:roles,error:rolesError}=await client.from("roles").select("id,name").order("name");
     if(rolesError) throw rolesError;
-    const existingRoleNames=new Set((roles||[]).map(role=>role.name));
-    const missingRoles=DEFAULT_ROLES.filter(name=>!existingRoleNames.has(name));
-    if(missingRoles.length){
-      const {error:insertRolesError}=await client.from("roles").insert(missingRoles.map(name=>({name})));
-      if(insertRolesError) throw insertRolesError;
-      const refreshed=await client.from("roles").select("id,name").order("name");
-      if(refreshed.error) throw refreshed.error;
-      roles=refreshed.data;
-    }
     const {data:members,error:membersError}=await client
       .from("members").select("id,name,phone,status,notes").order("name");
     if(membersError) throw membersError;
