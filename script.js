@@ -35,6 +35,14 @@ function showLogin(){
 async function checkAdminSession(session){
   if (!session?.user) {
     showLogin();
+    const params = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const authError = params.get("error_description") || hash.get("error_description");
+    if (authError) {
+      setAuthMessage("O link de acesso não foi aceito: " + authError, true);
+    } else {
+      setAuthMessage("Nenhuma sessão foi confirmada. Solicite um novo link e abra-o no mesmo navegador em que o aplicativo está aberto.", true);
+    }
     return;
   }
 
@@ -44,10 +52,15 @@ async function checkAdminSession(session){
     .eq("id", session.user.id)
     .maybeSingle();
 
-  if (error || !data || data.access_role !== "admin") {
+  if (error) {
+    showLogin();
+    setAuthMessage("A sessão foi criada, mas não foi possível consultar o perfil: " + error.message, true);
+    return;
+  }
+  if (!data || data.access_role !== "admin") {
     await window.supabaseClient.auth.signOut();
     showLogin();
-    setAuthMessage("Este usuário ainda não tem permissão de administrador.", true);
+    setAuthMessage("A conta entrou, mas não possui perfil de administrador.", true);
     return;
   }
 
@@ -55,16 +68,17 @@ async function checkAdminSession(session){
 }
 
 window.supabaseClient.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") {
-      showLogin();
-      return;
-    }
-    if (session?.user && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION")) {
-      queueMicrotask(() => checkAdminSession(session));
-    }
-  });
+  if (event === "SIGNED_OUT") {
+    showLogin();
+    setAuthMessage("Você saiu do aplicativo.");
+    return;
+  }
+  if (session?.user && ["SIGNED_IN", "TOKEN_REFRESHED", "INITIAL_SESSION"].includes(event)) {
+    queueMicrotask(() => checkAdminSession(session));
+  }
+});
 
-  async function initializeAuthentication(){
+async function initializeAuthentication(){
   if (!window.supabaseClient) {
     showLogin();
     setAuthMessage("Não foi possível iniciar o serviço de acesso. Atualize a página ou tente novamente.", true);
