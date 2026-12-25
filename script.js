@@ -52,7 +52,17 @@ async function checkAdminSession(session){
   showAuthenticatedApp(session.user);
 }
 
-async function initializeAuthentication(){
+window.supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      showLogin();
+      return;
+    }
+    if (session?.user && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION")) {
+      checkAdminSession(session);
+    }
+  });
+
+  async function initializeAuthentication(){
   if (!window.supabaseClient) {
     showLogin();
     setAuthMessage("Não foi possível iniciar o serviço de acesso. Atualize a página ou tente novamente.", true);
@@ -77,7 +87,7 @@ $("login-form").addEventListener("submit", async event => {
 
   const { error } = await window.supabaseClient.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: window.location.origin }
+    options: { emailRedirectTo: window.location.origin, shouldCreateUser: false }
   });
 
   button.disabled = false;
