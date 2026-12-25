@@ -105,3 +105,20 @@ dialog input:focus,dialog select:focus,dialog textarea:focus{border-color:var(--
 body{background:white}
 .event-card{break-inside:avoid}
 }
+
+
+/* TELA DE ACESSO */
+.auth-screen{display:none;min-height:100vh;align-items:center;justify-content:center;padding:22px;background:var(--bg)}
+body.auth-locked .auth-screen{display:flex}
+body.auth-locked .sidebar,body.auth-locked .main{display:none}
+.auth-card{width:100%;max-width:420px;background:white;border:1px solid var(--border);border-radius:16px;padding:28px;box-shadow:0 18px 50px #10182812}
+.auth-brand{font-size:13px;font-weight:800;letter-spacing:1px;color:var(--primary);margin-bottom:25px}
+.auth-card h1{font-size:23px;margin:0 0 8px}
+.auth-card p{font-size:13px;line-height:1.6;color:var(--muted)}
+.auth-card label{display:block;font-size:12px;font-weight:700;margin:16px 0 7px}
+.auth-card input{width:100%;padding:12px;border:1px solid var(--border);border-radius:8px;background:white;color:var(--text)}
+.auth-card button{width:100%;margin-top:13px}
+.auth-message{min-height:20px;margin:15px 0 0!important}
+.auth-message.error{color:var(--red)}
+#otp-area[hidden]{display:none}
+.user-area{display:flex;align-items:center;gap:8px}
