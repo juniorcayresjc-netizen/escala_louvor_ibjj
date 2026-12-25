@@ -12,6 +12,7 @@ const $ = id => document.getElementById(id);
 
 let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
 let currentEventId = null;
+let cloudDirectoryReady = false;
 
 // AUTENTICACAO SUPABASE
 function setAuthMessage(message, isError=false){
@@ -64,6 +65,7 @@ async function checkAdminSession(session){
     return;
   }
 
+  await loadCloudDirectory();
   showAuthenticatedApp(session.user);
 }
 
@@ -123,7 +125,7 @@ $("logout-button").addEventListener("click", async () => {
     return;
   }
   showLogin();
-  $("login-otp").value = "";
+  $("login-password").value = "";
   setAuthMessage("Você saiu do aplicativo.");
 });
 
@@ -152,6 +154,71 @@ function loadDB(){
   }catch(error){
     alert("Erro ao carregar os dados salvos.");
   }
+}
+
+async function loadCloudDirectory(){
+  cloudDirectoryReady=false;
+  try{
+    const client=window.supabaseClient;
+    const {error:seedError}=await client.from("roles")
+      .upsert(DEFAULT_ROLES.map(name=>({name})),{onConflict:"name",ignoreDuplicates:true});
+    if(seedError) throw seedError;
+    const [{data:roles,error:rolesError},{data:members,error:membersError}]=await Promise.all([
+      client.from("roles").select("id,name").order("name"),
+      client.from("members").select("id,name,phone,status,notes").order("name")
+    ]);
+    if(rolesError) throw rolesError;
+    if(membersError) throw membersError;
+    const {data:links,error:linksError}=await client.from("member_roles").select("member_id,role_id");
+    if(linksError) throw linksError;
+    const roleNames=new Map((roles||[]).map(role=>[role.id,role.name]));
+    db.roles=(roles||[]).map(role=>role.name);
+    db.members=(members||[]).map(member=>({
+      id:member.id,name:member.name,phone:member.phone||"",
+      status:member.status||"Ativo",notes:member.notes||"",
+      roles:(links||[]).filter(link=>link.member_id===member.id)
+        .map(link=>roleNames.get(link.role_id)).filter(Boolean)
+    }));
+    cloudDirectoryReady=true;
+    saveDB();
+  }catch(error){
+    console.error("Falha ao carregar integrantes do Supabase:",error);
+    setAuthMessage("Não foi possível carregar os integrantes do banco: "+error.message,true);
+  }
+}
+
+async function saveMemberToCloud(member,isNew){
+  const client=window.supabaseClient;
+  let savedMember;
+  if(isNew){
+    const {data,error}=await client.from("members").insert({
+      name:member.name,phone:member.phone,status:member.status,notes:member.notes
+    }).select("id,name,phone,status,notes").single();
+    if(error) throw error;
+    savedMember=data;
+  }else{
+    const {data,error}=await client.from("members").update({
+      name:member.name,phone:member.phone,status:member.status,notes:member.notes
+    }).eq("id",member.id).select("id,name,phone,status,notes").single();
+    if(error) throw error;
+    savedMember=data;
+  }
+  const {data:roles,error:rolesError}=await client.from("roles")
+    .select("id,name").in("name",member.roles);
+  if(rolesError) throw rolesError;
+  if((roles||[]).length!==member.roles.length) throw new Error("Uma ou mais funções não foram encontradas no banco.");
+  const {error:clearError}=await client.from("member_roles").delete().eq("member_id",savedMember.id);
+  if(clearError) throw clearError;
+  const {error:linkError}=await client.from("member_roles").insert(
+    roles.map(role=>({member_id:savedMember.id,role_id:role.id}))
+  );
+  if(linkError) throw linkError;
+  return {...savedMember,roles:member.roles};
+}
+
+async function deleteMemberFromCloud(id){
+  const {error}=await window.supabaseClient.from("members").delete().eq("id",id);
+  if(error) throw error;
 }
 
 function saveDB(){
@@ -319,49 +386,47 @@ function openMember(id=null){
   showDialog("member-dialog");
 }
 
-$("member-form").addEventListener("submit",event=>{
+$("member-form").addEventListener("submit",async event=>{
   event.preventDefault();
-
   const id=$("member-id").value;
-  const roles=[...document.querySelectorAll('[name="member-role"]:checked')]
-    .map(c=>c.value);
-
-  if(!roles.length){
-    alert("Selecione pelo menos uma função.");
-    return;
-  }
-
+  const roles=[...document.querySelectorAll('[name="member-role"]:checked')].map(c=>c.value);
+  if(!roles.length){alert("Selecione pelo menos uma função.");return;}
   const member={
-    id:id||uid(),
-    name:$("member-name").value.trim(),
-    phone:$("member-phone").value.trim(),
-    status:$("member-status").value,
-    roles,
-    notes:$("member-notes").value.trim()
+    id,name:$("member-name").value.trim(),phone:$("member-phone").value.trim(),
+    status:$("member-status").value,roles,notes:$("member-notes").value.trim()
   };
-
   if(!member.name)return;
-
-  if(id){
-    db.members=db.members.map(m=>m.id===id?member:m);
-  }else{
-    db.members.push(member);
+  const submitButton=$("member-form").querySelector('button[type="submit"],button:not([type])');
+  if(submitButton) submitButton.disabled=true;
+  try{
+    if(!cloudDirectoryReady) throw new Error("A conexão com o banco ainda não está pronta. Atualize a página e entre novamente.");
+    const saved=await saveMemberToCloud(member,Boolean(id));
+    if(id) db.members=db.members.map(item=>item.id===id?saved:item);
+    else db.members.push(saved);
+    closeDialogs();
+    saveDB();
+  }catch(error){
+    console.error("Erro ao salvar integrante:",error);
+    alert("Não foi possível salvar no banco: "+error.message);
+  }finally{
+    if(submitButton) submitButton.disabled=false;
   }
-
-  closeDialogs();
-  saveDB();
 });
 
-function deleteMember(id){
+async function deleteMember(id){
   const member=db.members.find(m=>m.id===id);
   if(!member)return;
-
   if(!confirm("Excluir "+member.name+"?"))return;
-
-  db.members=db.members.filter(m=>m.id!==id);
-  saveDB();
+  if(!cloudDirectoryReady){alert("A conexão com o banco não está pronta. Atualize a página e tente novamente.");return;}
+  try{
+    await deleteMemberFromCloud(id);
+    db.members=db.members.filter(m=>m.id!==id);
+    saveDB();
+  }catch(error){
+    console.error("Erro ao excluir integrante:",error);
+    alert("Não foi possível excluir do banco: "+error.message);
+  }
 }
-
 // EVENTOS E ESCALAS
 
 function eventCard(e){
