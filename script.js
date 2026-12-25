@@ -11,6 +11,119 @@ const STORAGE_KEY = "escala_louvor_v2";
 let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
 let currentEventId = null;
 
+// AUTENTICACAO SUPABASE
+function setAuthMessage(message, isError=false){
+  const target = $("auth-message");
+  if (!target) return;
+  target.textContent = message;
+  target.classList.toggle("error", isError);
+}
+
+function showAuthenticatedApp(user){
+  document.body.classList.remove("auth-locked");
+  $("auth-screen").hidden = true;
+  $("user-email").textContent = user.email || "Usuário conectado";
+}
+
+function showLogin(){
+  document.body.classList.add("auth-locked");
+  $("auth-screen").hidden = false;
+}
+
+async function checkAdminSession(session){
+  if (!session?.user) {
+    showLogin();
+    return;
+  }
+
+  const { data, error } = await window.supabaseClient
+    .from("user_profiles")
+    .select("access_role")
+    .eq("id", session.user.id)
+    .maybeSingle();
+
+  if (error || !data || data.access_role !== "admin") {
+    await window.supabaseClient.auth.signOut();
+    showLogin();
+    setAuthMessage("Este usuário ainda não tem permissão de administrador.", true);
+    return;
+  }
+
+  showAuthenticatedApp(session.user);
+}
+
+async function initializeAuthentication(){
+  if (!window.supabaseClient) {
+    showLogin();
+    setAuthMessage("Não foi possível iniciar o serviço de acesso. Atualize a página ou tente novamente.", true);
+    return;
+  }
+
+  const { data, error } = await window.supabaseClient.auth.getSession();
+  if (error) {
+    showLogin();
+    setAuthMessage("Erro ao verificar o acesso: " + error.message, true);
+    return;
+  }
+  await checkAdminSession(data.session);
+}
+
+$("login-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const email = $("login-email").value.trim();
+  const button = $("send-login");
+  button.disabled = true;
+  setAuthMessage("Enviando instruções para seu e-mail...");
+
+  const { error } = await window.supabaseClient.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: window.location.origin }
+  });
+
+  button.disabled = false;
+  if (error) {
+    setAuthMessage("Não foi possível enviar o acesso: " + error.message, true);
+    return;
+  }
+
+  $("otp-area").hidden = false;
+  setAuthMessage("Enviamos um e-mail. Use o link recebido ou digite o código abaixo.");
+});
+
+$("verify-otp").addEventListener("click", async () => {
+  const email = $("login-email").value.trim();
+  const token = $("login-otp").value.trim();
+  if (!email || !token) {
+    setAuthMessage("Informe o e-mail e o código recebido.", true);
+    return;
+  }
+
+  const { data, error } = await window.supabaseClient.auth.verifyOtp({
+    email,
+    token,
+    type: "email"
+  });
+
+  if (error) {
+    setAuthMessage("Não foi possível confirmar o código: " + error.message, true);
+    return;
+  }
+
+  await checkAdminSession(data.session);
+});
+
+$("logout-button").addEventListener("click", async () => {
+  const { error } = await window.supabaseClient.auth.signOut();
+  if (error) {
+    alert("Não foi possível sair: " + error.message);
+    return;
+  }
+  showLogin();
+  $("login-otp").value = "";
+  setAuthMessage("Você saiu do aplicativo.");
+});
+
+
 const $ = id => document.getElementById(id);
 
 function uid(){
@@ -585,3 +698,4 @@ function renderAll(){
 
 loadDB();
 renderAll();
+initializeAuthentication();
