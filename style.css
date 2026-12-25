@@ -122,3 +122,15 @@ body.auth-locked .sidebar,body.auth-locked .main{display:none}
 .auth-message.error{color:var(--red)}
 #otp-area[hidden]{display:none}
 .user-area{display:flex;align-items:center;gap:8px}
+
+
+/* AUTOCOMPLETE DE ENDERECOS GOOGLE PLACES */
+.location-autocomplete{position:relative}
+.location-help{display:block;color:var(--muted);font-size:11px;margin-top:6px}
+.location-suggestions{position:absolute;z-index:20;top:100%;left:0;right:0;background:#fff;border:1px solid var(--border);border-radius:9px;box-shadow:0 10px 28px #10182820;max-height:250px;overflow:auto}
+.location-suggestions[hidden]{display:none}
+.location-suggestion{display:block;width:100%;border:0;border-bottom:1px solid var(--border);background:#fff;text-align:left;padding:11px 13px;color:var(--text)}
+.location-suggestion:last-child{border-bottom:0}
+.location-suggestion:hover,.location-suggestion:focus{background:#f3f5ff}
+.location-suggestion-title{display:block;font-size:13px}
+.location-suggestion small{display:block;color:var(--muted);font-size:10px;margin-top:3px}

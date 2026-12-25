@@ -974,6 +974,76 @@ function renderAll(){
   renderRoles();
 }
 
+
+ // PESQUISA DE LOCAIS COM GOOGLE PLACES (via função segura da Vercel)
+const locationInput = $("event-location");
+const locationSuggestions = $("location-suggestions");
+let locationSearchTimer = null;
+let locationSearchController = null;
+
+function hideLocationSuggestions(){
+  if(locationSuggestions){
+    locationSuggestions.hidden = true;
+    locationSuggestions.innerHTML = "";
+  }
+}
+
+function showLocationSuggestions(items){
+  if(!locationSuggestions) return;
+  locationSuggestions.innerHTML = items.map((item,index)=>
+    `<button type="button" class="location-suggestion" role="option" data-location-index="${index}">
+      <span class="location-suggestion-title">${esc(item.text)}</span>
+      <small>Selecionar endereço</small>
+    </button>`
+  ).join("");
+  locationSuggestions.hidden = items.length === 0;
+  locationSuggestions._items = items;
+}
+
+if(locationInput && locationSuggestions){
+  locationInput.addEventListener("input",()=>{
+    const query=locationInput.value.trim();
+    clearTimeout(locationSearchTimer);
+    if(locationSearchController) locationSearchController.abort();
+    if(query.length<3){hideLocationSuggestions();return;}
+    locationSearchTimer=setTimeout(async()=>{
+      locationSearchController=new AbortController();
+      try{
+        const response=await fetch("/api/places",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({query}),
+          signal:locationSearchController.signal
+        });
+        const result=await response.json();
+        if(!response.ok) throw new Error(result.error||"Falha ao pesquisar locais.");
+        showLocationSuggestions(result.suggestions||[]);
+      }catch(error){
+        if(error.name!=="AbortError"){
+          console.error("Pesquisa Google Places:",error);
+          hideLocationSuggestions();
+        }
+      }
+    },350);
+  });
+
+  locationSuggestions.addEventListener("click",event=>{
+    const option=event.target.closest("[data-location-index]");
+    if(!option)return;
+    const item=locationSuggestions._items?.[Number(option.dataset.locationIndex)];
+    if(!item)return;
+    locationInput.value=item.text;
+    hideLocationSuggestions();
+  });
+
+  document.addEventListener("click",event=>{
+    if(!event.target.closest(".location-autocomplete")) hideLocationSuggestions();
+  });
+  locationInput.addEventListener("keydown",event=>{
+    if(event.key==="Escape") hideLocationSuggestions();
+  });
+}
+
 loadDB();
 renderAll();
 initializeAuthentication();
