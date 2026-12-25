@@ -1,11 +1,12 @@
 // Pesquisa de endereços com Nominatim / OpenStreetMap.
 module.exports = async function handler(req, res) {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
+  if (req.method !== "POST" && req.method !== "GET") {
+    res.setHeader("Allow", "GET, POST");
     return res.status(405).json({ error: "Método não permitido." });
   }
 
-  const query = typeof req.body?.query === "string" ? req.body.query.trim() : "";
+  const rawQuery = req.method === "GET" ? req.query?.query : req.body?.query;
+  const query = typeof rawQuery === "string" ? rawQuery.trim() : "";
   if (query.length < 3 || query.length > 200) {
     return res.status(400).json({ error: "Digite pelo menos 3 caracteres para pesquisar." });
   }
