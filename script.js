@@ -8,6 +8,8 @@ const DEFAULT_ROLES = [
 
 const STORAGE_KEY = "escala_louvor_v2";
 
+const $ = id => document.getElementById(id);
+
 let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
 let currentEventId = null;
 
@@ -133,8 +135,6 @@ $("logout-button").addEventListener("click", async () => {
   setAuthMessage("Você saiu do aplicativo.");
 });
 
-
-const $ = id => document.getElementById(id);
 
 function uid(){
   return Date.now().toString(36)+Math.random().toString(36).slice(2,8);
