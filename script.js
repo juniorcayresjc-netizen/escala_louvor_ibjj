@@ -13,6 +13,7 @@ const $ = id => document.getElementById(id);
 let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
 let currentEventId = null;
 let cloudDirectoryReady = false;
+let cloudDirectoryError = "";
 
 // AUTENTICACAO SUPABASE
 function setAuthMessage(message, isError=false){
@@ -158,6 +159,7 @@ function loadDB(){
 
 async function loadCloudDirectory(){
   cloudDirectoryReady=false;
+  cloudDirectoryError="";
   try{
     const client=window.supabaseClient;
     let {data:roles,error:rolesError}=await client.from("roles").select("id,name").order("name");
@@ -187,8 +189,9 @@ async function loadCloudDirectory(){
     cloudDirectoryReady=true;
     saveDB();
   }catch(error){
+    cloudDirectoryError=error.message || String(error);
     console.error("Falha ao carregar integrantes do Supabase:",error);
-    setAuthMessage("Não foi possível carregar os integrantes do banco: "+error.message,true);
+    setAuthMessage("Não foi possível carregar os integrantes do banco: "+cloudDirectoryError,true);
   }
 }
 
@@ -404,7 +407,7 @@ $("member-form").addEventListener("submit",async event=>{
   const submitButton=$("member-form").querySelector('button[type="submit"],button:not([type])');
   if(submitButton) submitButton.disabled=true;
   try{
-    if(!cloudDirectoryReady) throw new Error("A conexão com o banco ainda não está pronta. Atualize a página e entre novamente.");
+    if(!cloudDirectoryReady) throw new Error(cloudDirectoryError || "A conexão com o banco ainda não está pronta. Atualize a página e entre novamente.");
     const saved=await saveMemberToCloud(member,Boolean(id));
     if(id) db.members=db.members.map(item=>item.id===id?saved:item);
     else db.members.push(saved);
