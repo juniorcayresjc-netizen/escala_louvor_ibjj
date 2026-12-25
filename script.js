@@ -186,6 +186,8 @@ async function loadCloudDirectory(){
       roles:(links||[]).filter(link=>link.member_id===member.id)
         .map(link=>roleNames.get(link.role_id)).filter(Boolean)
     }));
+    await syncLocalEventsToCloud();
+    await loadCloudEvents();
     cloudDirectoryReady=true;
     saveDB();
   }catch(error){
@@ -261,6 +263,132 @@ async function saveMemberToCloud(member,isNew){
 
 async function deleteMemberFromCloud(id){
   const {error}=await window.supabaseClient.from("members").delete().eq("id",id);
+  if(error) throw error;
+}
+
+const isCloudUuid=value=>typeof value==="string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+async function syncLocalEventsToCloud(){
+  const client=window.supabaseClient;
+  const roleRows=await client.from("roles").select("id,name");
+  if(roleRows.error) throw roleRows.error;
+  const roleIds=new Map((roleRows.data||[]).map(role=>[role.name,role.id]));
+
+  for(const event of db.events){
+    const payload={
+      name:event.name,
+      event_type:event.type||null,
+      event_date:event.date,
+      event_time:event.time||null,
+      location:event.location||null,
+      notes:event.notes||null
+    };
+    let saved;
+    if(isCloudUuid(event.id)){
+      const result=await client.from("events").update(payload).eq("id",event.id)
+        .select("id").single();
+      if(result.error) throw result.error;
+      saved=result.data;
+    }else{
+      const result=await client.from("events").insert(payload).select("id").single();
+      if(result.error) throw result.error;
+      saved=result.data;
+      event.id=saved.id;
+      saveDB();
+    }
+
+    for(const assignment of (event.assignments||[])){
+      if(!isCloudUuid(assignment.memberId)){
+        throw new Error("A escala '"+event.name+"' contém um integrante sem identificador válido. Confira o cadastro do integrante antes de continuar.");
+      }
+      const roleId=roleIds.get(assignment.role);
+      if(!roleId) throw new Error("A função '"+assignment.role+"' não foi encontrada no banco.");
+      const result=await client.from("assignments").upsert({
+        event_id:saved.id,member_id:assignment.memberId,role_id:roleId
+      },{onConflict:"event_id,member_id,role_id",ignoreDuplicates:true});
+      if(result.error) throw result.error;
+    }
+  }
+}
+
+async function loadCloudEvents(){
+  const client=window.supabaseClient;
+  const [eventsResult,assignmentsResult,rolesResult]=await Promise.all([
+    client.from("events").select("id,name,event_type,event_date,event_time,location,notes").order("event_date"),
+    client.from("assignments").select("id,event_id,member_id,role_id"),
+    client.from("roles").select("id,name")
+  ]);
+  if(eventsResult.error) throw eventsResult.error;
+  if(assignmentsResult.error) throw assignmentsResult.error;
+  if(rolesResult.error) throw rolesResult.error;
+
+  const memberNames=new Map(db.members.map(member=>[member.id,member.name]));
+  const roleNames=new Map((rolesResult.data||[]).map(role=>[role.id,role.name]));
+  db.events=(eventsResult.data||[]).map(event=>({
+    id:event.id,
+    name:event.name,
+    type:event.event_type||"",
+    date:event.event_date,
+    time:event.event_time||"",
+    location:event.location||"",
+    notes:event.notes||"",
+    assignments:(assignmentsResult.data||[])
+      .filter(a=>a.event_id===event.id)
+      .map(a=>({
+        id:a.id,
+        memberId:a.member_id,
+        memberName:memberNames.get(a.member_id)||"Integrante",
+        role:roleNames.get(a.role_id)||"Função"
+      }))
+  }));
+}
+
+async function saveEventToCloud(event){
+  const payload={
+    name:event.name,event_type:event.type||null,event_date:event.date,
+    event_time:event.time||null,location:event.location||null,notes:event.notes||null
+  };
+  let result;
+  if(isCloudUuid(event.id)){
+    result=await window.supabaseClient.from("events").update(payload)
+      .eq("id",event.id).select("id").single();
+  }else{
+    result=await window.supabaseClient.from("events").insert(payload)
+      .select("id").single();
+  }
+  if(result.error) throw result.error;
+  return result.data.id;
+}
+
+async function deleteEventFromCloud(id){
+  const client=window.supabaseClient;
+  const assignments=await client.from("assignments").delete().eq("event_id",id);
+  if(assignments.error) throw assignments.error;
+  const event=await client.from("events").delete().eq("id",id);
+  if(event.error) throw event.error;
+}
+
+async function saveAssignmentToCloud(event,member,role){
+  const [memberRole,roleResult]=await Promise.all([
+    window.supabaseClient.from("member_roles").select("role_id")
+      .eq("member_id",member.id),
+    window.supabaseClient.from("roles").select("id").eq("name",role).single()
+  ]);
+  if(memberRole.error) throw memberRole.error;
+  if(roleResult.error) throw roleResult.error;
+  if(!(memberRole.data||[]).some(item=>item.role_id===roleResult.data.id)){
+    throw new Error("Este integrante não está vinculado a essa função no cadastro.");
+  }
+  const result=await window.supabaseClient.from("assignments").insert({
+    event_id:event.id,member_id:member.id,role_id:roleResult.data.id
+  }).select("id").single();
+  if(result.error) throw result.error;
+  return result.data.id;
+}
+
+async function deleteAssignmentFromCloud(id){
+  const {error}=await window.supabaseClient.from("assignments").delete().eq("id",id);
   if(error) throw error;
 }
 
@@ -513,14 +641,12 @@ function openEvent(id=null){
   showDialog("event-dialog");
 }
 
-$("event-form").addEventListener("submit",event=>{
+$("event-form").addEventListener("submit",async event=>{
   event.preventDefault();
-
   const id=$("event-id").value;
   const old=db.events.find(e=>e.id===id);
-
   const item={
-    id:id||uid(),
+    id:id||"",
     name:$("event-name").value.trim(),
     type:$("event-type").value,
     date:$("event-date").value,
@@ -529,19 +655,23 @@ $("event-form").addEventListener("submit",event=>{
     notes:$("event-notes").value.trim(),
     assignments:old?old.assignments:[]
   };
-
   if(!item.name)return;
-
-  if(id){
-    db.events=db.events.map(e=>e.id===id?item:e);
-  }else{
-    db.events.push(item);
+  const button=$("event-form").querySelector('button[type="submit"],button:not([type])');
+  if(button)button.disabled=true;
+  try{
+    if(!cloudDirectoryReady) throw new Error(cloudDirectoryError||"A conexão com o banco ainda não está pronta.");
+    item.id=await saveEventToCloud(item);
+    if(id)db.events=db.events.map(e=>e.id===id?item:e);
+    else db.events.push(item);
+    closeDialogs();
+    saveDB();
+    if(!id)openAssignments(item.id);
+  }catch(error){
+    console.error("Erro ao salvar escala:",error);
+    alert("Não foi possível salvar a escala no banco: "+error.message);
+  }finally{
+    if(button)button.disabled=false;
   }
-
-  closeDialogs();
-  saveDB();
-
-  if(!id)openAssignments(item.id);
 });
 
 function renderSchedules(){
@@ -558,10 +688,17 @@ function renderSchedules(){
     :'<article class="card empty">Nenhuma escala encontrada.</article>';
 }
 
-function deleteEvent(id){
+async function deleteEvent(id){
   if(!confirm("Excluir esta escala e todas as designações?"))return;
-  db.events=db.events.filter(e=>e.id!==id);
-  saveDB();
+  try{
+    if(!isCloudUuid(id)) throw new Error("A escala ainda não possui identificador válido no banco.");
+    await deleteEventFromCloud(id);
+    db.events=db.events.filter(e=>e.id!==id);
+    saveDB();
+  }catch(error){
+    console.error("Erro ao excluir escala:",error);
+    alert("Não foi possível excluir a escala do banco: "+error.message);
+  }
 }
 
 // MONTAGEM DA EQUIPE
@@ -599,45 +736,28 @@ function populateAssignmentMembers(){
     :'<option value="">Nenhum integrante disponível</option>';
 }
 
-$("assign-form").addEventListener("submit",event=>{
+$("assign-form").addEventListener("submit",async event=>{
   event.preventDefault();
-
   const item=db.events.find(e=>e.id===currentEventId);
   const member=db.members.find(m=>m.id===$("assign-member").value);
   const role=$("assign-role").value;
-
-  if(!item||!member){
-    alert("Cadastre um integrante ativo com esta função.");
-    return;
-  }
-
+  if(!item||!member){alert("Cadastre um integrante ativo com esta função.");return;}
   if(item.assignments.some(a=>a.memberId===member.id&&a.role===role)){
-    alert("Este integrante já está escalado nesta função.");
-    return;
+    alert("Este integrante já está escalado nesta função.");return;
   }
-
-  const conflict=db.events.find(e=>
-    e.id!==item.id&&
-    e.date===item.date&&
-    e.time===item.time&&
-    e.assignments.some(a=>a.memberId===member.id)
-  );
-
-  if(conflict&&!confirm(
-    member.name+" já está escalado em "+conflict.name+
-    " no mesmo horário. Deseja continuar?"
-  ))return;
-
-  item.assignments.push({
-    id:uid(),
-    memberId:member.id,
-    memberName:member.name,
-    role
-  });
-
-  saveDB();
-  renderAssignments();
-  populateAssignmentMembers();
+  const conflict=db.events.find(e=>e.id!==item.id&&e.date===item.date&&e.time===item.time&&e.assignments.some(a=>a.memberId===member.id));
+  if(conflict&&!confirm(member.name+" já está escalado em "+conflict.name+" no mesmo horário. Deseja continuar?"))return;
+  try{
+    if(!cloudDirectoryReady||!isCloudUuid(item.id)) throw new Error("A conexão com o banco ainda não está pronta.");
+    const assignmentId=await saveAssignmentToCloud(item,member,role);
+    item.assignments.push({id:assignmentId,memberId:member.id,memberName:member.name,role});
+    saveDB();
+    renderAssignments();
+    populateAssignmentMembers();
+  }catch(error){
+    console.error("Erro ao salvar designação:",error);
+    alert("Não foi possível salvar a designação no banco: "+error.message);
+  }
 });
 
 function renderAssignments(){
@@ -654,13 +774,18 @@ function renderAssignments(){
     :'<div class="empty">Nenhum integrante escalado.</div>';
 }
 
-function removeAssignment(id){
+async function removeAssignment(id){
   const item=db.events.find(e=>e.id===currentEventId);
   if(!item)return;
-
-  item.assignments=item.assignments.filter(a=>a.id!==id);
-  saveDB();
-  renderAssignments();
+  try{
+    await deleteAssignmentFromCloud(id);
+    item.assignments=item.assignments.filter(a=>a.id!==id);
+    saveDB();
+    renderAssignments();
+  }catch(error){
+    console.error("Erro ao remover designação:",error);
+    alert("Não foi possível remover a designação do banco: "+error.message);
+  }
 }
 
 // FUNÇÕES E INSTRUMENTOS
