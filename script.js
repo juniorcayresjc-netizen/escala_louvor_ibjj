@@ -160,14 +160,19 @@ async function loadCloudDirectory(){
   cloudDirectoryReady=false;
   try{
     const client=window.supabaseClient;
-    const {error:seedError}=await client.from("roles")
-      .upsert(DEFAULT_ROLES.map(name=>({name})),{onConflict:"name",ignoreDuplicates:true});
-    if(seedError) throw seedError;
-    const [{data:roles,error:rolesError},{data:members,error:membersError}]=await Promise.all([
-      client.from("roles").select("id,name").order("name"),
-      client.from("members").select("id,name,phone,status,notes").order("name")
-    ]);
+    let {data:roles,error:rolesError}=await client.from("roles").select("id,name").order("name");
     if(rolesError) throw rolesError;
+    const existingRoleNames=new Set((roles||[]).map(role=>role.name));
+    const missingRoles=DEFAULT_ROLES.filter(name=>!existingRoleNames.has(name));
+    if(missingRoles.length){
+      const {error:insertRolesError}=await client.from("roles").insert(missingRoles.map(name=>({name})));
+      if(insertRolesError) throw insertRolesError;
+      const refreshed=await client.from("roles").select("id,name").order("name");
+      if(refreshed.error) throw refreshed.error;
+      roles=refreshed.data;
+    }
+    const {data:members,error:membersError}=await client
+      .from("members").select("id,name,phone,status,notes").order("name");
     if(membersError) throw membersError;
     const {data:links,error:linksError}=await client.from("member_roles").select("member_id,role_id");
     if(linksError) throw linksError;
