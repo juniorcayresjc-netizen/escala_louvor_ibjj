@@ -404,6 +404,12 @@ function dateLabel(date){
   if(parts.length!==3)return String(date);
   return parts[2]+"/"+parts[1]+"/"+parts[0];
 }
+function weekdayLabel(date){
+  if(!date)return "";
+  const parts=String(date).slice(0,10).split("-").map(Number);
+  if(parts.length!==3||parts.some(part=>!Number.isFinite(part)))return "";
+  return weekdayNames[new Date(parts[0],parts[1]-1,parts[2]).getDay()]||"";
+}
 
 function sortedEvents(){
   return [...db.events].sort((a,b)=>
@@ -718,7 +724,7 @@ function renderAutomaticPreview(){
   $("auto-preview-summary").textContent=automaticPreview.length+" escala(s) gerada(s). Confira e, se necessário, altere os integrantes antes de salvar.";
   $("auto-preview-list").innerHTML=automaticPreview.map((item,eventIndex)=>`
     <div class="auto-preview-event">
-      <strong>${dateLabel(item.date)} · ${esc(item.time)}</strong>
+      <strong>${weekdayLabel(item.date)} · ${dateLabel(item.date)} · ${esc(item.time)}</strong>
       <div class="muted">${esc(item.name)}</div>
       ${item.assignments.length?item.assignments.map((a,assignmentIndex)=>{
         const options=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(a.role));
