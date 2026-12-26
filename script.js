@@ -657,9 +657,16 @@ function renderAutomaticPreview(){
       }).join(""):'<p class="muted">Nenhum integrante ativo disponível para as funções cadastradas.</p>'}
     </div>`).join("");
 }
-$("auto-schedule-form").addEventListener("submit",event=>{
+$("auto-schedule-form").addEventListener("submit",async event=>{
   event.preventDefault();
-  if(!cloudDirectoryReady){alert("A conexão com o banco ainda não está pronta. Detalhe: "+(cloudDirectoryError||"motivo ainda não identificado"));return;}
+  if(!cloudDirectoryReady){
+    const button=$("auto-generate");
+    if(button){button.disabled=true;button.textContent="Verificando banco...";}
+    cloudDirectoryError="";
+    try{await loadCloudDirectory();}catch(error){cloudDirectoryError=error.message||String(error);}
+    if(button){button.disabled=false;button.textContent="Gerar prévia";}
+    if(!cloudDirectoryReady){alert("Não foi possível preparar a escala automática. Detalhe: "+(cloudDirectoryError||"o carregamento do banco não foi concluído."));return;}
+  }
   const weekdays=[...document.querySelectorAll('[name="auto-weekday"]:checked')].map(c=>Number(c.value));
   if(!weekdays.length){alert("Selecione pelo menos um dia da semana.");return;}
   const start=$("auto-start").value,end=$("auto-end").value;
