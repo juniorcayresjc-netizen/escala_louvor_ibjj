@@ -148,25 +148,29 @@ async function performAdminSessionCheck(session){
   showAuthenticatedApp(session.user);
 }
 
-window.supabaseClient.auth.onAuthStateChange((event, session) => {
-  if (event === "SIGNED_OUT") {
-    currentUserRole = null;
-    currentMemberId = null;
-    memberScheduleReady = false;
-    cloudDirectoryReady = false;
-    authCheckUserId = null;
-    showLogin();
-    setAuthMessage("Você saiu do aplicativo.");
-    return;
-  }
-  if (event === "PASSWORD_RECOVERY" || (session?.user && isPasswordSetupCallback())) {
-    showPasswordSetup("Convite ou recuperação confirmado. Agora crie sua senha.");
-    return;
-  }
-  if (session?.user && ["SIGNED_IN", "TOKEN_REFRESHED", "INITIAL_SESSION", "USER_UPDATED"].includes(event)) {
-    queueMicrotask(() => checkAdminSession(session));
-  }
-});
+if (window.supabaseClient?.auth) {
+  window.supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      currentUserRole = null;
+      currentMemberId = null;
+      memberScheduleReady = false;
+      cloudDirectoryReady = false;
+      authCheckUserId = null;
+      showLogin();
+      setAuthMessage("Você saiu do aplicativo.");
+      return;
+    }
+    if (event === "PASSWORD_RECOVERY" || (session?.user && isPasswordSetupCallback())) {
+      showPasswordSetup("Convite ou recuperação confirmado. Agora crie sua senha.");
+      return;
+    }
+    if (session?.user && ["SIGNED_IN", "TOKEN_REFRESHED", "INITIAL_SESSION", "USER_UPDATED"].includes(event)) {
+      queueMicrotask(() => checkAdminSession(session));
+    }
+  });
+} else {
+  console.error("Cliente Supabase indisponível ao registrar eventos de autenticação.");
+}
 
 async function initializeAuthentication(){
   if (!window.supabaseClient) {
@@ -218,17 +222,27 @@ $("forgot-password").addEventListener("click", async () => {
     return;
   }
   const button = $("forgot-password");
-  button.disabled = true;
-  setAuthMessage("Enviando o link para redefinir sua senha...");
-  const { error } = await window.supabaseClient.auth.resetPasswordForEmail(email, {
-    redirectTo: window.location.origin + window.location.pathname
-  });
-  button.disabled = false;
-  if (error) {
-    setAuthMessage("Não foi possível enviar o link: " + error.message, true);
+  if (!window.supabaseClient?.auth) {
+    setAuthMessage("O serviço de acesso não foi carregado. Atualize a página e tente novamente.", true);
     return;
   }
-  setAuthMessage("Se esse e-mail estiver cadastrado, você receberá um link para criar uma nova senha. Abra-o neste mesmo endereço do aplicativo.");
+  button.disabled = true;
+  setAuthMessage("Enviando o link para redefinir sua senha...");
+  try {
+    const { error } = await window.supabaseClient.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + window.location.pathname
+    });
+    if (error) {
+      setAuthMessage("Não foi possível enviar o link: " + error.message, true);
+      return;
+    }
+    setAuthMessage("Se esse e-mail estiver cadastrado, você receberá um link para criar uma nova senha. Abra-o neste mesmo endereço do aplicativo.");
+  } catch (error) {
+    console.error("Falha ao solicitar redefinição de senha:", error);
+    setAuthMessage("Não foi possível solicitar a redefinição. Verifique sua conexão e tente novamente.", true);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 $("password-setup-form").addEventListener("submit", async event => {
