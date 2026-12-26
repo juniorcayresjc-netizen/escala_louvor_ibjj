@@ -650,29 +650,35 @@ function generateAutomaticSchedules(event){
   const pairExists=pairMembers.every(Boolean);
   if(!pairExists)throw new Error("Não foi possível localizar Jairo e Tiane no cadastro. Confira os nomes dos dois integrantes.");
   if(pairMembers.some(m=>m.status!=="Ativo"))throw new Error("Jairo e Tiane precisam estar ativos para serem escalados sempre juntos.");
-  if(!pairMembers[0].roles.some(role=>pairMembers[1].roles.includes(role))){
-    throw new Error("Jairo e Tiane não possuem uma função em comum. Confira o cadastro dos dois.");
+  const [jairo,tiane]=pairMembers;
+  const jairoRole=jairo.roles[0];
+  const tianeRole=tiane.roles[0];
+  if(!jairoRole||!tianeRole)throw new Error("Confira se Jairo e Tiane possuem suas funções cadastradas.");
+  if(!db.roles.includes(jairoRole)||!db.roles.includes(tianeRole)){
+    throw new Error("Uma das funções de Jairo ou Tiane não está cadastrada na lista de funções.");
   }
   const roleOrder=[...db.roles].sort((a,b)=>{
+    if(a===jairoRole)return -1;
+    if(b===jairoRole)return 1;
     const priority=r=>r==="Vocal principal"?0:r==="Backing vocal"?1:2;
     return priority(a)-priority(b);
   });
   for(const role of roleOrder){
-    const eligible=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(role));
+    const eligible=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(role)&&m.id!==tiane.id);
     const wanted=role==="Backing vocal"?3:1;
     const roleCounts=new Map(eligible.map(m=>[m.id,0]));
     const roleLastEvent=new Map();
-    const pair=pairExists&&pairMembers.every(m=>m.status==="Ativo"&&m.roles.includes(role))?pairMembers:null;
     for(let eventIndex=0;eventIndex<result.length;eventIndex++){
       const item=result[eventIndex];
       const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
       const available=eligible.filter(m=>!alreadyAssigned.has(m.id));
-      const pairAvailable=pair&&pair.every(m=>available.some(candidate=>candidate.id===m.id));
-      const units=available.filter(m=>!pair||!pair.some(p=>p.id===m.id)).map(m=>[m]);
-      if(pairAvailable)units.push(pair);
+      const pairAvailable=role===jairoRole&&available.some(m=>m.id===jairo.id)&&
+        !alreadyAssigned.has(tiane.id);
+      const units=available.filter(m=>m.id!==jairo.id).map(m=>[m]);
+      if(pairAvailable)units.push([jairo,tiane]);
       units.sort((a,b)=>{
-        const score=unit=>unit.reduce((sum,m)=>sum+(roleCounts.get(m.id)||0),0);
-        const recent=unit=>unit.reduce((sum,m)=>sum+(roleLastEvent.get(m.id)===eventIndex-1?1:0),0);
+        const score=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleCounts.get(m.id)||0),0);
+        const recent=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleLastEvent.get(m.id)===eventIndex-1?1:0),0);
         return recent(a)-recent(b)||score(a)-score(b)||
           a.map(m=>m.name).join(" + ").localeCompare(b.map(m=>m.name).join(" + "));
       });
@@ -680,13 +686,15 @@ function generateAutomaticSchedules(event){
       while(assignedCount<wanted&&units.length){
         const unit=units.shift();
         if(unit.some(m=>item.assignments.some(a=>a.memberId===m.id)))continue;
+        const countForRole=unit.filter(m=>m.roles.includes(role)).length;
         if(unit.length===2&&assignedCount>0)continue;
         for(const member of unit){
+          const memberRole=member.id===jairo.id?jairoRole:member.id===tiane.id?tianeRole:role;
           roleCounts.set(member.id,(roleCounts.get(member.id)||0)+1);
           roleLastEvent.set(member.id,eventIndex);
-          item.assignments.push({id:"",memberId:member.id,memberName:member.name,role});
+          item.assignments.push({id:"",memberId:member.id,memberName:member.name,role:memberRole});
         }
-        assignedCount+=unit.length;
+        assignedCount+=countForRole;
       }
     }
   }
