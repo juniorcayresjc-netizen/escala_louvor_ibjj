@@ -647,10 +647,15 @@ function generateAutomaticSchedules(event){
   }
   if(!dates.length)throw new Error("Não há datas no período para os dias selecionados.");
   if(dates.length>100)throw new Error("O período gerou mais de 100 escalas. Divida em períodos menores.");
-  const result=dates.map(date=>({
-    id:"",name:event.name,type:event.type,date,time:event.time,
-    location:event.location,notes:event.notes,assignments:[]
-  }));
+  const result=dates.map(date=>{
+    const parts=parseDateParts(date);
+    const weekday=((toDayNumber(parts)+3)%7+7)%7;
+    const time=event.times&&event.times[weekday]||event.time||"19:00";
+    return {
+      id:"",name:event.name,type:event.type,date,time,
+      location:event.location,notes:event.notes,assignments:[]
+    };
+  });
   const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
   const pairMembers=["jairo","tiane"].map(name=>db.members.find(m=>normalizeName(m.name)===name));
   const pairExists=pairMembers.every(Boolean);
@@ -757,7 +762,9 @@ $("auto-schedule-form").addEventListener("submit",async event=>{
     stage="geração das datas e montagem das equipes";
     automaticPreview=generateAutomaticSchedules({
       name:$("auto-name").value.trim(),type:$("auto-type").value,
-      time:$("auto-time").value,start,end,weekdays,
+      time:$("auto-other-time").value,
+      times:{0:$("auto-sunday-time").value,4:$("auto-thursday-time").value},
+      start,end,weekdays,
       location:$("auto-location").value.trim(),notes:$("auto-notes").value.trim()
     });
     stage="renderização da prévia na tela";
