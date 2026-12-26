@@ -441,6 +441,7 @@ function navigate(page){
     dashboard:"Painel geral",
     members:"Integrantes",
     schedules:"Escalas",
+    "auto-schedules":"Escalas automáticas",
     roles:"Funções",
     backup:"Backup e segurança"
   };
@@ -591,6 +592,132 @@ async function deleteMember(id){
     alert("Não foi possível excluir do banco: "+error.message);
   }
 }
+
+// ESCALAS RECORRENTES E MONTAGEM AUTOMATICA
+let automaticPreview=[];
+const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+function dateKey(date){return date.toISOString().slice(0,10);}
+function generateAutomaticSchedules(event){
+  const start=new Date(event.start+"T12:00:00");
+  const end=new Date(event.end+"T12:00:00");
+  const selectedDays=new Set(event.weekdays);
+  const dates=[];
+  for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+    if(selectedDays.has(d.getDay())) dates.push(dateKey(d));
+  }
+  if(!dates.length) throw new Error("Não há datas no período para os dias selecionados.");
+  if(dates.length>100) throw new Error("O período gerou mais de 100 escalas. Divida em períodos menores.");
+  const counts=new Map(db.members.map(m=>[m.id,0]));
+  const lastDate=new Map();
+  const result=dates.map(date=>({
+    id:"",name:event.name,type:event.type,date,time:event.time,
+    location:event.location,notes:event.notes,assignments:[]
+  }));
+  const roleOrder=[...db.roles].sort((a,b)=>{
+    const priority=r=>r==="Vocal principal"?0:r==="Backing vocal"?1:2;
+    return priority(a)-priority(b);
+  });
+  for(const item of result){
+    for(const role of roleOrder){
+      const eligible=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(role));
+      const wanted=role==="Backing vocal"?3:1;
+      const amount=Math.min(wanted,eligible.length);
+      const chosen=[];
+      for(let slot=0;slot<amount;slot++){
+        const available=eligible.filter(m=>!chosen.some(x=>x.id===m.id));
+        available.sort((a,b)=>{
+          const aRecent=lastDate.get(a.id)===date?1:0;
+          const bRecent=lastDate.get(b.id)===date?1:0;
+          const aPrev=lastDate.get(a.id)===previousDate(date)?1:0;
+          const bPrev=lastDate.get(b.id)===previousDate(date)?1:0;
+          return aRecent-bRecent || aPrev-bPrev ||
+            (counts.get(a.id)||0)-(counts.get(b.id)||0) || a.name.localeCompare(b.name);
+        });
+        if(!available.length) break;
+        const member=available[0];
+        chosen.push(member);
+        counts.set(member.id,(counts.get(member.id)||0)+1);
+        lastDate.set(member.id,date);
+        item.assignments.push({id:"",memberId:member.id,memberName:member.name,role});
+      }
+    }
+  }
+  return result;
+}
+function previousDate(value){
+  const d=new Date(value+"T12:00:00");d.setDate(d.getDate()-1);return dateKey(d);
+}
+function renderAutomaticPreview(){
+  $("auto-preview-summary").textContent=automaticPreview.length+" escala(s) gerada(s). Confira e, se necessário, altere os integrantes antes de salvar.";
+  $("auto-preview-list").innerHTML=automaticPreview.map((item,eventIndex)=>`
+    <div class="auto-preview-event">
+      <strong>${dateLabel(item.date)} · ${esc(item.time)}</strong>
+      <div class="muted">${esc(item.name)}</div>
+      ${item.assignments.length?item.assignments.map((a,assignmentIndex)=>{
+        const options=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(a.role));
+        return `<div class="auto-preview-assignment"><span>${esc(a.role)}</span>
+          <select data-auto-event="${eventIndex}" data-auto-assignment="${assignmentIndex}" ${options.length===1?"disabled":""}>
+            ${options.map(m=>`<option value="${esc(m.id)}" ${m.id===a.memberId?"selected":""}>${esc(m.name)}</option>`).join("")}
+          </select></div>`;
+      }).join(""):'<p class="muted">Nenhum integrante ativo disponível para as funções cadastradas.</p>'}
+    </div>`).join("");
+}
+$("auto-schedule-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  if(!cloudDirectoryReady){alert("A conexão com o banco ainda não está pronta.");return;}
+  const weekdays=[...document.querySelectorAll('[name="auto-weekday"]:checked')].map(c=>Number(c.value));
+  if(!weekdays.length){alert("Selecione pelo menos um dia da semana.");return;}
+  const start=$("auto-start").value,end=$("auto-end").value;
+  if(!start||!end||end<start){alert("Confira as datas inicial e final.");return;}
+  try{
+    automaticPreview=generateAutomaticSchedules({
+      name:$("auto-name").value.trim(),type:$("auto-type").value,
+      time:$("auto-time").value,start,end,weekdays,
+      location:$("auto-location").value.trim(),notes:$("auto-notes").value.trim()
+    });
+    renderAutomaticPreview();
+    $("auto-preview-card").hidden=false;
+    $("auto-preview-card").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(error){alert(error.message);}
+});
+$("auto-preview-list").addEventListener("change",event=>{
+  const select=event.target.closest("[data-auto-event]");
+  if(!select)return;
+  const item=automaticPreview[Number(select.dataset.autoEvent)];
+  const assignment=item?.assignments[Number(select.dataset.autoAssignment)];
+  const member=db.members.find(m=>m.id===select.value);
+  if(assignment&&member){assignment.memberId=member.id;assignment.memberName=member.name;}
+});
+$("auto-save").addEventListener("click",async()=>{
+  if(!automaticPreview.length)return;
+  const button=$("auto-save");
+  if(!cloudDirectoryReady){alert("A conexão com o banco ainda não está pronta.");return;}
+  if(!confirm("Aprovar e salvar "+automaticPreview.length+" escala(s) no banco?"))return;
+  button.disabled=true;button.textContent="Salvando...";
+  try{
+    for(const item of automaticPreview){
+      item.id=await saveEventToCloud(item);
+      db.events.push(item);
+      for(const assignment of item.assignments){
+        const member=db.members.find(m=>m.id===assignment.memberId);
+        if(!member)throw new Error("Um integrante da prévia não foi encontrado.");
+        assignment.id=await saveAssignmentToCloud(item,member,assignment.role);
+      }
+    }
+    saveDB();
+    automaticPreview=[];
+    $("auto-preview-card").hidden=true;
+    $("auto-preview-list").innerHTML="";
+    alert("Escalas criadas e equipes salvas com sucesso!");
+    navigate("schedules");
+  }catch(error){
+    console.error("Erro ao salvar escalas automáticas:",error);
+    await loadCloudEvents();
+    saveDB();
+    alert("Ocorreu um erro ao salvar: "+error.message+". As escalas já gravadas foram mantidas; confira a lista antes de tentar novamente.");
+  }finally{button.disabled=false;button.textContent="Aprovar e salvar";}
+});
+
 // EVENTOS E ESCALAS
 
 function eventCard(e){
