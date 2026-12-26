@@ -1036,7 +1036,7 @@ function renderSchedules(){
   );
 
   $("schedules-list").innerHTML=events.length
-    ?events.map(eventCard).join("")
+    ?events.map(event=>eventCard(event,true)).join("")
     :'<article class="card empty">Nenhuma escala encontrada.</article>';
 }
 
@@ -1328,8 +1328,8 @@ document.addEventListener("click",event=>{
 
   switch(action){
     case "toggle-event-members":{
-      const panels=document.querySelectorAll("[data-event-members]");
-      const panel=Array.from(panels).find(item=>item.dataset.eventMembers===id);
+      const card=button.closest(".event-card");
+      const panel=card?.querySelector("[data-event-members]");
       if(!panel)break;
       const isExpanded=!panel.hidden;
       panel.hidden=isExpanded;
