@@ -698,6 +698,20 @@ function generateAutomaticSchedules(event){
       }
     }
   }
+  // Repete na quinta-feira a equipe montada no domingo da mesma semana.
+  if(selectedDays.has(0)&&selectedDays.has(4)){
+    const schedulesByDate=new Map(result.map(item=>[item.date,item]));
+    for(const sundaySchedule of result){
+      const sundayDay=toDayNumber(parseDateParts(sundaySchedule.date));
+      if(((sundayDay+4)%7+7)%7!==0)continue;
+      const thursdayParts=fromDayNumber(sundayDay+4);
+      const thursdayDate=dateKeyFromParts(thursdayParts.year,thursdayParts.month,thursdayParts.day);
+      const thursdaySchedule=schedulesByDate.get(thursdayDate);
+      if(thursdaySchedule){
+        thursdaySchedule.assignments=sundaySchedule.assignments.map(assignment=>({...assignment,id:""}));
+      }
+    }
+  }
   return result;
 }
 function renderAutomaticPreview(){
