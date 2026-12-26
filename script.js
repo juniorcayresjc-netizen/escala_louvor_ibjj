@@ -17,6 +17,7 @@ let cloudDirectoryError = "";
 let currentUserRole = null;
 let currentMemberId = null;
 let memberScheduleReady = false;
+let memberSwapOptions = [];
 
 // AUTENTICACAO SUPABASE
 function setAuthMessage(message, isError=false, targetId="auth-message"){
@@ -333,6 +334,9 @@ async function loadMemberSchedule(){
     db.members = [];
     db.roles = [];
     db.events = Array.from(grouped.values());
+    const { data: swapMembers, error: swapError } = await window.supabaseClient.rpc("get_active_members_for_swap");
+    if (swapError) throw swapError;
+    memberSwapOptions = swapMembers || [];
     memberScheduleReady = true;
   } catch (error) {
     cloudDirectoryError = error.message || String(error);
@@ -359,6 +363,9 @@ function renderMemberSchedule(){
     const dateLabel = new Date(event.date + "T00:00:00").toLocaleDateString("pt-BR", {
       weekday:"long", day:"2-digit", month:"long", year:"numeric"
     });
+    const requestOptions = event.assignments.some(item => item.isMine)
+      ? '<div class="member-request-actions"><button class="btn small" type="button" data-action="new-absence" data-id="' + esc(event.id) + '">Solicitar ausência</button><button class="btn secondary small" type="button" data-action="new-swap" data-id="' + esc(event.id) + '">Solicitar troca</button></div>'
+      : '';
     return '<article class="event-card member-event-card">' +
       '<div class="event-date">' + esc(dateLabel) + '</div>' +
       '<h3>' + esc(event.name) + '</h3>' +
@@ -673,7 +680,110 @@ document.querySelectorAll("dialog").forEach(dialog=>{
   });
 });
 
-// NAVEGAÇÃO
+
+async function loadMemberRequests(){
+  const { data, error } = await window.supabaseClient
+    .from("absence_swap_requests")
+    .select("id,event_id,request_type,replacement_member_id,reason,status,admin_response,created_at,updated_at")
+    .order("created_at", {ascending:false});
+  if(error) throw error;
+  return data || [];
+}
+
+function requestStatusLabel(status){
+  return ({pending:"Pendente",approved:"Aprovada",rejected:"Recusada"})[status] || status;
+}
+
+function renderMemberRequests(){
+  const target = $("member-requests-list");
+  if(!target || currentUserRole !== "member") return;
+  loadMemberRequests().then(requests => {
+    target.innerHTML = requests.length ? requests.map(request => {
+      const event = db.events.find(item => item.id === request.event_id);
+      const replacement = memberSwapOptions.find(item => item.id === request.replacement_member_id);
+      return '<article class="request-item"><strong>' + esc(event?.name || "Evento") + '</strong>' +
+        '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" ? "red" : "") + '">' + esc(requestStatusLabel(request.status)) + '</span>' +
+        '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
+        (replacement ? ' · Substituto: ' + esc(replacement.name) : "") + '</p>' +
+        (request.reason ? '<p>Motivo: ' + esc(request.reason) + '</p>' : "") +
+        (request.admin_response ? '<p><strong>Resposta:</strong> ' + esc(request.admin_response) + '</p>' : "") +
+        '<small>Enviado em ' + new Date(request.created_at).toLocaleString("pt-BR") + '</small></article>';
+    }).join("") : '<div class="empty">Você ainda não fez solicitações.</div>';
+  }).catch(error => {
+    target.innerHTML = '<div class="empty">Não foi possível carregar suas solicitações: ' + esc(error.message) + '</div>';
+  });
+}
+
+async function createMemberRequest(eventId, type){
+  const event = db.events.find(item => item.id === eventId);
+  if(!event || !event.assignments.some(item => item.isMine)){
+    alert("Você só pode solicitar ausência ou troca em uma escala na qual esteja designado.");
+    return;
+  }
+  let replacementId = null;
+  if(type === "swap"){
+    if(!memberSwapOptions.length){
+      alert("Não há outros integrantes ativos disponíveis para selecionar como substituto.");
+      return;
+    }
+    const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\\n");
+    const choice = prompt("Digite o número do integrante que será seu substituto:\\n" + options);
+    if(choice === null) return;
+    const selected = memberSwapOptions[Number(choice)-1];
+    if(!selected){alert("Seleção inválida. Tente novamente.");return;}
+    replacementId = selected.id;
+  }
+  const reason = prompt("Motivo ou observação (opcional):") || "";
+  const { error } = await window.supabaseClient.from("absence_swap_requests").insert({
+    user_id:(await window.supabaseClient.auth.getUser()).data.user.id,
+    member_id:currentMemberId,
+    event_id:eventId,
+    request_type:type,
+    replacement_member_id:replacementId,
+    reason:reason.trim() || null,
+    status:"pending",
+    admin_response:null
+  });
+  if(error){alert("Não foi possível enviar a solicitação: " + error.message);return;}
+  alert("Solicitação enviada. Ela ficará pendente até a análise de um administrador.");
+  renderMemberRequests();
+}
+
+async function renderAdminRequests(){
+  const target = $("admin-requests-list");
+  if(!target || currentUserRole !== "admin") return;
+  target.innerHTML = '<div class="empty">Carregando solicitações...</div>';
+  const { data, error } = await window.supabaseClient
+    .from("absence_swap_requests")
+    .select("id,user_id,member_id,event_id,request_type,replacement_member_id,reason,status,admin_response,created_at")
+    .order("created_at", {ascending:false});
+  if(error){target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';return;}
+  target.innerHTML = data?.length ? data.map(request => {
+    const member = db.members.find(item => item.id === request.member_id);
+    const event = db.events.find(item => item.id === request.event_id);
+    const replacement = db.members.find(item => item.id === request.replacement_member_id);
+    const controls = request.status === "pending"
+      ? '<div class="request-actions"><button class="btn small" data-action="approve-request" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Recusar</button></div>'
+      : '';
+    return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name || "Integrante")+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"?"red":"")+'">'+esc(requestStatusLabel(request.status))+'</span></div>'+
+      '<p><strong>Evento:</strong> '+esc(event?.name || "Evento não localizado")+' · '+esc(event?.date ? dateLabel(event.date) : "")+'</p>'+
+      '<p><strong>Tipo:</strong> '+(request.request_type==="absence"?"Ausência":"Troca")+
+      (replacement?' · <strong>Substituto:</strong> '+esc(replacement.name):"")+'</p>'+
+      (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':"")+
+      (request.admin_response?'<p><strong>Resposta registrada:</strong> '+esc(request.admin_response)+'</p>':"")+
+      '<small>'+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls+'</article>';
+  }).join("") : '<div class="empty">Não há solicitações registradas.</div>';
+}
+
+async function reviewMemberRequest(requestId, status){
+  const response = prompt(status === "approved" ? "Resposta ao aprovar (opcional):" : "Informe o motivo da recusa (opcional):") || "";
+  const { error } = await window.supabaseClient.from("absence_swap_requests")
+    .update({status,admin_response:response.trim() || null,updated_at:new Date().toISOString()})
+    .eq("id",requestId);
+  if(error){alert("Não foi possível atualizar a solicitação: "+error.message);return;}
+  renderAdminRequests();
+}
+\n// NAVEGAÇÃO
 
 function navigate(page){
   if (currentUserRole === "member" && page !== "my-schedule") {
@@ -697,7 +807,7 @@ function navigate(page){
     "auto-schedules":"Escalas automáticas",
     roles:"Funções",
     backup:"Backup e segurança",
-    "my-schedule":"Minha agenda"
+    "my-schedule":"Minha agenda",\n    "requests":"Solicitações"
   };
 
   $("page-title").textContent=titles[page];
@@ -1647,7 +1757,7 @@ document.addEventListener("click",event=>{
   const action=button.dataset.action;
 
   switch(action){
-    case "toggle-event-members":{
+    case "new-absence":createMemberRequest(id,"absence");break;\n    case "new-swap":createMemberRequest(id,"swap");break;\n    case "approve-request":reviewMemberRequest(id,"approved");break;\n    case "reject-request":reviewMemberRequest(id,"rejected");break;\n    case "toggle-event-members":{
       const card=button.closest(".event-card");
       const panel=card?.querySelector("[data-event-members]");
       if(!panel)break;
