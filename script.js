@@ -659,7 +659,7 @@ function renderAutomaticPreview(){
 }
 $("auto-schedule-form").addEventListener("submit",event=>{
   event.preventDefault();
-  if(!cloudDirectoryReady){alert("A conexão com o banco ainda não está pronta.");return;}
+  if(!cloudDirectoryReady){alert("A conexão com o banco ainda não está pronta. Detalhe: "+(cloudDirectoryError||"motivo ainda não identificado"));return;}
   const weekdays=[...document.querySelectorAll('[name="auto-weekday"]:checked')].map(c=>Number(c.value));
   if(!weekdays.length){alert("Selecione pelo menos um dia da semana.");return;}
   const start=$("auto-start").value,end=$("auto-end").value;
