@@ -639,7 +639,7 @@ function generateAutomaticSchedules(event){
   if(endDay<startDay)throw new Error("A data final deve ser igual ou posterior à data inicial.");
   const selectedDays=new Set(event.weekdays),dates=[];
   for(let dayNumber=startDay;dayNumber<=endDay;dayNumber++){
-    const weekday=((dayNumber+4)%7+7)%7;
+    const weekday=((dayNumber+3)%7+7)%7;
     if(selectedDays.has(weekday)){
       const p=fromDayNumber(dayNumber);
       dates.push(dateKeyFromParts(p.year,p.month,p.day));
@@ -709,7 +709,7 @@ function generateAutomaticSchedules(event){
     const schedulesByDate=new Map(result.map(item=>[item.date,item]));
     for(const sundaySchedule of result){
       const sundayDay=toDayNumber(parseDateParts(sundaySchedule.date));
-      if(((sundayDay+4)%7+7)%7!==0)continue;
+      if(((sundayDay+3)%7+7)%7!==0)continue;
       const thursdayParts=fromDayNumber(sundayDay+4);
       const thursdayDate=dateKeyFromParts(thursdayParts.year,thursdayParts.month,thursdayParts.day);
       const thursdaySchedule=schedulesByDate.get(thursdayDate);
