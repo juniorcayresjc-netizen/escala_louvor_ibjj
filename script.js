@@ -195,7 +195,15 @@ async function loadCloudDirectory(){
       roles:(links||[]).filter(link=>link.member_id===member.id)
         .map(link=>roleNames.get(link.role_id)).filter(Boolean)
     }));
-    await syncLocalEventsToCloud();
+    // A sincronização dos dados locais é necessária apenas na migração inicial.
+    // Depois que já existem escalas no Supabase, o login deve apenas carregar os dados,
+    // evitando regravar cada evento e cada atribuição a cada entrada no aplicativo.
+    const {data:existingEvents,error:existingEventsError}=await client
+      .from("events").select("id").limit(1);
+    if(existingEventsError) throw existingEventsError;
+    if(!(existingEvents||[]).length && db.events.length){
+      await syncLocalEventsToCloud();
+    }
     await loadCloudEvents();
     cloudDirectoryReady=true;
     saveDB();
