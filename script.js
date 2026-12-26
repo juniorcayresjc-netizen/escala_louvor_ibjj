@@ -693,28 +693,40 @@ function renderAutomaticPreview(){
 }
 $("auto-schedule-form").addEventListener("submit",async event=>{
   event.preventDefault();
-  if(!cloudDirectoryReady){
-    const button=$("auto-generate");
-    if(button){button.disabled=true;button.textContent="Verificando banco...";}
-    cloudDirectoryError="";
-    try{await loadCloudDirectory();}catch(error){cloudDirectoryError=error.message||String(error);}
-    if(button){button.disabled=false;button.textContent="Gerar prévia";}
-    if(!cloudDirectoryReady){alert("Não foi possível preparar a escala automática. Detalhe: "+(cloudDirectoryError||"o carregamento do banco não foi concluído."));return;}
-  }
-  const weekdays=[...document.querySelectorAll('[name="auto-weekday"]:checked')].map(c=>Number(c.value));
-  if(!weekdays.length){alert("Selecione pelo menos um dia da semana.");return;}
-  const start=$("auto-start").value,end=$("auto-end").value;
-  if(!start||!end||end<start){alert("Confira as datas inicial e final.");return;}
+  let stage="início do processamento";
   try{
+    if(!cloudDirectoryReady){
+      stage="reconexão com o banco";
+      const button=$("auto-generate");
+      if(button){button.disabled=true;button.textContent="Verificando banco...";}
+      cloudDirectoryError="";
+      try{await loadCloudDirectory();}catch(error){cloudDirectoryError=error.message||String(error);}
+      if(button){button.disabled=false;button.textContent="Gerar prévia";}
+      if(!cloudDirectoryReady)throw new Error(cloudDirectoryError||"O carregamento do banco não foi concluído.");
+    }
+    stage="leitura e validação dos dias e datas";
+    const weekdays=[...document.querySelectorAll('[name="auto-weekday"]:checked')].map(c=>Number(c.value));
+    if(!weekdays.length)throw new Error("Selecione pelo menos um dia da semana.");
+    const start=$("auto-start").value,end=$("auto-end").value;
+    if(!start||!end||end<start)throw new Error("Confira as datas inicial e final.");
+    stage="geração das datas e montagem das equipes";
     automaticPreview=generateAutomaticSchedules({
       name:$("auto-name").value.trim(),type:$("auto-type").value,
       time:$("auto-time").value,start,end,weekdays,
       location:$("auto-location").value.trim(),notes:$("auto-notes").value.trim()
     });
+    stage="renderização da prévia na tela";
     renderAutomaticPreview();
     $("auto-preview-card").hidden=false;
     $("auto-preview-card").scrollIntoView({behavior:"smooth",block:"start"});
-  }catch(error){console.error("Falha ao gerar prévia automática:",error);alert((error&&error.stack)?error.stack:String(error));}
+  }catch(error){
+    console.error("Falha na escala automática. Etapa:",stage,error);
+    const detail=error&&error.stack?error.stack:(error&&error.message?error.message:String(error));
+    alert("Falha na etapa: "+stage+"\n\n"+detail);
+  }finally{
+    const button=$("auto-generate");
+    if(button){button.disabled=false;button.textContent="Gerar prévia";}
+  }
 });
 $("auto-preview-list").addEventListener("change",event=>{
   const select=event.target.closest("[data-auto-event]");
