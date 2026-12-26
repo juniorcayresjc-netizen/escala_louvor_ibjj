@@ -31,6 +31,7 @@
       <button class="nav-btn active" data-page="dashboard">▦ Painel</button>
       <button class="nav-btn" data-page="members">♙ Integrantes</button>
       <button class="nav-btn" data-page="schedules">♫ Escalas</button>
+      <button class="nav-btn" data-page="history">▤ Histórico de escalas</button>
       <button class="nav-btn" data-page="auto-schedules">▣ Escalas automáticas</button>
       <button class="nav-btn" data-page="roles">⚙ Funções</button>
       <button class="nav-btn" data-page="backup">▤ Backup</button>
@@ -103,6 +104,15 @@
         </select>
       </div>
       <div id="schedules-list"></div>
+    </section>
+
+    <section id="history" class="page">
+      <div class="section-head"><h2>Histórico de escalas</h2></div>
+      <article class="card">
+        <div class="filters"><label for="history-month">Filtrar por mês</label><input type="month" id="history-month"></div>
+        <p class="muted" id="history-summary"></p>
+        <div id="history-list"></div>
+      </article>
     </section>
 
     <section id="auto-schedules" class="page">
@@ -218,6 +228,6 @@
   </dialog>
 
   <script src="supabaseClient.js"></script>
-  <script src="script.js?v=24"></script>
+  <script src="script.js?v=25"></script>
 </body>
 </html>
