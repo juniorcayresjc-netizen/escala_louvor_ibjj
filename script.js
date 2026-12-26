@@ -707,34 +707,49 @@ function generateAutomaticSchedules(event){
     const wanted=role==="Backing vocal"?3:1;
     const roleCounts=new Map(eligible.map(m=>[m.id,0]));
     const roleLastEvent=new Map();
+    let previousSundayMemberIds=new Set();
     for(let eventIndex=0;eventIndex<result.length;eventIndex++){
       const item=result[eventIndex];
       if(pairedThursdayDates.has(item.date))continue;
+      const itemWeekday=((toDayNumber(parseDateParts(item.date))+3)%7+7)%7;
+      const isSunday=itemWeekday===0;
       const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
-      if(role==="Backing vocal"&&jairoRole===role){
-        if(!alreadyAssigned.has(jairo.id)&&!alreadyAssigned.has(tiane.id)){
+      const excludedFromPreviousSunday=isSunday?previousSundayMemberIds:new Set();
+      const alreadyForRole=item.assignments.filter(a=>a.role===role).length;
+      if(alreadyForRole>=wanted){
+        if(isSunday)previousSundayMemberIds=new Set(item.assignments.map(a=>a.memberId));
+        continue;
+      }
+      if(role==="Backing vocal"&&jairoRole===role&&isSunday){
+        const pairCanJoin=!excludedFromPreviousSunday.has(jairo.id)&&
+          !excludedFromPreviousSunday.has(tiane.id)&&
+          !alreadyAssigned.has(jairo.id)&&!alreadyAssigned.has(tiane.id);
+        if(pairCanJoin){
           item.assignments.push(
             {id:"",memberId:jairo.id,memberName:jairo.name,role:jairoRole},
             {id:"",memberId:tiane.id,memberName:tiane.name,role:tianeRole}
           );
         }
         const selectedBacking=[];
-        for(let offset=0;offset<backingRotationMembers.length&&selectedBacking.length<2;offset++){
+        const backingNeeded=wanted-item.assignments.filter(a=>a.role==="Backing vocal").length;
+        for(let offset=0;offset<backingRotationMembers.length&&selectedBacking.length<backingNeeded;offset++){
           const index=(backingRotationIndex+offset)%backingRotationMembers.length;
           const candidate=backingRotationMembers[index];
-          if(!item.assignments.some(a=>a.memberId===candidate.id))selectedBacking.push(candidate);
+          if(!excludedFromPreviousSunday.has(candidate.id)&&
+             !item.assignments.some(a=>a.memberId===candidate.id))selectedBacking.push(candidate);
         }
         for(const member of selectedBacking){
           item.assignments.push({id:"",memberId:member.id,memberName:member.name,role:"Backing vocal"});
         }
         if(backingRotationMembers.length){
-          backingRotationIndex=(backingRotationIndex+2)%backingRotationMembers.length;
+          backingRotationIndex=(backingRotationIndex+Math.max(1,selectedBacking.length))%backingRotationMembers.length;
         }
+        if(isSunday)previousSundayMemberIds=new Set(item.assignments.map(a=>a.memberId));
         continue;
       }
-      const available=eligible.filter(m=>!alreadyAssigned.has(m.id));
+      const available=eligible.filter(m=>!alreadyAssigned.has(m.id)&&!excludedFromPreviousSunday.has(m.id));
       const pairAvailable=role===jairoRole&&available.some(m=>m.id===jairo.id)&&
-        !alreadyAssigned.has(tiane.id);
+        !alreadyAssigned.has(tiane.id)&&!excludedFromPreviousSunday.has(tiane.id);
       const units=available.filter(m=>m.id!==jairo.id).map(m=>[m]);
       if(pairAvailable)units.push([jairo,tiane]);
       units.sort((a,b)=>{
@@ -743,7 +758,7 @@ function generateAutomaticSchedules(event){
         return recent(a)-recent(b)||score(a)-score(b)||
           a.map(m=>m.name).join(" + ").localeCompare(b.map(m=>m.name).join(" + "));
       });
-      let assignedCount=0;
+      let assignedCount=alreadyForRole;
       while(assignedCount<wanted&&units.length){
         const unit=units.shift();
         if(unit.some(m=>item.assignments.some(a=>a.memberId===m.id)))continue;
@@ -757,6 +772,7 @@ function generateAutomaticSchedules(event){
         }
         assignedCount+=countForRole;
       }
+      if(isSunday)previousSundayMemberIds=new Set(item.assignments.map(a=>a.memberId));
     }
   }
   // Repete na quinta-feira a equipe montada no domingo da mesma semana.
