@@ -34,7 +34,25 @@ function showLogin(){
   $("auth-screen").hidden = false;
 }
 
-async function checkAdminSession(session){
+let authCheckPromise=null;
+let authCheckUserId=null;
+
+function checkAdminSession(session){
+  if(!session?.user) return performAdminSessionCheck(session);
+  const userId=session.user.id;
+  if(authCheckPromise && authCheckUserId===userId) return authCheckPromise;
+  if(authCheckUserId===userId && cloudDirectoryReady){
+    showAuthenticatedApp(session.user);
+    return Promise.resolve();
+  }
+  authCheckUserId=userId;
+  authCheckPromise=performAdminSessionCheck(session).finally(()=>{
+    authCheckPromise=null;
+  });
+  return authCheckPromise;
+}
+
+async function performAdminSessionCheck(session){
   if (!session?.user) {
     showLogin();
     const params = new URLSearchParams(window.location.search);
