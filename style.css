@@ -170,3 +170,10 @@ body.auth-locked .sidebar,body.auth-locked .main{display:none}
 .history-assignments{margin-top:8px;border-top:1px solid var(--border)}
 #history .filters{align-items:center}
 #history .filters label{font-size:12px;font-weight:700}
+
+
+/* AGENDA PESSOAL DO INTEGRANTE */
+.my-assignment{background:#f4f2ff;padding-left:9px;padding-right:9px;border-radius:7px}
+.member-event-card details{margin-top:13px;border-top:1px solid var(--border);padding-top:12px}
+.member-event-card summary{cursor:pointer;color:var(--primary);font-size:12px;font-weight:700}
+.member-team-list{margin-top:8px}
