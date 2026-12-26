@@ -128,7 +128,7 @@
             <label><input type="checkbox" name="auto-weekday" value="5"> Sexta</label>
             <label><input type="checkbox" name="auto-weekday" value="6"> Sábado</label>
           </div>
-          <label>Local (opcional)</label><input id="auto-location" placeholder="Endereço ou nome do local">
+          <label for="auto-location">Local (opcional)</label><div class="location-autocomplete"><input id="auto-location" autocomplete="off" placeholder="Digite o endereço ou nome do local"><div id="auto-location-suggestions" class="location-suggestions" role="listbox" hidden></div><small class="location-help">Digite para pesquisar endereços e locais (OpenStreetMap).</small></div>
           <label>Observações (opcional)</label><textarea id="auto-notes"></textarea>
           <div class="dialog-actions"><button class="btn" type="submit">Gerar prévia das escalas</button></div>
         </form>
