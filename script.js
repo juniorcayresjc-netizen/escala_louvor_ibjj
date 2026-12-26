@@ -681,6 +681,12 @@ function generateAutomaticSchedules(event){
       if(datesSet.has(thursdayDate))pairedThursdayDates.add(thursdayDate);
     }
   }
+  // Rodízio explícito de backing vocals: Jairo e Tiane ficam fixos,
+  // enquanto os outros cinco integrantes alternam em pares a cada domingo.
+  const backingRotationMembers=db.members
+    .filter(m=>m.status==="Ativo"&&m.roles.includes("Backing vocal")&&m.id!==jairo.id&&m.id!==tiane.id)
+    .sort((a,b)=>a.name.localeCompare(b.name));
+  let backingRotationIndex=0;
   const roleOrder=[...db.roles].sort((a,b)=>{
     if(a===jairoRole)return -1;
     if(b===jairoRole)return 1;
@@ -696,6 +702,27 @@ function generateAutomaticSchedules(event){
       const item=result[eventIndex];
       if(pairedThursdayDates.has(item.date))continue;
       const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
+      if(role==="Backing vocal"&&jairoRole===role){
+        if(!alreadyAssigned.has(jairo.id)&&!alreadyAssigned.has(tiane.id)){
+          item.assignments.push(
+            {id:"",memberId:jairo.id,memberName:jairo.name,role:jairoRole},
+            {id:"",memberId:tiane.id,memberName:tiane.name,role:tianeRole}
+          );
+        }
+        const selectedBacking=[];
+        for(let offset=0;offset<backingRotationMembers.length&&selectedBacking.length<2;offset++){
+          const index=(backingRotationIndex+offset)%backingRotationMembers.length;
+          const candidate=backingRotationMembers[index];
+          if(!item.assignments.some(a=>a.memberId===candidate.id))selectedBacking.push(candidate);
+        }
+        for(const member of selectedBacking){
+          item.assignments.push({id:"",memberId:member.id,memberName:member.name,role:"Backing vocal"});
+        }
+        if(backingRotationMembers.length){
+          backingRotationIndex=(backingRotationIndex+2)%backingRotationMembers.length;
+        }
+        continue;
+      }
       const available=eligible.filter(m=>!alreadyAssigned.has(m.id));
       const pairAvailable=role===jairoRole&&available.some(m=>m.id===jairo.id)&&
         !alreadyAssigned.has(tiane.id);
