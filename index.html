@@ -40,13 +40,14 @@
     <div class="logo">♪ <span>ESCALA</span></div>
     <p class="nav-title">MENU PRINCIPAL</p>
     <nav>
-      <button class="nav-btn active" data-page="dashboard">▦ Painel</button>
-      <button class="nav-btn" data-page="members">♙ Integrantes</button>
-      <button class="nav-btn" data-page="schedules">♫ Escalas</button>
-      <button class="nav-btn" data-page="history">▤ Histórico de escalas</button>
-      <button class="nav-btn" data-page="auto-schedules">▣ Escalas automáticas</button>
-      <button class="nav-btn" data-page="roles">⚙ Funções</button>
-      <button class="nav-btn" data-page="backup">▤ Backup</button>
+      <button class="nav-btn" data-page="my-schedule" hidden>♫ Minha agenda</button>
+      <button class="nav-btn active admin-only" data-page="dashboard">▦ Painel</button>
+      <button class="nav-btn admin-only" data-page="members">♙ Integrantes</button>
+      <button class="nav-btn admin-only" data-page="schedules">♫ Escalas</button>
+      <button class="nav-btn admin-only" data-page="history">▤ Histórico de escalas</button>
+      <button class="nav-btn admin-only" data-page="auto-schedules">▣ Escalas automáticas</button>
+      <button class="nav-btn admin-only" data-page="roles">⚙ Funções</button>
+      <button class="nav-btn admin-only" data-page="backup">▤ Backup</button>
     </nav>
     <div class="sidebar-footer">GESTÃO DO MINISTÉRIO<br>Versão 2.0</div>
   </aside>
@@ -60,7 +61,15 @@
       <div class="user-area"><span class="user" id="user-email">♪ Ministério de Louvor</span><button class="btn secondary small" id="logout-button" type="button">Sair</button></div>
     </header>
 
-    <section id="dashboard" class="page active">
+    <section id="my-schedule" class="page" hidden>
+      <article class="card">
+        <h2>Seus próximos compromissos</h2>
+        <p class="muted">Aqui você consulta os dias, horários, locais e funções em que está escalado.</p>
+        <div id="my-schedule-list"></div>
+      </article>
+    </section>
+
+    <section id="dashboard" class="page active admin-only">
       <div class="stats">
         <article class="card"><small>Integrantes</small><strong id="stat-members">0</strong></article>
         <article class="card"><small>Escalas cadastradas</small><strong id="stat-events">0</strong></article>
@@ -80,7 +89,7 @@
       </article>
     </section>
 
-    <section id="members" class="page">
+    <section id="members" class="page admin-only">
       <div class="section-head">
         <h2>Integrantes do ministério</h2>
         <button class="btn" id="new-member">+ Cadastrar integrante</button>
@@ -99,7 +108,7 @@
       </article>
     </section>
 
-    <section id="schedules" class="page">
+    <section id="schedules" class="page admin-only">
       <div class="section-head">
         <h2>Escalas</h2>
         <div class="actions">
@@ -118,7 +127,7 @@
       <div id="schedules-list"></div>
     </section>
 
-    <section id="history" class="page">
+    <section id="history" class="page admin-only">
       <div class="section-head"><h2>Histórico de escalas</h2></div>
       <article class="card">
         <div class="filters"><label for="history-month">Filtrar por mês</label><input type="month" id="history-month"></div>
@@ -127,7 +136,7 @@
       </article>
     </section>
 
-    <section id="auto-schedules" class="page">
+    <section id="auto-schedules" class="page admin-only">
       <article class="card">
         <h2>Gerar escalas recorrentes</h2>
         <p class="muted">Escolha os dias e o período. Depois confira a equipe sugerida antes de salvar.</p>
@@ -164,7 +173,7 @@
       </article>
     </section>
 
-    <section id="roles" class="page">
+    <section id="roles" class="page admin-only">
       <div class="section-head">
         <h2>Funções e instrumentos</h2>
         <button class="btn" id="new-role">+ Nova função</button>
@@ -175,7 +184,7 @@
       </article>
     </section>
 
-    <section id="backup" class="page">
+    <section id="backup" class="page admin-only">
       <article class="card">
         <h2>Backup e segurança</h2>
         <p class="muted">Exporte os dados para guardar uma cópia ou restaure um backup anterior.</p>
