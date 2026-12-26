@@ -641,8 +641,6 @@ function generateAutomaticSchedules(event){
   }
   if(!dates.length) throw new Error("Não há datas no período para os dias selecionados.");
   if(dates.length>100) throw new Error("O período gerou mais de 100 escalas. Divida em períodos menores.");
-  const counts=new Map(db.members.map(m=>[m.id,0]));
-  const lastEventIndex=new Map();
   const result=dates.map(date=>({
     id:"",name:event.name,type:event.type,date,time:event.time,
     location:event.location,notes:event.notes,assignments:[]
@@ -651,25 +649,32 @@ function generateAutomaticSchedules(event){
     const priority=r=>r==="Vocal principal"?0:r==="Backing vocal"?1:2;
     return priority(a)-priority(b);
   });
-  for(const item of result){
-    for(const role of roleOrder){
-      const eligible=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(role));
-      const wanted=role==="Backing vocal"?3:1;
+
+  // Cada função tem seu próprio rodízio, independente das demais.
+  for(const role of roleOrder){
+    const eligible=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(role));
+    const wanted=role==="Backing vocal"?3:1;
+    const roleCounts=new Map(eligible.map(m=>[m.id,0]));
+    const roleLastEvent=new Map();
+
+    for(let eventIndex=0;eventIndex<result.length;eventIndex++){
+      const item=result[eventIndex];
       const amount=Math.min(wanted,eligible.length);
-      const chosen=[];
       for(let slot=0;slot<amount;slot++){
-        const available=eligible.filter(m=>!chosen.some(x=>x.id===m.id));
+        // Impede que a mesma pessoa ocupe duas funções no mesmo dia.
+        const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
+        const available=eligible.filter(m=>!alreadyAssigned.has(m.id));
         available.sort((a,b)=>{
-          const aPrev=lastEventIndex.get(a.id)===dates.indexOf(item.date)-1?1:0;
-          const bPrev=lastEventIndex.get(b.id)===dates.indexOf(item.date)-1?1:0;
+          const aPrev=roleLastEvent.get(a.id)===eventIndex-1?1:0;
+          const bPrev=roleLastEvent.get(b.id)===eventIndex-1?1:0;
           return aPrev-bPrev ||
-            (counts.get(a.id)||0)-(counts.get(b.id)||0) || a.name.localeCompare(b.name);
+            (roleCounts.get(a.id)||0)-(roleCounts.get(b.id)||0) ||
+            a.name.localeCompare(b.name);
         });
         if(!available.length) break;
         const member=available[0];
-        chosen.push(member);
-        counts.set(member.id,(counts.get(member.id)||0)+1);
-        lastEventIndex.set(member.id,dates.indexOf(item.date));
+        roleCounts.set(member.id,(roleCounts.get(member.id)||0)+1);
+        roleLastEvent.set(member.id,eventIndex);
         item.assignments.push({id:"",memberId:member.id,memberName:member.name,role});
       }
     }
