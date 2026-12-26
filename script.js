@@ -372,10 +372,12 @@ function renderMemberSchedule(){
       '<p><strong>Horário:</strong> ' + esc(event.time || "Não informado") + '</p>' +
       '<p><strong>Local:</strong> ' + esc(event.location || "Não informado") + '</p>' +
       '<p><strong>Suas funções:</strong> ' + esc(ownRoles.join(", ") || "Não identificadas") + '</p>' +
+      requestOptions +
       '<details><summary>Ver equipe e funções dos participantes</summary>' +
       '<div class="member-team-list">' + team + '</div></details>' +
       '</article>';
   }).join("") : '<div class="empty">Você não tem próximas escalas no momento.</div>';
+  renderMemberRequests();
 }
 
 async function loadCloudDirectory(){
@@ -1757,7 +1759,11 @@ document.addEventListener("click",event=>{
   const action=button.dataset.action;
 
   switch(action){
-    case "new-absence":createMemberRequest(id,"absence");break;\n    case "new-swap":createMemberRequest(id,"swap");break;\n    case "approve-request":reviewMemberRequest(id,"approved");break;\n    case "reject-request":reviewMemberRequest(id,"rejected");break;\n    case "toggle-event-members":{
+    case "new-absence":createMemberRequest(id,"absence");break;
+    case "new-swap":createMemberRequest(id,"swap");break;
+    case "approve-request":reviewMemberRequest(id,"approved");break;
+    case "reject-request":reviewMemberRequest(id,"rejected");break;
+    case "toggle-event-members":{
       const card=button.closest(".event-card");
       const panel=card?.querySelector("[data-event-members]");
       if(!panel)break;
