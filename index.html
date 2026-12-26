@@ -30,6 +30,7 @@
       <button class="nav-btn active" data-page="dashboard">▦ Painel</button>
       <button class="nav-btn" data-page="members">♙ Integrantes</button>
       <button class="nav-btn" data-page="schedules">♫ Escalas</button>
+      <button class="nav-btn" data-page="auto-schedules">▣ Escalas automáticas</button>
       <button class="nav-btn" data-page="roles">⚙ Funções</button>
       <button class="nav-btn" data-page="backup">▤ Backup</button>
     </nav>
@@ -101,6 +102,42 @@
         </select>
       </div>
       <div id="schedules-list"></div>
+    </section>
+
+    <section id="auto-schedules" class="page">
+      <article class="card">
+        <h2>Gerar escalas recorrentes</h2>
+        <p class="muted">Escolha os dias e o período. Depois confira a equipe sugerida antes de salvar.</p>
+        <form id="auto-schedule-form" class="auto-form">
+          <label>Nome do evento *</label><input id="auto-name" required value="Culto">
+          <div class="two-cols">
+            <div><label>Tipo</label><select id="auto-type"><option>Culto</option><option>Ensaio</option><option>Vigília</option><option>Evento especial</option><option>Outro</option></select></div>
+            <div><label>Horário *</label><input id="auto-time" type="time" required value="19:00"></div>
+          </div>
+          <div class="two-cols">
+            <div><label>Data inicial *</label><input id="auto-start" type="date" required></div>
+            <div><label>Data final *</label><input id="auto-end" type="date" required></div>
+          </div>
+          <label>Dias da semana</label>
+          <div class="weekday-options">
+            <label><input type="checkbox" name="auto-weekday" value="0" checked> Domingo</label>
+            <label><input type="checkbox" name="auto-weekday" value="1"> Segunda</label>
+            <label><input type="checkbox" name="auto-weekday" value="2"> Terça</label>
+            <label><input type="checkbox" name="auto-weekday" value="3"> Quarta</label>
+            <label><input type="checkbox" name="auto-weekday" value="4" checked> Quinta</label>
+            <label><input type="checkbox" name="auto-weekday" value="5"> Sexta</label>
+            <label><input type="checkbox" name="auto-weekday" value="6"> Sábado</label>
+          </div>
+          <label>Local (opcional)</label><input id="auto-location" placeholder="Endereço ou nome do local">
+          <label>Observações (opcional)</label><textarea id="auto-notes"></textarea>
+          <div class="dialog-actions"><button class="btn" type="submit">Gerar prévia das escalas</button></div>
+        </form>
+      </article>
+      <article class="card space-top" id="auto-preview-card" hidden>
+        <div class="section-head"><h2>Prévia das escalas</h2><button class="btn" id="auto-save" type="button">Aprovar e salvar</button></div>
+        <p class="muted" id="auto-preview-summary"></p>
+        <div id="auto-preview-list"></div>
+      </article>
     </section>
 
     <section id="roles" class="page">
