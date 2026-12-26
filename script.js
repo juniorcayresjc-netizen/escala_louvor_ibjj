@@ -132,7 +132,7 @@ $("logout-button").addEventListener("click", async () => {
 
 
 function uid(){
-  return Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  return window.Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 }
 
 function esc(value){
@@ -393,14 +393,14 @@ function saveDB(){
 }
 
 function today(){
-  const d = new Date();
-  const local = new Date(d.getTime()-d.getTimezoneOffset()*60000);
+  const d = new window.Date();
+  const local = new window.Date(d.getTime()-d.getTimezoneOffset()*60000);
   return local.toISOString().slice(0,10);
 }
 
 function dateLabel(date){
   if(!date)return "";
-  return new Date(date+"T12:00:00").toLocaleDateString("pt-BR");
+  return new window.Date(date+"T12:00:00").toLocaleDateString("pt-BR");
 }
 
 function sortedEvents(){
@@ -598,11 +598,11 @@ let automaticPreview=[];
 const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
 function dateKey(date){return date.toISOString().slice(0,10);}
 function generateAutomaticSchedules(event){
-  const start=new Date(event.start+"T12:00:00");
-  const end=new Date(event.end+"T12:00:00");
+  const start=new window.Date(event.start+"T12:00:00");
+  const end=new window.Date(event.end+"T12:00:00");
   const selectedDays=new Set(event.weekdays);
   const dates=[];
-  for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+  for(let d=new window.Date(start);d<=end;d.setDate(d.getDate()+1)){
     if(selectedDays.has(d.getDay())) dates.push(dateKey(d));
   }
   if(!dates.length) throw new Error("Não há datas no período para os dias selecionados.");
