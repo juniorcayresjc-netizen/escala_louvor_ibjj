@@ -114,10 +114,12 @@
         <p class="muted">Escolha os dias e o período. Depois confira a equipe sugerida antes de salvar.</p>
         <form id="auto-schedule-form" class="auto-form">
           <label>Nome do evento *</label><input id="auto-name" required value="Culto">
+          <div><label>Tipo</label><select id="auto-type"><option>Culto</option><option>Ensaio</option><option>Vigília</option><option>Evento especial</option><option>Outro</option></select></div>
           <div class="two-cols">
-            <div><label>Tipo</label><select id="auto-type"><option>Culto</option><option>Ensaio</option><option>Vigília</option><option>Evento especial</option><option>Outro</option></select></div>
-            <div><label>Horário *</label><input id="auto-time" type="time" required value="19:00"></div>
+            <div><label>Horário de domingo</label><input id="auto-sunday-time" type="time" required value="19:00"></div>
+            <div><label>Horário de quinta-feira</label><input id="auto-thursday-time" type="time" required value="20:00"></div>
           </div>
+          <div><label>Horário dos demais dias</label><input id="auto-other-time" type="time" required value="19:00"></div>
           <div class="two-cols">
             <div><label>Data inicial *</label><input id="auto-start" type="date" required></div>
             <div><label>Data final *</label><input id="auto-end" type="date" required></div>
