@@ -400,7 +400,9 @@ function today(){
 
 function dateLabel(date){
   if(!date)return "";
-  return new window.Date(date+"T12:00:00").toLocaleDateString("pt-BR");
+  const parts=String(date).slice(0,10).split("-");
+  if(parts.length!==3)return String(date);
+  return parts[2]+"/"+parts[1]+"/"+parts[0];
 }
 
 function sortedEvents(){
@@ -596,14 +598,46 @@ async function deleteMember(id){
 // ESCALAS RECORRENTES E MONTAGEM AUTOMATICA
 let automaticPreview=[];
 const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
-function dateKey(date){return date.toISOString().slice(0,10);}
+function dateKeyFromParts(year,month,day){
+  return String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+}
 function generateAutomaticSchedules(event){
-  const start=new window.Date(event.start+"T12:00:00");
-  const end=new window.Date(event.end+"T12:00:00");
-  const selectedDays=new Set(event.weekdays);
-  const dates=[];
-  for(let d=new window.Date(start);d<=end;d.setDate(d.getDate()+1)){
-    if(selectedDays.has(d.getDay())) dates.push(dateKey(d));
+  const parseDateParts=value=>{
+    const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));
+    if(!match)throw new Error("Data inválida. Confira as datas inicial e final.");
+    const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+    const daysInMonth=[31,((year%4===0&&year%100!==0)||year%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];
+    if(month<1||month>12||day<1||day>daysInMonth[month-1])throw new Error("Data inválida. Confira as datas inicial e final.");
+    return {year,month,day};
+  };
+  const start=parseDateParts(event.start),end=parseDateParts(event.end);
+  const toDayNumber=({year,month,day})=>{
+    const y=year-(month<=2?1:0);
+    const era=Math.floor(y/400),yoe=y-era*400;
+    const mp=month+(month>2?-3:9);
+    const doy=Math.floor((153*mp+2)/5)+day-1;
+    return era*146097+yoe*365+Math.floor(yoe/4)-Math.floor(yoe/100)+doy;
+  };
+  const fromDayNumber=z=>{
+    const era=Math.floor(z/146097),doe=z-era*146097;
+    const yoe=Math.floor((doe-Math.floor(doe/1460)+Math.floor(doe/36524)-Math.floor(doe/146096))/365);
+    let year=yoe+era*400;
+    const doy=doe-(365*yoe+Math.floor(yoe/4)-Math.floor(yoe/100));
+    const mp=Math.floor((5*doy+2)/153);
+    const day=doy-Math.floor((153*mp+2)/5)+1;
+    const month=mp+(mp<10?3:-9);
+    year+=month<=2?1:0;
+    return {year,month,day};
+  };
+  const startDay=toDayNumber(start),endDay=toDayNumber(end);
+  if(endDay<startDay)throw new Error("A data final deve ser igual ou posterior à data inicial.");
+  const selectedDays=new Set(event.weekdays),dates=[];
+  for(let dayNumber=startDay;dayNumber<=endDay;dayNumber++){
+    const weekday=((dayNumber+4)%7+7)%7;
+    if(selectedDays.has(weekday)){
+      const p=fromDayNumber(dayNumber);
+      dates.push(dateKeyFromParts(p.year,p.month,p.day));
+    }
   }
   if(!dates.length) throw new Error("Não há datas no período para os dias selecionados.");
   if(dates.length>100) throw new Error("O período gerou mais de 100 escalas. Divida em períodos menores.");
