@@ -603,7 +603,7 @@ function dateKeyFromParts(year,month,day){
 }
 function generateAutomaticSchedules(event){
   const parseDateParts=value=>{
-    const match=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(value||""));
+    const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));
     if(!match)throw new Error("Data inválida. Confira as datas inicial e final.");
     const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
     const daysInMonth=[31,((year%4===0&&year%100!==0)||year%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];
@@ -645,7 +645,7 @@ function generateAutomaticSchedules(event){
     id:"",name:event.name,type:event.type,date,time:event.time,
     location:event.location,notes:event.notes,assignments:[]
   }));
-  const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase();
+  const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
   const pairMembers=["jairo","tiane"].map(name=>db.members.find(m=>normalizeName(m.name)===name));
   const pairExists=pairMembers.every(Boolean);
   if(!pairExists)throw new Error("Não foi possível localizar Jairo e Tiane no cadastro. Confira os nomes dos dois integrantes.");
@@ -700,7 +700,7 @@ function renderAutomaticPreview(){
       <div class="muted">${esc(item.name)}</div>
       ${item.assignments.length?item.assignments.map((a,assignmentIndex)=>{
         const options=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(a.role));
-        const isFixedPair=["jairo","tiane"].includes(String(a.memberName||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase());
+        const isFixedPair=["jairo","tiane"].includes(String(a.memberName||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase());
         return `<div class="auto-preview-assignment"><span>${esc(a.role)}</span>
           <select data-auto-event="${eventIndex}" data-auto-assignment="${assignmentIndex}" ${options.length===1||isFixedPair?"disabled":""}>
             ${options.map(m=>`<option value="${esc(m.id)}" ${m.id===a.memberId?"selected":""}>${esc(m.name)}</option>`).join("")}
