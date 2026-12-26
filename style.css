@@ -177,3 +177,11 @@ body.auth-locked .sidebar,body.auth-locked .main{display:none}
 .member-event-card details{margin-top:13px;border-top:1px solid var(--border);padding-top:12px}
 .member-event-card summary{cursor:pointer;color:var(--primary);font-size:12px;font-weight:700}
 .member-team-list{margin-top:8px}
+
+
+/* SOLICITACOES DE AUSENCIA E TROCA */
+.member-request-actions,.request-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.request-item{border:1px solid var(--border);border-radius:10px;padding:14px;margin:10px 0;background:#fff}
+.request-item p{font-size:12px;color:var(--muted);line-height:1.6;margin:7px 0}
+.request-item small{font-size:10px;color:var(--muted)}
+.request-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
