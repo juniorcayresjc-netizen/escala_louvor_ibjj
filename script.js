@@ -771,15 +771,16 @@ function generateAutomaticSchedules(event){
       // Se o rodízio não oferecer pessoas suficientes para esta função,
       // permite reutilizar alguém da semana anterior para completar a banda.
       const fallbackUnits=allAvailable.filter(m=>m.id!==jairo.id&&!preferredAvailable.some(p=>p.id===m.id)).map(m=>[m]);
-      if(role===jairoRole&&allAvailable.some(m=>m.id===jairo.id)&&!alreadyAssigned.has(tiane.id)&&
-         !preferredAvailable.some(m=>m.id===jairo.id)&&!excludedFromPreviousSunday.has(tiane.id)){
+      if(role===jairoRole&&allAvailable.some(m=>m.id===jairo.id)&&!alreadyAssigned.has(tiane.id)&&!pairAvailable){
         fallbackUnits.push([jairo,tiane]);
       }
       units.push(...fallbackUnits);
       units.sort((a,b)=>{
+        const usesPreviousSunday=unit=>unit.some(m=>excludedFromPreviousSunday.has(m.id));
         const score=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleCounts.get(m.id)||0),0);
         const recent=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleLastEvent.get(m.id)===eventIndex-1?1:0),0);
-        return recent(a)-recent(b)||score(a)-score(b)||
+        return Number(usesPreviousSunday(a))-Number(usesPreviousSunday(b))||
+          recent(a)-recent(b)||score(a)-score(b)||
           a.map(m=>m.name).join(" + ").localeCompare(b.map(m=>m.name).join(" + "));
       });
       let assignedCount=alreadyForRole;
