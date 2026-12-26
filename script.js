@@ -16,8 +16,8 @@ let cloudDirectoryReady = false;
 let cloudDirectoryError = "";
 
 // AUTENTICACAO SUPABASE
-function setAuthMessage(message, isError=false){
-  const target = $("auth-message");
+function setAuthMessage(message, isError=false, targetId="auth-message"){
+  const target = $(targetId);
   if (!target) return;
   target.textContent = message;
   target.classList.toggle("error", isError);
@@ -32,6 +32,24 @@ function showAuthenticatedApp(user){
 function showLogin(){
   document.body.classList.add("auth-locked");
   $("auth-screen").hidden = false;
+  $("login-form").hidden = false;
+  $("password-setup-form").hidden = true;
+}
+
+function isPasswordSetupCallback(){
+  const params = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return ["invite","recovery","signup","magiclink","email"].includes(
+    params.get("type") || hash.get("type") || ""
+  );
+}
+
+function showPasswordSetup(message="Defina uma senha para concluir seu acesso."){
+  document.body.classList.add("auth-locked");
+  $("auth-screen").hidden = false;
+  $("login-form").hidden = true;
+  $("password-setup-form").hidden = false;
+  setAuthMessage(message,false,"password-setup-message");
 }
 
 let authCheckPromise=null;
@@ -61,14 +79,14 @@ async function performAdminSessionCheck(session){
     if (authError) {
       setAuthMessage("O link de acesso não foi aceito: " + authError, true);
     } else {
-      setAuthMessage("Nenhuma sessão foi confirmada. Solicite um novo link e abra-o no mesmo navegador em que o aplicativo está aberto.", true);
+      setAuthMessage("Nenhuma sessão foi confirmada. Abra o link de convite no mesmo navegador em que o aplicativo está aberto.", true);
     }
     return;
   }
 
   const { data, error } = await window.supabaseClient
     .from("user_profiles")
-    .select("access_role")
+    .select("access_role,member_id")
     .eq("id", session.user.id)
     .maybeSingle();
 
@@ -77,14 +95,23 @@ async function performAdminSessionCheck(session){
     setAuthMessage("A sessão foi criada, mas não foi possível consultar o perfil: " + error.message, true);
     return;
   }
-  if (!data || data.access_role !== "admin") {
-    await window.supabaseClient.auth.signOut();
+  if (!data) {
     showLogin();
-    setAuthMessage("A conta entrou, mas não possui perfil de administrador.", true);
+    setAuthMessage("O convite foi aceito, mas ainda não existe um perfil vinculado a esta conta. Peça ao administrador para concluir o cadastro.", true);
+    return;
+  }
+  if (data.access_role !== "admin") {
+    showLogin();
+    setAuthMessage("Sua senha e sua conta foram reconhecidas. O acesso de integrante será liberado após a conclusão das permissões dessa área. Sua sessão foi mantida.");
     return;
   }
 
   await loadCloudDirectory();
+  if (!cloudDirectoryReady) {
+    showLogin();
+    setAuthMessage("Não foi possível carregar os dados do aplicativo: " + (cloudDirectoryError || "erro desconhecido"), true);
+    return;
+  }
   showAuthenticatedApp(session.user);
 }
 
@@ -94,7 +121,11 @@ window.supabaseClient.auth.onAuthStateChange((event, session) => {
     setAuthMessage("Você saiu do aplicativo.");
     return;
   }
-  if (session?.user && ["SIGNED_IN", "TOKEN_REFRESHED", "INITIAL_SESSION"].includes(event)) {
+  if (event === "PASSWORD_RECOVERY" || (session?.user && isPasswordSetupCallback())) {
+    showPasswordSetup("Convite ou recuperação confirmado. Agora crie sua senha.");
+    return;
+  }
+  if (session?.user && ["SIGNED_IN", "TOKEN_REFRESHED", "INITIAL_SESSION", "USER_UPDATED"].includes(event)) {
     queueMicrotask(() => checkAdminSession(session));
   }
 });
@@ -110,6 +141,10 @@ async function initializeAuthentication(){
   if (error) {
     showLogin();
     setAuthMessage("Erro ao verificar o acesso: " + error.message, true);
+    return;
+  }
+  if (data.session?.user && isPasswordSetupCallback()) {
+    showPasswordSetup("Convite ou recuperação confirmado. Agora crie sua senha.");
     return;
   }
   await checkAdminSession(data.session);
@@ -137,17 +172,71 @@ $("login-form").addEventListener("submit", async event => {
   await checkAdminSession(data.session);
 });
 
+$("forgot-password").addEventListener("click", async () => {
+  const email = $("login-email").value.trim();
+  if (!email) {
+    setAuthMessage("Digite seu e-mail acima e toque novamente em Esqueci minha senha.", true);
+    $("login-email").focus();
+    return;
+  }
+  const button = $("forgot-password");
+  button.disabled = true;
+  setAuthMessage("Enviando o link para redefinir sua senha...");
+  const { error } = await window.supabaseClient.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin + window.location.pathname
+  });
+  button.disabled = false;
+  if (error) {
+    setAuthMessage("Não foi possível enviar o link: " + error.message, true);
+    return;
+  }
+  setAuthMessage("Se esse e-mail estiver cadastrado, você receberá um link para criar uma nova senha. Abra-o neste mesmo endereço do aplicativo.");
+});
+
+$("password-setup-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const password = $("new-password").value;
+  const confirmation = $("confirm-password").value;
+  const button = $("save-password");
+  if (password.length < 6) {
+    setAuthMessage("A senha precisa ter pelo menos seis caracteres.", true, "password-setup-message");
+    return;
+  }
+  if (password !== confirmation) {
+    setAuthMessage("As senhas não coincidem. Confira e tente novamente.", true, "password-setup-message");
+    return;
+  }
+  button.disabled = true;
+  setAuthMessage("Salvando sua senha...", false, "password-setup-message");
+  const { error } = await window.supabaseClient.auth.updateUser({password});
+  button.disabled = false;
+  if (error) {
+    setAuthMessage("Não foi possível salvar a senha: " + error.message, true, "password-setup-message");
+    return;
+  }
+  $("new-password").value = "";
+  $("confirm-password").value = "";
+  const { data, error: sessionError } = await window.supabaseClient.auth.getSession();
+  if (sessionError || !data.session) {
+    showLogin();
+    setAuthMessage("Senha criada. Agora entre com seu e-mail e a nova senha.");
+    return;
+  }
+  await checkAdminSession(data.session);
+});
+
 $("logout-button").addEventListener("click", async () => {
   const { error } = await window.supabaseClient.auth.signOut();
   if (error) {
     alert("Não foi possível sair: " + error.message);
     return;
   }
+  authCheckUserId=null;
+  cloudDirectoryReady=false;
   showLogin();
   $("login-password").value = "";
   setAuthMessage("Você saiu do aplicativo.");
 });
-
 
 function uid(){
   return window.Date.now().toString(36)+Math.random().toString(36).slice(2,8);
