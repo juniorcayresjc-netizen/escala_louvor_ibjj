@@ -872,6 +872,35 @@ async function deleteEvent(id){
   }
 }
 
+async function deleteEventsInBulk(events,label){
+  if(!events.length){alert("Não há escalas para excluir nesta opção.");return;}
+  const description=events.length===1?"1 escala":" "+events.length+" escalas";
+  if(!confirm("Confirma excluir "+description+" ("+label+") e todas as participações vinculadas? Esta ação não pode ser desfeita."))return;
+  const buttonIds=["delete-dashboard-shown","delete-dashboard-all"];
+  buttonIds.forEach(id=>{if($(id))$(id).disabled=true;});
+  const deleted=[];
+  try{
+    for(const item of events){
+      if(!isCloudUuid(item.id)) throw new Error("A escala '"+item.name+"' não possui identificador válido no banco.");
+      await deleteEventFromCloud(item.id);
+      deleted.push(item.id);
+    }
+    db.events=db.events.filter(item=>!deleted.includes(item.id));
+    saveDB();
+    alert(deleted.length+" escala(s) excluída(s) com sucesso.");
+  }catch(error){
+    if(deleted.length){
+      db.events=db.events.filter(item=>!deleted.includes(item.id));
+      saveDB();
+    }
+    console.error("Erro na exclusão em massa:",error);
+    alert("Foram excluídas "+deleted.length+" de "+events.length+" escala(s). Erro: "+error.message);
+  }finally{
+    buttonIds.forEach(id=>{if($(id))$(id).disabled=false;});
+  }
+}
+
+
 // MONTAGEM DA EQUIPE
 
 function openAssignments(id){
@@ -1127,6 +1156,14 @@ document.addEventListener("click",event=>{
   }
 });
 
+
+$("delete-dashboard-shown").addEventListener("click",()=>{
+  const shown=sortedEvents().filter(e=>e.date>=today()).slice(0,5);
+  deleteEventsInBulk(shown,"escalas exibidas em Próximos eventos");
+});
+$("delete-dashboard-all").addEventListener("click",()=>{
+  deleteEventsInBulk(sortedEvents(),"todas as escalas cadastradas");
+});
 $("new-member").addEventListener("click",()=>openMember());
 $("new-event").addEventListener("click",()=>openEvent());
 $("new-event-dashboard").addEventListener("click",()=>openEvent());
