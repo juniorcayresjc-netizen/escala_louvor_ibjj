@@ -603,7 +603,7 @@ function dateKeyFromParts(year,month,day){
 }
 function generateAutomaticSchedules(event){
   const parseDateParts=value=>{
-    const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));
+    const match=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(value||""));
     if(!match)throw new Error("Data inválida. Confira as datas inicial e final.");
     const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
     const daysInMonth=[31,((year%4===0&&year%100!==0)||year%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];
@@ -639,43 +639,53 @@ function generateAutomaticSchedules(event){
       dates.push(dateKeyFromParts(p.year,p.month,p.day));
     }
   }
-  if(!dates.length) throw new Error("Não há datas no período para os dias selecionados.");
-  if(dates.length>100) throw new Error("O período gerou mais de 100 escalas. Divida em períodos menores.");
+  if(!dates.length)throw new Error("Não há datas no período para os dias selecionados.");
+  if(dates.length>100)throw new Error("O período gerou mais de 100 escalas. Divida em períodos menores.");
   const result=dates.map(date=>({
     id:"",name:event.name,type:event.type,date,time:event.time,
     location:event.location,notes:event.notes,assignments:[]
   }));
+  const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase();
+  const pairMembers=["jairo","tiane"].map(name=>db.members.find(m=>normalizeName(m.name)===name));
+  const pairExists=pairMembers.every(Boolean);
+  if(pairExists&&pairMembers.every(m=>m.status==="Ativo")&&
+     !pairMembers[0].roles.some(role=>pairMembers[1].roles.includes(role))){
+    throw new Error("Jairo e Tiane estão ativos, mas não possuem uma função em comum. Confira o cadastro dos dois.");
+  }
   const roleOrder=[...db.roles].sort((a,b)=>{
     const priority=r=>r==="Vocal principal"?0:r==="Backing vocal"?1:2;
     return priority(a)-priority(b);
   });
-
-  // Cada função tem seu próprio rodízio, independente das demais.
   for(const role of roleOrder){
     const eligible=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(role));
     const wanted=role==="Backing vocal"?3:1;
     const roleCounts=new Map(eligible.map(m=>[m.id,0]));
     const roleLastEvent=new Map();
-
+    const pair=pairExists&&pairMembers.every(m=>m.status==="Ativo"&&m.roles.includes(role))?pairMembers:null;
     for(let eventIndex=0;eventIndex<result.length;eventIndex++){
       const item=result[eventIndex];
-      const amount=Math.min(wanted,eligible.length);
-      for(let slot=0;slot<amount;slot++){
-        // Impede que a mesma pessoa ocupe duas funções no mesmo dia.
-        const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
-        const available=eligible.filter(m=>!alreadyAssigned.has(m.id));
-        available.sort((a,b)=>{
-          const aPrev=roleLastEvent.get(a.id)===eventIndex-1?1:0;
-          const bPrev=roleLastEvent.get(b.id)===eventIndex-1?1:0;
-          return aPrev-bPrev ||
-            (roleCounts.get(a.id)||0)-(roleCounts.get(b.id)||0) ||
-            a.name.localeCompare(b.name);
-        });
-        if(!available.length) break;
-        const member=available[0];
-        roleCounts.set(member.id,(roleCounts.get(member.id)||0)+1);
-        roleLastEvent.set(member.id,eventIndex);
-        item.assignments.push({id:"",memberId:member.id,memberName:member.name,role});
+      const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
+      const available=eligible.filter(m=>!alreadyAssigned.has(m.id));
+      const pairAvailable=pair&&pair.every(m=>available.some(candidate=>candidate.id===m.id));
+      const units=available.filter(m=>!pair||!pair.some(p=>p.id===m.id)).map(m=>[m]);
+      if(pairAvailable)units.push(pair);
+      units.sort((a,b)=>{
+        const score=unit=>unit.reduce((sum,m)=>sum+(roleCounts.get(m.id)||0),0);
+        const recent=unit=>unit.reduce((sum,m)=>sum+(roleLastEvent.get(m.id)===eventIndex-1?1:0),0);
+        return recent(a)-recent(b)||score(a)-score(b)||
+          a.map(m=>m.name).join(" + ").localeCompare(b.map(m=>m.name).join(" + "));
+      });
+      let assignedCount=0;
+      while(assignedCount<wanted&&units.length){
+        const unit=units.shift();
+        if(unit.some(m=>item.assignments.some(a=>a.memberId===m.id)))continue;
+        if(unit.length===2&&assignedCount>0)continue;
+        for(const member of unit){
+          roleCounts.set(member.id,(roleCounts.get(member.id)||0)+1);
+          roleLastEvent.set(member.id,eventIndex);
+          item.assignments.push({id:"",memberId:member.id,memberName:member.name,role});
+        }
+        assignedCount+=unit.length;
       }
     }
   }
@@ -689,8 +699,9 @@ function renderAutomaticPreview(){
       <div class="muted">${esc(item.name)}</div>
       ${item.assignments.length?item.assignments.map((a,assignmentIndex)=>{
         const options=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(a.role));
+        const isFixedPair=["jairo","tiane"].includes(String(a.memberName||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase());
         return `<div class="auto-preview-assignment"><span>${esc(a.role)}</span>
-          <select data-auto-event="${eventIndex}" data-auto-assignment="${assignmentIndex}" ${options.length===1?"disabled":""}>
+          <select data-auto-event="${eventIndex}" data-auto-assignment="${assignmentIndex}" ${options.length===1||isFixedPair?"disabled":""}>
             ${options.map(m=>`<option value="${esc(m.id)}" ${m.id===a.memberId?"selected":""}>${esc(m.name)}</option>`).join("")}
           </select></div>`;
       }).join(""):'<p class="muted">Nenhum integrante ativo disponível para as funções cadastradas.</p>'}
