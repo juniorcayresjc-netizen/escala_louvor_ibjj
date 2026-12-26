@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#111827">
   <meta name="description" content="Sistema de gestão de escalas de músicos e cantores de igrejas.">
   <title>Escala de Louvor</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="auth-locked">
@@ -23,7 +23,8 @@
       <p id="auth-message" class="auth-message" role="status"></p>
     </form>
   </section>
-  <aside class="sidebar">
+  <aside class="sidebar" id="app-sidebar">
+    <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Abrir menu" aria-expanded="false">☰</button>
     <div class="logo">♪ <span>ESCALA</span></div>
     <p class="nav-title">MENU PRINCIPAL</p>
     <nav>
