@@ -762,8 +762,8 @@ $("auto-schedule-form").addEventListener("submit",async event=>{
     stage="geração das datas e montagem das equipes";
     automaticPreview=generateAutomaticSchedules({
       name:$("auto-name").value.trim(),type:$("auto-type").value,
-      time:$("auto-other-time").value,
-      times:{0:$("auto-sunday-time").value,4:$("auto-thursday-time").value},
+      time:$("auto-weekday-time").value,
+      times:{0:$("auto-sunday-time").value},
       start,end,weekdays,
       location:$("auto-location").value.trim(),notes:$("auto-notes").value.trim()
     });
