@@ -34,7 +34,7 @@ module.exports = async function handler(req, res) {
 
     const data = await response.json();
     const suggestions = (Array.isArray(data) ? data : [])
-      .map(item => ({ text: item.display_name }))
+      .map(item => ({ text: item.display_name, houseNumber: item.address?.house_number || "" }))
       .filter(item => item.text)
       .slice(0, 6);
 
