@@ -433,6 +433,13 @@ function today(){
   return local.toISOString().slice(0,10);
 }
 
+function composeFullLocation(address,number){
+  const base=String(address||"").trim();
+  const houseNumber=String(number||"").trim();
+  if(!houseNumber)return base;
+  return (base?base+", ":"")+"nº "+houseNumber;
+}
+
 function dateLabel(date){
   if(!date)return "";
   const parts=String(date).slice(0,10).split("-");
@@ -882,7 +889,7 @@ $("auto-schedule-form").addEventListener("submit",async event=>{
       time:$("auto-weekday-time").value,
       times:{0:$("auto-sunday-time").value},
       start,end,weekdays,
-      location:$("auto-location").value.trim(),notes:$("auto-notes").value.trim()
+      location:composeFullLocation($("auto-location").value,$("auto-location-number").value),notes:$("auto-notes").value.trim()
     });
     stage="renderização da prévia na tela";
     renderAutomaticPreview();
@@ -910,17 +917,70 @@ $("auto-save").addEventListener("click",async()=>{
   const button=$("auto-save");
   if(!cloudDirectoryReady){alert("A conexão com o banco ainda não está pronta.");return;}
   if(!confirm("Aprovar e salvar "+automaticPreview.length+" escala(s) no banco?"))return;
-  button.disabled=true;button.textContent="Salvando...";
+  button.disabled=true;
+  const totalAssignments=automaticPreview.reduce((total,item)=>total+item.assignments.length,0);
+  button.textContent="Preparando "+automaticPreview.length+" escalas...";
+  const client=window.supabaseClient;
+  let createdEventIds=[];
   try{
+    // Valida integrantes e funções localmente para evitar consultas repetidas
+    // a cada participação da escala.
+    const roleResult=await client.from("roles").select("id,name");
+    if(roleResult.error)throw roleResult.error;
+    const roleIds=new Map((roleResult.data||[]).map(role=>[role.name,role.id]));
+    const membersById=new Map(db.members.map(member=>[member.id,member]));
+    const eventPayloads=automaticPreview.map(item=>({
+      name:item.name,event_type:item.type||null,event_date:item.date,
+      event_time:item.time||null,location:item.location||null,notes:item.notes||null
+    }));
+    const dateKeys=new Set(eventPayloads.map(item=>item.event_date));
+    if(dateKeys.size!==eventPayloads.length)throw new Error("Há mais de uma escala automática para a mesma data. Revise a prévia antes de salvar.");
+    const assignmentDrafts=[];
     for(const item of automaticPreview){
-      item.id=await saveEventToCloud(item);
-      db.events.push(item);
       for(const assignment of item.assignments){
-        const member=db.members.find(m=>m.id===assignment.memberId);
+        const member=membersById.get(assignment.memberId);
         if(!member)throw new Error("Um integrante da prévia não foi encontrado.");
-        assignment.id=await saveAssignmentToCloud(item,member,assignment.role);
+        const roleId=roleIds.get(assignment.role);
+        if(!roleId)throw new Error("A função '"+assignment.role+"' não foi encontrada no banco.");
+        if(!member.roles.includes(assignment.role))throw new Error(member.name+" não está vinculado à função "+assignment.role+".");
+        assignmentDrafts.push({date:item.date,memberId:member.id,roleId,assignment});
       }
     }
+
+    // Grava todas as escalas em uma única operação.
+    button.textContent="Salvando "+automaticPreview.length+" escalas...";
+    const eventInsert=await client.from("events").insert(eventPayloads).select("id,event_date");
+    if(eventInsert.error)throw eventInsert.error;
+    const eventIdsByDate=new Map((eventInsert.data||[]).map(row=>[row.event_date,row.id]));
+    createdEventIds=[...eventIdsByDate.values()];
+    if(createdEventIds.length!==automaticPreview.length)throw new Error("O banco não confirmou todas as escalas criadas.");
+    automaticPreview.forEach(item=>{
+      item.id=eventIdsByDate.get(item.date);
+      if(!item.id)throw new Error("Não foi possível localizar a escala salva em "+item.date+".");
+    });
+
+    // Grava todas as participações em lote, sem consultar função e integrante
+    // repetidamente para cada linha.
+    if(assignmentDrafts.length){
+      button.textContent="Salvando "+totalAssignments+" participações...";
+      const assignmentRows=assignmentDrafts.map(draft=>({
+        event_id:eventIdsByDate.get(draft.date),
+        member_id:draft.memberId,
+        role_id:draft.roleId
+      }));
+      const assignmentInsert=await client.from("assignments").insert(assignmentRows)
+        .select("id,event_id,member_id,role_id");
+      if(assignmentInsert.error)throw assignmentInsert.error;
+      const savedIds=new Map((assignmentInsert.data||[]).map(row=>[
+        row.event_id+"|"+row.member_id+"|"+row.role_id,row.id
+      ]));
+      for(const draft of assignmentDrafts){
+        const eventId=eventIdsByDate.get(draft.date);
+        draft.assignment.id=savedIds.get(eventId+"|"+draft.memberId+"|"+draft.roleId)||"";
+      }
+    }
+
+    db.events.push(...automaticPreview);
     saveDB();
     automaticPreview=[];
     $("auto-preview-card").hidden=true;
@@ -929,10 +989,18 @@ $("auto-save").addEventListener("click",async()=>{
     navigate("schedules");
   }catch(error){
     console.error("Erro ao salvar escalas automáticas:",error);
+    if(createdEventIds.length){
+      // Tenta desfazer somente os registros criados nesta operação.
+      await client.from("assignments").delete().in("event_id",createdEventIds);
+      await client.from("events").delete().in("id",createdEventIds);
+    }
     await loadCloudEvents();
     saveDB();
-    alert("Ocorreu um erro ao salvar: "+error.message+". As escalas já gravadas foram mantidas; confira a lista antes de tentar novamente.");
-  }finally{button.disabled=false;button.textContent="Aprovar e salvar";}
+    alert("Ocorreu um erro ao salvar: "+error.message+". Confira a lista de escalas antes de tentar novamente.");
+  }finally{
+    button.disabled=false;
+    button.textContent="Aprovar e salvar";
+  }
 });
 
 // EVENTOS E ESCALAS
@@ -944,7 +1012,7 @@ function eventCard(e,showMembersToggle=false){
   );
   return `
     <article class="event-card">
-      <div class="event-date">${dateLabel(e.date)} · ${esc(e.time)}</div>
+      <div class="event-date">${weekdayLabel(e.date).replace(/^./,letter=>letter.toUpperCase())} · ${dateLabel(e.date)} · ${esc(e.time)}</div>
       <h3>${esc(e.name)}</h3>
       <p>${esc(e.type)} ${e.location?" · "+esc(e.location):""}</p>
       <p>${assignments.length} integrante(s) escalado(s)</p>
@@ -984,10 +1052,12 @@ function openEvent(id=null){
     $("event-date").value=e.date;
     $("event-time").value=e.time;
     $("event-location").value=e.location||"";
+    $("event-location-number").value="";
     $("event-notes").value=e.notes||"";
   }else{
     $("event-date").value=today();
     $("event-time").value="19:00";
+    $("event-location-number").value="";
   }
 
   showDialog("event-dialog");
@@ -1003,7 +1073,7 @@ $("event-form").addEventListener("submit",async event=>{
     type:$("event-type").value,
     date:$("event-date").value,
     time:$("event-time").value,
-    location:$("event-location").value.trim(),
+    location:composeFullLocation($("event-location").value,$("event-location-number").value),
     notes:$("event-notes").value.trim(),
     assignments:old?old.assignments:[]
   };
@@ -1384,9 +1454,10 @@ function renderAll(){
 
 
  // PESQUISA DE LOCAIS (Nominatim / OpenStreetMap)
-function setupLocationAutocomplete(inputId,suggestionsId){
+function setupLocationAutocomplete(inputId,suggestionsId,numberInputId){
   const input=$(inputId);
   const suggestions=$(suggestionsId);
+  const numberInput=$(numberInputId);
   if(!input||!suggestions)return;
   let searchTimer=null;
   let searchController=null;
@@ -1407,14 +1478,14 @@ function setupLocationAutocomplete(inputId,suggestionsId){
     suggestions.innerHTML=items.map((item,index)=>
       `<button type="button" class="location-suggestion" role="option" data-location-index="${index}">
         <span class="location-suggestion-title">${esc(item.text)}</span>
-        <small>Selecionar endereço</small>
+        <small>${item.houseNumber?"Número encontrado: "+esc(item.houseNumber):"Selecione o endereço; se necessário, informe o número abaixo."}</small>
       </button>`
     ).join("");
     suggestions.hidden=false;
     suggestions._items=items;
   }
 
-  const handleLocationInput=()=>{
+  input.addEventListener("input",()=>{
     const query=input.value.trim();
     clearTimeout(searchTimer);
     if(searchController)searchController.abort();
@@ -1435,17 +1506,15 @@ function setupLocationAutocomplete(inputId,suggestionsId){
           showMessage("Não foi possível pesquisar: "+(error.message||"verifique sua conexão e tente novamente."));
         }
       }
-    },1000);
-  };
-  input.addEventListener("input",handleLocationInput,true);
-  input.addEventListener("keyup",handleLocationInput,true);
-
+    },700);
+  });
   suggestions.addEventListener("click",event=>{
     const option=event.target.closest("[data-location-index]");
     if(!option)return;
     const item=suggestions._items?.[Number(option.dataset.locationIndex)];
     if(!item)return;
     input.value=item.text;
+    if(numberInput&&item.houseNumber)numberInput.value=item.houseNumber;
     hideSuggestions();
   });
   document.addEventListener("click",event=>{
@@ -1456,56 +1525,8 @@ function setupLocationAutocomplete(inputId,suggestionsId){
   });
 }
 
-setupLocationAutocomplete("event-location","location-suggestions");
-setupLocationAutocomplete("auto-location","auto-location-suggestions");
-
-// Vinculo direto de segurança para o campo da escala recorrente.
-(function(){
-  const field=$("auto-location");
-  const panel=$("auto-location-suggestions");
-  if(!field||!panel)return;
-  let timer=null;
-  let controller=null;
-  field.oninput=()=>{
-    const query=field.value.trim();
-    clearTimeout(timer);
-    if(controller)controller.abort();
-    if(query.length<3){panel.hidden=true;panel.innerHTML="";return;}
-    panel.innerHTML='<div class="location-suggestion">Pesquisando locais...</div>';
-    panel.hidden=false;
-    timer=setTimeout(async()=>{
-      controller=new AbortController();
-      try{
-        const response=await fetch("/api/places?query="+encodeURIComponent(query),{
-          method:"GET",signal:controller.signal,cache:"no-store"
-        });
-        const data=await response.json();
-        if(!response.ok)throw new Error(data.error||"Erro HTTP "+response.status);
-        const items=data.suggestions||[];
-        panel.innerHTML=items.length?items.map((item,index)=>
-          '<button type="button" class="location-suggestion" data-auto-location-index="'+index+'"><span class="location-suggestion-title">'+esc(item.text)+'</span><small>Selecionar endereço</small></button>'
-        ).join(""):'<div class="location-suggestion">Nenhum local encontrado. Tente outro endereço.</div>';
-        panel._autoItems=items;
-        panel.hidden=false;
-      }catch(error){
-        if(error.name!=="AbortError"){
-          console.error("Pesquisa de locais recorrente:",error);
-          panel.innerHTML='<div class="location-suggestion">Falha na pesquisa: '+esc(error.message||String(error))+'</div>';
-          panel.hidden=false;
-        }
-      }
-    },700);
-  };
-  panel.addEventListener("click",event=>{
-    const option=event.target.closest("[data-auto-location-index]");
-    if(!option)return;
-    const item=panel._autoItems?.[Number(option.dataset.autoLocationIndex)];
-    if(!item)return;
-    field.value=item.text;
-    panel.hidden=true;
-    panel.innerHTML="";
-  });
-})();
+setupLocationAutocomplete("event-location","location-suggestions","event-location-number");
+setupLocationAutocomplete("auto-location","auto-location-suggestions","auto-location-number");
 
 loadDB();
 renderAll();
