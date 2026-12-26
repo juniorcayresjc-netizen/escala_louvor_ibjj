@@ -14,6 +14,9 @@ let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
 let currentEventId = null;
 let cloudDirectoryReady = false;
 let cloudDirectoryError = "";
+let currentUserRole = null;
+let currentMemberId = null;
+let memberScheduleReady = false;
 
 // AUTENTICACAO SUPABASE
 function setAuthMessage(message, isError=false, targetId="auth-message"){
@@ -27,6 +30,14 @@ function showAuthenticatedApp(user){
   document.body.classList.remove("auth-locked");
   $("auth-screen").hidden = true;
   $("user-email").textContent = user.email || "Usuário conectado";
+  const isAdmin = currentUserRole === "admin";
+  document.querySelectorAll(".admin-only").forEach(element => {
+    element.hidden = !isAdmin;
+  });
+  const memberNav = document.querySelector('[data-page="my-schedule"]');
+  if (memberNav) memberNav.hidden = isAdmin;
+  const memberPage = $("my-schedule");
+  if (memberPage) memberPage.hidden = isAdmin;
 }
 
 function showLogin(){
@@ -59,7 +70,7 @@ function checkAdminSession(session){
   if(!session?.user) return performAdminSessionCheck(session);
   const userId=session.user.id;
   if(authCheckPromise && authCheckUserId===userId) return authCheckPromise;
-  if(authCheckUserId===userId && cloudDirectoryReady){
+  if(authCheckUserId===userId && (cloudDirectoryReady || memberScheduleReady)){
     showAuthenticatedApp(session.user);
     return Promise.resolve();
   }
@@ -100,12 +111,33 @@ async function performAdminSessionCheck(session){
     setAuthMessage("O convite foi aceito, mas ainda não existe um perfil vinculado a esta conta. Peça ao administrador para concluir o cadastro.", true);
     return;
   }
-  if (data.access_role !== "admin") {
-    showLogin();
-    setAuthMessage("Sua senha e sua conta foram reconhecidas. O acesso de integrante será liberado após a conclusão das permissões dessa área. Sua sessão foi mantida.");
+  currentUserRole = data.access_role;
+  currentMemberId = data.member_id || null;
+
+  if (currentUserRole === "member") {
+    if (!currentMemberId) {
+      showLogin();
+      setAuthMessage("Sua conta está cadastrada como integrante, mas ainda não está vinculada a um integrante do ministério. Peça ao administrador para concluir o vínculo.", true);
+      return;
+    }
+    await loadMemberSchedule();
+    if (!memberScheduleReady) {
+      showLogin();
+      setAuthMessage("Não foi possível carregar sua agenda: " + (cloudDirectoryError || "erro desconhecido"), true);
+      return;
+    }
+    showAuthenticatedApp(session.user);
+    navigate("my-schedule");
     return;
   }
 
+  if (currentUserRole !== "admin") {
+    showLogin();
+    setAuthMessage("Este perfil não possui uma função de acesso reconhecida. Peça ao administrador para verificar seu cadastro.", true);
+    return;
+  }
+
+  memberScheduleReady = false;
   await loadCloudDirectory();
   if (!cloudDirectoryReady) {
     showLogin();
@@ -117,6 +149,11 @@ async function performAdminSessionCheck(session){
 
 window.supabaseClient.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT") {
+    currentUserRole = null;
+    currentMemberId = null;
+    memberScheduleReady = false;
+    cloudDirectoryReady = false;
+    authCheckUserId = null;
     showLogin();
     setAuthMessage("Você saiu do aplicativo.");
     return;
@@ -262,6 +299,76 @@ function loadDB(){
   }catch(error){
     alert("Erro ao carregar os dados salvos.");
   }
+}
+
+
+async function loadMemberSchedule(){
+  memberScheduleReady = false;
+  cloudDirectoryError = "";
+  try {
+    const { data, error } = await window.supabaseClient.rpc("get_my_schedule_details");
+    if (error) throw error;
+
+    const grouped = new Map();
+    (data || []).forEach(row => {
+      if (!grouped.has(row.event_id)) {
+        grouped.set(row.event_id, {
+          id: row.event_id,
+          name: row.event_name,
+          type: row.event_type || "",
+          date: row.event_date,
+          time: row.event_time || "",
+          location: row.location || "",
+          assignments: []
+        });
+      }
+      grouped.get(row.event_id).assignments.push({
+        memberId: row.assigned_member_id,
+        memberName: row.member_name || "Integrante",
+        role: row.role_name || "Função",
+        isMine: row.is_my_assignment === true
+      });
+    });
+
+    db.members = [];
+    db.roles = [];
+    db.events = Array.from(grouped.values());
+    memberScheduleReady = true;
+  } catch (error) {
+    cloudDirectoryError = error.message || String(error);
+    console.error("Falha ao carregar agenda do integrante:", error);
+  }
+}
+
+function renderMemberSchedule(){
+  const target = $("my-schedule-list");
+  if (!target) return;
+  const events = db.events
+    .filter(event => event.date >= today())
+    .sort((a,b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+
+  target.innerHTML = events.length ? events.map(event => {
+    const ownRoles = event.assignments
+      .filter(item => item.isMine)
+      .map(item => item.role);
+    const team = event.assignments.map(item =>
+      '<div class="assignment' + (item.isMine ? ' my-assignment' : '') + '">' +
+      '<span>' + esc(item.memberName) + (item.isMine ? ' <strong>(Você)</strong>' : '') + '</span>' +
+      '<span class="tag">' + esc(item.role) + '</span></div>'
+    ).join("");
+    const dateLabel = new Date(event.date + "T00:00:00").toLocaleDateString("pt-BR", {
+      weekday:"long", day:"2-digit", month:"long", year:"numeric"
+    });
+    return '<article class="event-card member-event-card">' +
+      '<div class="event-date">' + esc(dateLabel) + '</div>' +
+      '<h3>' + esc(event.name) + '</h3>' +
+      '<p><strong>Horário:</strong> ' + esc(event.time || "Não informado") + '</p>' +
+      '<p><strong>Local:</strong> ' + esc(event.location || "Não informado") + '</p>' +
+      '<p><strong>Suas funções:</strong> ' + esc(ownRoles.join(", ") || "Não identificadas") + '</p>' +
+      '<details><summary>Ver equipe e funções dos participantes</summary>' +
+      '<div class="member-team-list">' + team + '</div></details>' +
+      '</article>';
+  }).join("") : '<div class="empty">Você não tem próximas escalas no momento.</div>';
 }
 
 async function loadCloudDirectory(){
@@ -569,6 +676,12 @@ document.querySelectorAll("dialog").forEach(dialog=>{
 // NAVEGAÇÃO
 
 function navigate(page){
+  if (currentUserRole === "member" && page !== "my-schedule") {
+    page = "my-schedule";
+  }
+  if (currentUserRole === "admin" && page === "my-schedule") {
+    page = "dashboard";
+  }
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach(b=>
     b.classList.toggle("active",b.dataset.page===page)
@@ -583,7 +696,8 @@ function navigate(page){
     history:"Histórico de escalas",
     "auto-schedules":"Escalas automáticas",
     roles:"Funções",
-    backup:"Backup e segurança"
+    backup:"Backup e segurança",
+    "my-schedule":"Minha agenda"
   };
 
   $("page-title").textContent=titles[page];
@@ -1582,6 +1696,10 @@ $("clear-data").addEventListener("click",clearData);
 // RENDERIZAÇÃO
 
 function renderAll(){
+  if (currentUserRole === "member") {
+    renderMemberSchedule();
+    return;
+  }
   updateFilters();
   renderDashboard();
   renderMembers();
