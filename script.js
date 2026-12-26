@@ -513,7 +513,7 @@ function renderDashboard(){
   const events=sortedEvents().filter(e=>e.date>=today()).slice(0,5);
 
   $("dashboard-events").innerHTML=events.length
-    ?events.map(eventCard).join("")
+    ?events.map(event=>eventCard(event,true)).join("")
     :'<div class="empty">Nenhum evento futuro cadastrado.</div>';
 
   $("dashboard-team").innerHTML=db.members.length
@@ -937,13 +937,30 @@ $("auto-save").addEventListener("click",async()=>{
 
 // EVENTOS E ESCALAS
 
-function eventCard(e){
+function eventCard(e,showMembersToggle=false){
+  const assignments=(e.assignments||[]).slice().sort((a,b)=>
+    String(a.role||"").localeCompare(String(b.role||"")) ||
+    String(a.memberName||"").localeCompare(String(b.memberName||""))
+  );
   return `
     <article class="event-card">
       <div class="event-date">${dateLabel(e.date)} · ${esc(e.time)}</div>
       <h3>${esc(e.name)}</h3>
       <p>${esc(e.type)} ${e.location?" · "+esc(e.location):""}</p>
-      <p>${e.assignments.length} integrante(s) escalado(s)</p>
+      <p>${assignments.length} integrante(s) escalado(s)</p>
+      ${showMembersToggle?`
+        <div class="actions no-print">
+          <button class="btn secondary small" type="button" data-action="toggle-event-members" data-id="${esc(e.id)}" aria-expanded="false">Mostrar integrantes</button>
+        </div>
+        <div class="event-members" data-event-members="${esc(e.id)}" hidden>
+          ${assignments.length?assignments.map(a=>`
+            <div class="assignment">
+              <strong>${esc(a.memberName||"Integrante")}</strong>
+              <span class="tag">${esc(a.role||"Função")}</span>
+            </div>
+          `).join(""):'<p class="muted">Nenhum integrante foi escalado para este evento.</p>'}
+        </div>
+      `:""}
       <div class="actions no-print">
         <button class="btn small" data-action="assign" data-id="${esc(e.id)}">Montar equipe</button>
         <button class="btn secondary small" data-action="edit-event" data-id="${esc(e.id)}">Editar</button>
@@ -1310,6 +1327,16 @@ document.addEventListener("click",event=>{
   const action=button.dataset.action;
 
   switch(action){
+    case "toggle-event-members":{
+      const panels=document.querySelectorAll("[data-event-members]");
+      const panel=Array.from(panels).find(item=>item.dataset.eventMembers===id);
+      if(!panel)break;
+      const isExpanded=!panel.hidden;
+      panel.hidden=isExpanded;
+      button.textContent=isExpanded?"Mostrar integrantes":"Ocultar integrantes";
+      button.setAttribute("aria-expanded",String(!isExpanded));
+      break;
+    }
     case "edit-member":openMember(id);break;
     case "delete-member":deleteMember(id);break;
     case "assign":openAssignments(id);break;
