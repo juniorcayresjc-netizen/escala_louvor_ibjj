@@ -522,15 +522,6 @@ function renderDashboard(){
   $("dashboard-events").innerHTML=events.length
     ?events.map(event=>eventCard(event,true)).join("")
     :'<div class="empty">Nenhum evento futuro cadastrado.</div>';
-
-  $("dashboard-team").innerHTML=db.members.length
-    ?db.members.slice(0,8).map(m=>`
-      <div class="assignment">
-        <strong>${esc(m.name)}</strong>
-        <span>${m.roles.map(r=>`<span class="tag">${esc(r)}</span>`).join("")}</span>
-      </div>
-    `).join("")
-    :'<div class="empty">Cadastre os primeiros integrantes.</div>';
 }
 
 // INTEGRANTES
