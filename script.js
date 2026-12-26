@@ -608,7 +608,7 @@ function generateAutomaticSchedules(event){
   if(!dates.length) throw new Error("Não há datas no período para os dias selecionados.");
   if(dates.length>100) throw new Error("O período gerou mais de 100 escalas. Divida em períodos menores.");
   const counts=new Map(db.members.map(m=>[m.id,0]));
-  const lastDate=new Map();
+  const lastEventIndex=new Map();
   const result=dates.map(date=>({
     id:"",name:event.name,type:event.type,date,time:event.time,
     location:event.location,notes:event.notes,assignments:[]
@@ -626,8 +626,8 @@ function generateAutomaticSchedules(event){
       for(let slot=0;slot<amount;slot++){
         const available=eligible.filter(m=>!chosen.some(x=>x.id===m.id));
         available.sort((a,b)=>{
-          const aPrev=lastEventIndex.get(a.id)===result.indexOf(item)-1?1:0;
-          const bPrev=lastEventIndex.get(b.id)===result.indexOf(item)-1?1:0;
+          const aPrev=lastEventIndex.get(a.id)===dates.indexOf(item.date)-1?1:0;
+          const bPrev=lastEventIndex.get(b.id)===dates.indexOf(item.date)-1?1:0;
           return aPrev-bPrev ||
             (counts.get(a.id)||0)-(counts.get(b.id)||0) || a.name.localeCompare(b.name);
         });
@@ -635,7 +635,7 @@ function generateAutomaticSchedules(event){
         const member=available[0];
         chosen.push(member);
         counts.set(member.id,(counts.get(member.id)||0)+1);
-        lastEventIndex.set(member.id,result.indexOf(item));
+        lastEventIndex.set(member.id,dates.indexOf(item.date));
         item.assignments.push({id:"",memberId:member.id,memberName:member.name,role});
       }
     }
