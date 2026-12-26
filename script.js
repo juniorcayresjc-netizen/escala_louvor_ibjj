@@ -1156,83 +1156,78 @@ function renderAll(){
 
 
  // PESQUISA DE LOCAIS (Nominatim / OpenStreetMap)
-const locationInput = $("event-location");
-const locationSuggestions = $("location-suggestions");
-let locationSearchTimer = null;
-let locationSearchController = null;
+function setupLocationAutocomplete(inputId,suggestionsId){
+  const input=$(inputId);
+  const suggestions=$(suggestionsId);
+  if(!input||!suggestions)return;
+  let searchTimer=null;
+  let searchController=null;
 
-function hideLocationSuggestions(){
-  if(locationSuggestions){
-    locationSuggestions.hidden = true;
-    locationSuggestions.innerHTML = "";
+  function hideSuggestions(){
+    suggestions.hidden=true;
+    suggestions.innerHTML="";
   }
-}
-
-function showLocationMessage(message){
-  if(!locationSuggestions) return;
-  locationSuggestions.innerHTML = '<div class="location-suggestion">' + esc(message) + '</div>';
-  locationSuggestions.hidden = false;
-}
-
-function showLocationSuggestions(items){
-  if(!locationSuggestions) return;
-  if(!items.length){
-    showLocationMessage("Nenhum local encontrado. Tente informar outro nome ou endereço.");
-    return;
+  function showMessage(message){
+    suggestions.innerHTML='<div class="location-suggestion">'+esc(message)+'</div>';
+    suggestions.hidden=false;
   }
-  locationSuggestions.innerHTML = items.map((item,index)=>
-    `<button type="button" class="location-suggestion" role="option" data-location-index="${index}">
-      <span class="location-suggestion-title">${esc(item.text)}</span>
-      <small>Selecionar endereço</small>
-    </button>`
-  ).join("");
-  locationSuggestions.hidden = false;
-  locationSuggestions._items = items;
-}
+  function showSuggestions(items){
+    if(!items.length){
+      showMessage("Nenhum local encontrado. Tente informar outro nome ou endereço.");
+      return;
+    }
+    suggestions.innerHTML=items.map((item,index)=>
+      `<button type="button" class="location-suggestion" role="option" data-location-index="${index}">
+        <span class="location-suggestion-title">${esc(item.text)}</span>
+        <small>Selecionar endereço</small>
+      </button>`
+    ).join("");
+    suggestions.hidden=false;
+    suggestions._items=items;
+  }
 
-if(locationInput && locationSuggestions){
-  locationInput.addEventListener("input",()=>{
-    const query=locationInput.value.trim();
-    clearTimeout(locationSearchTimer);
-    if(locationSearchController) locationSearchController.abort();
-    if(query.length<3){hideLocationSuggestions();return;}
-    showLocationMessage("Pesquisando locais...");
-    locationSearchTimer=setTimeout(async()=>{
-      locationSearchController=new AbortController();
+  input.addEventListener("input",()=>{
+    const query=input.value.trim();
+    clearTimeout(searchTimer);
+    if(searchController)searchController.abort();
+    if(query.length<3){hideSuggestions();return;}
+    showMessage("Pesquisando locais...");
+    searchTimer=setTimeout(async()=>{
+      searchController=new AbortController();
       try{
         const response=await fetch("/api/places?query="+encodeURIComponent(query),{
-          method:"GET",
-          signal:locationSearchController.signal,
-          cache:"no-store"
+          method:"GET",signal:searchController.signal,cache:"no-store"
         });
         const result=await response.json();
-        if(!response.ok) throw new Error(result.error||"Erro HTTP "+response.status);
-        showLocationSuggestions(result.suggestions||[]);
+        if(!response.ok)throw new Error(result.error||"Erro HTTP "+response.status);
+        showSuggestions(result.suggestions||[]);
       }catch(error){
         if(error.name!=="AbortError"){
           console.error("Pesquisa de locais:",error);
-          showLocationMessage("Não foi possível pesquisar: "+(error.message||"verifique sua conexão e tente novamente."));
+          showMessage("Não foi possível pesquisar: "+(error.message||"verifique sua conexão e tente novamente."));
         }
       }
     },1000);
   });
 
-  locationSuggestions.addEventListener("click",event=>{
+  suggestions.addEventListener("click",event=>{
     const option=event.target.closest("[data-location-index]");
     if(!option)return;
-    const item=locationSuggestions._items?.[Number(option.dataset.locationIndex)];
+    const item=suggestions._items?.[Number(option.dataset.locationIndex)];
     if(!item)return;
-    locationInput.value=item.text;
-    hideLocationSuggestions();
+    input.value=item.text;
+    hideSuggestions();
   });
-
   document.addEventListener("click",event=>{
-    if(!event.target.closest(".location-autocomplete")) hideLocationSuggestions();
+    if(!event.target.closest(".location-autocomplete"))hideSuggestions();
   });
-  locationInput.addEventListener("keydown",event=>{
-    if(event.key==="Escape") hideLocationSuggestions();
+  input.addEventListener("keydown",event=>{
+    if(event.key==="Escape")hideSuggestions();
   });
 }
+
+setupLocationAutocomplete("event-location","location-suggestions");
+setupLocationAutocomplete("auto-location","auto-location-suggestions");
 
 loadDB();
 renderAll();
