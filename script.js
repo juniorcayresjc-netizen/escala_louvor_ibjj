@@ -730,13 +730,28 @@ function generateAutomaticSchedules(event){
             {id:"",memberId:tiane.id,memberName:tiane.name,role:tianeRole}
           );
         }
+        let backingNeeded=wanted-item.assignments.filter(a=>a.role==="Backing vocal").length;
         const selectedBacking=[];
-        const backingNeeded=wanted-item.assignments.filter(a=>a.role==="Backing vocal").length;
         for(let offset=0;offset<backingRotationMembers.length&&selectedBacking.length<backingNeeded;offset++){
           const index=(backingRotationIndex+offset)%backingRotationMembers.length;
           const candidate=backingRotationMembers[index];
           if(!excludedFromPreviousSunday.has(candidate.id)&&
              !item.assignments.some(a=>a.memberId===candidate.id))selectedBacking.push(candidate);
+        }
+        // Prioriza o rodízio, mas repete alguém da semana anterior se for
+        // necessário para não deixar a banda incompleta.
+        if(selectedBacking.length<backingNeeded&&
+           !item.assignments.some(a=>a.memberId===jairo.id||a.memberId===tiane.id)){
+          item.assignments.push(
+            {id:"",memberId:jairo.id,memberName:jairo.name,role:jairoRole},
+            {id:"",memberId:tiane.id,memberName:tiane.name,role:tianeRole}
+          );
+          backingNeeded=wanted-item.assignments.filter(a=>a.role==="Backing vocal").length;
+        }
+        for(let offset=0;offset<backingRotationMembers.length&&selectedBacking.length<backingNeeded;offset++){
+          const index=(backingRotationIndex+offset)%backingRotationMembers.length;
+          const candidate=backingRotationMembers[index];
+          if(!item.assignments.some(a=>a.memberId===candidate.id)&&!selectedBacking.some(m=>m.id===candidate.id))selectedBacking.push(candidate);
         }
         for(const member of selectedBacking){
           item.assignments.push({id:"",memberId:member.id,memberName:member.name,role:"Backing vocal"});
@@ -747,11 +762,20 @@ function generateAutomaticSchedules(event){
         if(isSunday)previousSundayMemberIds=new Set(item.assignments.map(a=>a.memberId));
         continue;
       }
-      const available=eligible.filter(m=>!alreadyAssigned.has(m.id)&&!excludedFromPreviousSunday.has(m.id));
-      const pairAvailable=role===jairoRole&&available.some(m=>m.id===jairo.id)&&
+      const allAvailable=eligible.filter(m=>!alreadyAssigned.has(m.id));
+      const preferredAvailable=allAvailable.filter(m=>!excludedFromPreviousSunday.has(m.id));
+      const units=preferredAvailable.filter(m=>m.id!==jairo.id).map(m=>[m]);
+      const pairAvailable=role===jairoRole&&preferredAvailable.some(m=>m.id===jairo.id)&&
         !alreadyAssigned.has(tiane.id)&&!excludedFromPreviousSunday.has(tiane.id);
-      const units=available.filter(m=>m.id!==jairo.id).map(m=>[m]);
       if(pairAvailable)units.push([jairo,tiane]);
+      // Se o rodízio não oferecer pessoas suficientes para esta função,
+      // permite reutilizar alguém da semana anterior para completar a banda.
+      const fallbackUnits=allAvailable.filter(m=>m.id!==jairo.id&&!preferredAvailable.some(p=>p.id===m.id)).map(m=>[m]);
+      if(role===jairoRole&&allAvailable.some(m=>m.id===jairo.id)&&!alreadyAssigned.has(tiane.id)&&
+         !preferredAvailable.some(m=>m.id===jairo.id)&&!excludedFromPreviousSunday.has(tiane.id)){
+        fallbackUnits.push([jairo,tiane]);
+      }
+      units.push(...fallbackUnits);
       units.sort((a,b)=>{
         const score=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleCounts.get(m.id)||0),0);
         const recent=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleLastEvent.get(m.id)===eventIndex-1?1:0),0);
