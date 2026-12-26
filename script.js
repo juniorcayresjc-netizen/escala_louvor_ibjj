@@ -491,6 +491,7 @@ function navigate(page){
     dashboard:"Painel geral",
     members:"Integrantes",
     schedules:"Escalas",
+    history:"Histórico de escalas",
     "auto-schedules":"Escalas automáticas",
     roles:"Funções",
     backup:"Backup e segurança"
@@ -729,11 +730,39 @@ function generateAutomaticSchedules(event){
       if(datesSet.has(thursdayDate))pairedThursdayDates.add(thursdayDate);
     }
   }
+  // Usa o histórico anterior ao período solicitado como memória do rodízio.
+  const historicalEvents=db.events.filter(item=>item.date<event.start);
+  const ignoredHistoricalThursdays=new Set();
+  const historicalByDate=new Map(historicalEvents.map(item=>[item.date,item]));
+  for(const historicalItem of historicalEvents){
+    const parts=parseDateParts(historicalItem.date);
+    const weekday=((toDayNumber(parts)+3)%7+7)%7;
+    if(weekday!==4)continue;
+    const sundayParts=fromDayNumber(toDayNumber(parts)-4);
+    const sundayDate=dateKeyFromParts(sundayParts.year,sundayParts.month,sundayParts.day);
+    const sundayItem=historicalByDate.get(sundayDate);
+    if(!sundayItem)continue;
+    const sundayMembers=new Set((sundayItem.assignments||[]).map(a=>a.memberId));
+    const thursdayMembers=new Set((historicalItem.assignments||[]).map(a=>a.memberId));
+    if(sundayMembers.size===thursdayMembers.size&&[...sundayMembers].every(id=>thursdayMembers.has(id)))ignoredHistoricalThursdays.add(historicalItem.date);
+  }
+  const historicalParticipation=new Map();
+  for(const historicalItem of historicalEvents){
+    if(ignoredHistoricalThursdays.has(historicalItem.date))continue;
+    for(const assignment of historicalItem.assignments||[]){
+      const stats=historicalParticipation.get(assignment.memberId)||{lastDate:"",count:0};
+      if(!stats.lastDate||historicalItem.date>stats.lastDate)stats.lastDate=historicalItem.date;
+      stats.count++;
+      historicalParticipation.set(assignment.memberId,stats);
+    }
+  }
+  const historyLastDate=id=>historicalParticipation.get(id)?.lastDate||"";
+  const historyCount=id=>historicalParticipation.get(id)?.count||0;
   // Rodízio explícito de backing vocals: Jairo e Tiane ficam fixos,
   // enquanto os outros cinco integrantes alternam em pares a cada domingo.
   const backingRotationMembers=db.members
     .filter(m=>m.status==="Ativo"&&m.roles.includes("Backing vocal")&&m.id!==jairo.id&&m.id!==tiane.id)
-    .sort((a,b)=>a.name.localeCompare(b.name));
+    .sort((a,b)=>historyLastDate(a.id).localeCompare(historyLastDate(b.id))||historyCount(a.id)-historyCount(b.id)||a.name.localeCompare(b.name));
   let backingRotationIndex=0;
   const roleOrder=[...db.roles].sort((a,b)=>{
     if(a===jairoRole)return -1;
@@ -818,7 +847,14 @@ function generateAutomaticSchedules(event){
         const usesPreviousSunday=unit=>unit.some(m=>excludedFromPreviousSunday.has(m.id));
         const score=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleCounts.get(m.id)||0),0);
         const recent=unit=>unit.filter(m=>m.roles.includes(role)).reduce((sum,m)=>sum+(roleLastEvent.get(m.id)===eventIndex-1?1:0),0);
+        const historicalLast=unit=>unit.reduce((oldest,m)=>{
+          const last=historyLastDate(m.id);
+          if(!oldest||!last)return oldest||last;
+          return last<oldest?last:oldest;
+        },"");
+        const historicalCount=unit=>unit.reduce((sum,m)=>sum+historyCount(m.id),0);
         return Number(usesPreviousSunday(a))-Number(usesPreviousSunday(b))||
+          historicalLast(a).localeCompare(historicalLast(b))||historicalCount(a)-historicalCount(b)||
           recent(a)-recent(b)||score(a)-score(b)||
           a.map(m=>m.name).join(" + ").localeCompare(b.map(m=>m.name).join(" + "));
       });
@@ -1105,18 +1141,20 @@ $("event-form").addEventListener("submit",async event=>{
 function renderSchedules(){
   const month=$("schedule-month").value;
   const type=$("schedule-type").value;
+  const events=sortedEvents().filter(e=>e.date>=today()&&(!month||e.date.startsWith(month))&&(!type||e.type===type));
+  $("schedules-list").innerHTML=events.length?events.map(event=>eventCard(event,true)).join(""):'<article class="card empty">Nenhuma escala encontrada.</article>';
+}
 
-  // Mantém nas telas operacionais apenas escalas de hoje em diante.
-  // As escalas anteriores continuam preservadas no banco de dados.
-  const events=sortedEvents().filter(e=>
-    e.date>=today()&&
-    (!month||e.date.startsWith(month))&&
-    (!type||e.type===type)
-  );
-
-  $("schedules-list").innerHTML=events.length
-    ?events.map(event=>eventCard(event,true)).join("")
-    :'<article class="card empty">Nenhuma escala encontrada.</article>';
+function renderHistory(){
+  const month=$("history-month").value;
+  const events=sortedEvents().filter(e=>e.date<today()&&(!month||e.date.startsWith(month))).reverse();
+  $("history-summary").textContent=events.length+" escala(s) encontrada(s). As escalas permanecem salvas no banco de dados.";
+  $("history-list").innerHTML=events.length?events.map(e=>{
+    const assignments=(e.assignments||[]).slice().sort((a,b)=>String(a.role||"").localeCompare(String(b.role||""))||String(a.memberName||"").localeCompare(String(b.memberName||"")));
+    let rows=assignments.map(a=>'<div class="assignment"><strong>'+esc(a.memberName||"Integrante")+'</strong><span class="tag">'+esc(a.role||"Função")+'</span></div>').join("");
+    if(!rows)rows='<p class="muted">Nenhum integrante registrado nesta escala.</p>';
+    return '<article class="event-card history-event"><div class="event-date">'+weekdayLabel(e.date).replace(/^./,letter=>letter.toUpperCase())+' · '+dateLabel(e.date)+' · '+esc(e.time)+'</div><h3>'+esc(e.name)+'</h3><p>'+esc(e.type||"")+(e.location?' · '+esc(e.location):'')+'</p>'+(e.notes?'<p>'+esc(e.notes)+'</p>':'')+'<p>'+assignments.length+' integrante(s) escalado(s)</p><div class="history-assignments">'+rows+'</div></article>';
+  }).join(""):'<article class="card empty">Nenhuma escala anterior encontrada para este filtro.</article>';
 }
 
 async function deleteEvent(id){
@@ -1443,6 +1481,7 @@ $("member-search").addEventListener("input",renderMembers);
 $("member-filter").addEventListener("change",renderMembers);
 $("schedule-month").addEventListener("change",renderSchedules);
 $("schedule-type").addEventListener("change",renderSchedules);
+$("history-month").addEventListener("change",renderHistory);
 
 $("print-schedules").addEventListener("click",()=>window.print());
 
@@ -1458,6 +1497,7 @@ function renderAll(){
   renderDashboard();
   renderMembers();
   renderSchedules();
+  renderHistory();
   renderRoles();
 }
 
