@@ -1186,8 +1186,7 @@ function setupLocationAutocomplete(inputId,suggestionsId){
     suggestions._items=items;
   }
 
-  document.addEventListener("input",event=>{
-    if(event.target!==input)return;
+  const handleLocationInput=()=>{
     const query=input.value.trim();
     clearTimeout(searchTimer);
     if(searchController)searchController.abort();
@@ -1209,7 +1208,9 @@ function setupLocationAutocomplete(inputId,suggestionsId){
         }
       }
     },1000);
-  });
+  };
+  input.addEventListener("input",handleLocationInput,true);
+  input.addEventListener("keyup",handleLocationInput,true);
 
   suggestions.addEventListener("click",event=>{
     const option=event.target.closest("[data-location-index]");
