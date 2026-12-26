@@ -501,7 +501,22 @@ function navigate(page){
 }
 
 document.querySelectorAll(".nav-btn").forEach(button=>{
-  button.addEventListener("click",()=>navigate(button.dataset.page));
+  button.addEventListener("click",()=>{
+    navigate(button.dataset.page);
+    const sidebar=$("app-sidebar");
+    const toggle=$("sidebar-toggle");
+    sidebar?.classList.remove("is-open");
+    toggle?.setAttribute("aria-expanded","false");
+    toggle?.setAttribute("aria-label","Abrir menu");
+  });
+});
+
+$("sidebar-toggle")?.addEventListener("click",()=>{
+  const sidebar=$("app-sidebar");
+  const toggle=$("sidebar-toggle");
+  const isOpen=sidebar.classList.toggle("is-open");
+  toggle.setAttribute("aria-expanded",String(isOpen));
+  toggle.setAttribute("aria-label",isOpen?"Fechar menu":"Abrir menu");
 });
 
 // PAINEL
