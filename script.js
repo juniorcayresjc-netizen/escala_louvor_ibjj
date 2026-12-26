@@ -1822,6 +1822,7 @@ function renderAll(){
   renderSchedules();
   renderHistory();
   renderRoles();
+  renderAdminRequests();
 }
 
 
