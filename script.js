@@ -626,26 +626,21 @@ function generateAutomaticSchedules(event){
       for(let slot=0;slot<amount;slot++){
         const available=eligible.filter(m=>!chosen.some(x=>x.id===m.id));
         available.sort((a,b)=>{
-          const aRecent=lastDate.get(a.id)===date?1:0;
-          const bRecent=lastDate.get(b.id)===date?1:0;
-          const aPrev=lastDate.get(a.id)===previousDate(date)?1:0;
-          const bPrev=lastDate.get(b.id)===previousDate(date)?1:0;
-          return aRecent-bRecent || aPrev-bPrev ||
+          const aPrev=lastEventIndex.get(a.id)===result.indexOf(item)-1?1:0;
+          const bPrev=lastEventIndex.get(b.id)===result.indexOf(item)-1?1:0;
+          return aPrev-bPrev ||
             (counts.get(a.id)||0)-(counts.get(b.id)||0) || a.name.localeCompare(b.name);
         });
         if(!available.length) break;
         const member=available[0];
         chosen.push(member);
         counts.set(member.id,(counts.get(member.id)||0)+1);
-        lastDate.set(member.id,date);
+        lastEventIndex.set(member.id,result.indexOf(item));
         item.assignments.push({id:"",memberId:member.id,memberName:member.name,role});
       }
     }
   }
   return result;
-}
-function previousDate(value){
-  const d=new Date(value+"T12:00:00");d.setDate(d.getDate()-1);return dateKey(d);
 }
 function renderAutomaticPreview(){
   $("auto-preview-summary").textContent=automaticPreview.length+" escala(s) gerada(s). Confira e, se necessário, altere os integrantes antes de salvar.";
