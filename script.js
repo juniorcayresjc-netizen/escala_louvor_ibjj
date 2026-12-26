@@ -1106,7 +1106,10 @@ function renderSchedules(){
   const month=$("schedule-month").value;
   const type=$("schedule-type").value;
 
+  // Mantém nas telas operacionais apenas escalas de hoje em diante.
+  // As escalas anteriores continuam preservadas no banco de dados.
   const events=sortedEvents().filter(e=>
+    e.date>=today()&&
     (!month||e.date.startsWith(month))&&
     (!type||e.type===type)
   );
