@@ -1186,7 +1186,8 @@ function setupLocationAutocomplete(inputId,suggestionsId){
     suggestions._items=items;
   }
 
-  input.addEventListener("input",()=>{
+  document.addEventListener("input",event=>{
+    if(event.target!==input)return;
     const query=input.value.trim();
     clearTimeout(searchTimer);
     if(searchController)searchController.abort();
