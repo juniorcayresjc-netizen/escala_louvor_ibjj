@@ -278,9 +278,18 @@ async function syncLocalEventsToCloud(){
     let saved;
     if(isCloudUuid(event.id)){
       const result=await client.from("events").update(payload).eq("id",event.id)
-        .select("id").single();
+        .select("id").maybeSingle();
       if(result.error) throw result.error;
       saved=result.data;
+      // Se o ID local não existir mais no banco, cria o registro sem
+      // interromper a sincronização por ausência de uma linha atualizada.
+      if(!saved){
+        const inserted=await client.from("events").insert(payload).select("id").single();
+        if(inserted.error) throw inserted.error;
+        saved=inserted.data;
+        event.id=saved.id;
+        saveDB();
+      }
     }else{
       const result=await client.from("events").insert(payload).select("id").single();
       if(result.error) throw result.error;
