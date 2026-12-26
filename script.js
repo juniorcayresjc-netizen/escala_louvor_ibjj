@@ -673,7 +673,7 @@ $("auto-schedule-form").addEventListener("submit",event=>{
     renderAutomaticPreview();
     $("auto-preview-card").hidden=false;
     $("auto-preview-card").scrollIntoView({behavior:"smooth",block:"start"});
-  }catch(error){alert(error.message);}
+  }catch(error){console.error("Falha ao gerar prévia automática:",error);alert((error&&error.stack)?error.stack:String(error));}
 });
 $("auto-preview-list").addEventListener("change",event=>{
   const select=event.target.closest("[data-auto-event]");
