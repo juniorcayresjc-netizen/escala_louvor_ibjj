@@ -648,9 +648,10 @@ function generateAutomaticSchedules(event){
   const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase();
   const pairMembers=["jairo","tiane"].map(name=>db.members.find(m=>normalizeName(m.name)===name));
   const pairExists=pairMembers.every(Boolean);
-  if(pairExists&&pairMembers.every(m=>m.status==="Ativo")&&
-     !pairMembers[0].roles.some(role=>pairMembers[1].roles.includes(role))){
-    throw new Error("Jairo e Tiane estão ativos, mas não possuem uma função em comum. Confira o cadastro dos dois.");
+  if(!pairExists)throw new Error("Não foi possível localizar Jairo e Tiane no cadastro. Confira os nomes dos dois integrantes.");
+  if(pairMembers.some(m=>m.status!=="Ativo"))throw new Error("Jairo e Tiane precisam estar ativos para serem escalados sempre juntos.");
+  if(!pairMembers[0].roles.some(role=>pairMembers[1].roles.includes(role))){
+    throw new Error("Jairo e Tiane não possuem uma função em comum. Confira o cadastro dos dois.");
   }
   const roleOrder=[...db.roles].sort((a,b)=>{
     const priority=r=>r==="Vocal principal"?0:r==="Backing vocal"?1:2;
