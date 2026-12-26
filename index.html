@@ -117,7 +117,7 @@
           <div><label>Tipo</label><select id="auto-type"><option>Culto</option><option>Ensaio</option><option>Vigília</option><option>Evento especial</option><option>Outro</option></select></div>
           <div class="two-cols">
             <div><label>Horário de domingo</label><input id="auto-sunday-time" type="time" required value="19:00"></div>
-            <div><label>Horário dos dias da semana</label><input id="auto-weekday-time" type="time" required value="20:00"></div>
+            <div><label>Horário de quinta-feira</label><input id="auto-weekday-time" type="time" required value="20:00"></div>
           </div>
           <div class="two-cols">
             <div><label>Data inicial *</label><input id="auto-start" type="date" required></div>
@@ -133,7 +133,7 @@
             <label><input type="checkbox" name="auto-weekday" value="5"> Sexta</label>
             <label><input type="checkbox" name="auto-weekday" value="6"> Sábado</label>
           </div>
-          <label for="auto-location">Local (opcional)</label><div class="location-autocomplete"><input id="auto-location" autocomplete="off" placeholder="Digite o endereço ou nome do local"><div id="auto-location-suggestions" class="location-suggestions" role="listbox" hidden></div><small class="location-help">Digite para pesquisar endereços e locais (OpenStreetMap).</small></div>
+          <label for="auto-location">Local (opcional)</label><div class="location-autocomplete"><input id="auto-location" autocomplete="off" placeholder="Digite o endereço ou nome do local"><div id="auto-location-suggestions" class="location-suggestions" role="listbox" hidden></div><small class="location-help">Digite para pesquisar endereços e locais (OpenStreetMap).</small></div><label for="auto-location-number">Número do imóvel (opcional)</label><input id="auto-location-number" inputmode="numeric" placeholder="Ex.: 123">
           <label>Observações (opcional)</label><textarea id="auto-notes"></textarea>
           <div class="dialog-actions"><button class="btn" type="submit">Gerar prévia das escalas</button></div>
         </form>
@@ -202,7 +202,7 @@
         <div><label>Data *</label><input id="event-date" type="date" required></div>
         <div><label>Horário *</label><input id="event-time" type="time" required></div>
       </div>
-      <label for="event-location">Local</label><div class="location-autocomplete"><input id="event-location" autocomplete="off" placeholder="Digite o endereço ou nome do local"><div id="location-suggestions" class="location-suggestions" role="listbox" hidden></div><small class="location-help">Digite para pesquisar endereços e locais (OpenStreetMap).</small></div>
+      <label for="event-location">Local</label><div class="location-autocomplete"><input id="event-location" autocomplete="off" placeholder="Digite o endereço ou nome do local"><div id="location-suggestions" class="location-suggestions" role="listbox" hidden></div><small class="location-help">Digite para pesquisar endereços e locais (OpenStreetMap).</small></div><label for="event-location-number">Número do imóvel (opcional)</label><input id="event-location-number" inputmode="numeric" placeholder="Ex.: 123">
       <label>Observações</label><textarea id="event-notes"></textarea>
       <div class="dialog-actions"><button type="button" class="btn secondary" data-close>Cancelar</button><button class="btn">Salvar</button></div>
     </form>
@@ -221,6 +221,6 @@
   </dialog>
 
   <script src="supabaseClient.js"></script>
-  <script src="script.js?v=21"></script>
+  <script src="script.js?v=22"></script>
 </body>
 </html>
