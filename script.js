@@ -1231,6 +1231,54 @@ function setupLocationAutocomplete(inputId,suggestionsId){
 setupLocationAutocomplete("event-location","location-suggestions");
 setupLocationAutocomplete("auto-location","auto-location-suggestions");
 
+// Vinculo direto de segurança para o campo da escala recorrente.
+(function(){
+  const field=$("auto-location");
+  const panel=$("auto-location-suggestions");
+  if(!field||!panel)return;
+  let timer=null;
+  let controller=null;
+  field.oninput=()=>{
+    const query=field.value.trim();
+    clearTimeout(timer);
+    if(controller)controller.abort();
+    if(query.length<3){panel.hidden=true;panel.innerHTML="";return;}
+    panel.innerHTML='<div class="location-suggestion">Pesquisando locais...</div>';
+    panel.hidden=false;
+    timer=setTimeout(async()=>{
+      controller=new AbortController();
+      try{
+        const response=await fetch("/api/places?query="+encodeURIComponent(query),{
+          method:"GET",signal:controller.signal,cache:"no-store"
+        });
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||"Erro HTTP "+response.status);
+        const items=data.suggestions||[];
+        panel.innerHTML=items.length?items.map((item,index)=>
+          '<button type="button" class="location-suggestion" data-auto-location-index="'+index+'"><span class="location-suggestion-title">'+esc(item.text)+'</span><small>Selecionar endereço</small></button>'
+        ).join(""):'<div class="location-suggestion">Nenhum local encontrado. Tente outro endereço.</div>';
+        panel._autoItems=items;
+        panel.hidden=false;
+      }catch(error){
+        if(error.name!=="AbortError"){
+          console.error("Pesquisa de locais recorrente:",error);
+          panel.innerHTML='<div class="location-suggestion">Falha na pesquisa: '+esc(error.message||String(error))+'</div>';
+          panel.hidden=false;
+        }
+      }
+    },700);
+  };
+  panel.addEventListener("click",event=>{
+    const option=event.target.closest("[data-auto-location-index]");
+    if(!option)return;
+    const item=panel._autoItems?.[Number(option.dataset.autoLocationIndex)];
+    if(!item)return;
+    field.value=item.text;
+    panel.hidden=true;
+    panel.innerHTML="";
+  });
+})();
+
 loadDB();
 renderAll();
 initializeAuthentication();
