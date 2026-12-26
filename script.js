@@ -668,6 +668,19 @@ function generateAutomaticSchedules(event){
   if(!db.roles.includes(jairoRole)||!db.roles.includes(tianeRole)){
     throw new Error("Uma das funções de Jairo ou Tiane não está cadastrada na lista de funções.");
   }
+  // Quando domingo e quinta estão selecionados, a quinta-feira usa a equipe
+  // do domingo e não deve consumir uma rodada adicional do rodízio.
+  const pairedThursdayDates=new Set();
+  if(selectedDays.has(0)&&selectedDays.has(4)){
+    const datesSet=new Set(result.map(item=>item.date));
+    for(const sundaySchedule of result){
+      const sundayDay=toDayNumber(parseDateParts(sundaySchedule.date));
+      if(((sundayDay+3)%7+7)%7!==0)continue;
+      const thursdayParts=fromDayNumber(sundayDay+4);
+      const thursdayDate=dateKeyFromParts(thursdayParts.year,thursdayParts.month,thursdayParts.day);
+      if(datesSet.has(thursdayDate))pairedThursdayDates.add(thursdayDate);
+    }
+  }
   const roleOrder=[...db.roles].sort((a,b)=>{
     if(a===jairoRole)return -1;
     if(b===jairoRole)return 1;
@@ -681,6 +694,7 @@ function generateAutomaticSchedules(event){
     const roleLastEvent=new Map();
     for(let eventIndex=0;eventIndex<result.length;eventIndex++){
       const item=result[eventIndex];
+      if(pairedThursdayDates.has(item.date))continue;
       const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
       const available=eligible.filter(m=>!alreadyAssigned.has(m.id));
       const pairAvailable=role===jairoRole&&available.some(m=>m.id===jairo.id)&&
