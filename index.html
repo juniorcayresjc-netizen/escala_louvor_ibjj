@@ -20,7 +20,19 @@
       <label for="login-password">Senha</label>
       <input id="login-password" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
       <button id="send-login" class="btn" type="submit">Entrar</button>
+      <button id="forgot-password" class="btn secondary" type="button">Esqueci minha senha</button>
       <p id="auth-message" class="auth-message" role="status"></p>
+    </form>
+    <form id="password-setup-form" class="auth-card" hidden>
+      <div class="auth-brand">♪ ESCALA DE LOUVOR</div>
+      <h1>Definir sua senha</h1>
+      <p>Crie uma senha para acessar o aplicativo. Use pelo menos seis caracteres.</p>
+      <label for="new-password">Nova senha</label>
+      <input id="new-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite sua nova senha">
+      <label for="confirm-password">Confirme a senha</label>
+      <input id="confirm-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite novamente">
+      <button id="save-password" class="btn" type="submit">Salvar senha</button>
+      <p id="password-setup-message" class="auth-message" role="status"></p>
     </form>
   </section>
   <aside class="sidebar" id="app-sidebar">
