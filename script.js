@@ -774,7 +774,7 @@ function renderMemberRequests(){
     target.innerHTML = visible.length ? visible.map(request => {
       const event = db.events.find(item => item.id === request.event_id);
       const replacement = memberSwapOptions.find(item => item.id === request.replacement_member_id);
-      const isCreator = request.user_id === window.currentAuthUserId || request.member_id === currentMemberId;
+      const isCreator = request.member_id === currentMemberId;
       const isReplacement = request.replacement_member_id === currentMemberId;
       const controls = [];
       if(isReplacement && request.status === "awaiting_substitute"){
