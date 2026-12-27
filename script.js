@@ -397,8 +397,12 @@ function renderMemberSchedule(){
         request.replacement_response ? "Resposta do substituto: " + (request.replacement_response === "accepted" ? "aceitou" : "recusou") : "",
         request.admin_response ? "Resposta da administração: " + request.admin_response : ""
       ].filter(Boolean).join(" · ");
+      const creatorCanWithdraw = ["pending","awaiting_substitute","declined_by_substitute"].includes(request.status);
+      const withdrawButton = creatorCanWithdraw
+        ? '<button class="btn danger small" type="button" data-action="delete-request" data-role="creator" data-id="' + esc(request.id) + '">Excluir minha solicitação</button>'
+        : '';
       return '<div class="member-schedule-request-notice"><span class="tag ' + (request.status === "approved" ? "green" : ["rejected","declined_by_substitute"].includes(request.status) ? "red" : "") + '">' + esc(statusText) + '</span>' +
-        (responseText ? '<p><small>' + esc(responseText) + '</small></p>' : '') + '</div>';
+        (responseText ? '<p><small>' + esc(responseText) + '</small></p>' : '') + withdrawButton + '</div>';
     }).join("");
     const requestOptions = event.assignments.some(item => item.isMine)
       ? '<div class="member-request-actions"><button class="btn small" type="button" data-action="new-absence" data-id="' + esc(event.id) + '">Solicitar ausência</button><button class="btn secondary small" type="button" data-action="new-swap" data-id="' + esc(event.id) + '">Solicitar troca</button></div>'
