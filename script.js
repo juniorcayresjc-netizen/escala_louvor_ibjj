@@ -616,25 +616,11 @@ async function saveEventToCloud(event){
 async function deleteEventFromCloud(id){
   const client=window.supabaseClient;
 
-  // Preserve the request history: never remove assignments before confirming
-  // that no absence/swap request still references this event.
-  const requests=await client.from("absence_swap_requests")
-    .select("id,status").eq("event_id",id);
-  if(requests.error) throw requests.error;
-  if((requests.data||[]).length){
-    const pending=(requests.data||[]).filter(request=>request.status==="pending").length;
-    const total=requests.data.length;
-    throw new Error(
-      "Esta escala possui "+total+" solicitação(ões) de ausência/troca vinculada(s)"+
-      (pending ? ", incluindo "+pending+" pendente(s)" : "")+
-      ". O histórico foi preservado e a escala não foi excluída."
-    );
-  }
-
-  const assignments=await client.from("assignments").delete().eq("event_id",id);
-  if(assignments.error) throw assignments.error;
-  const event=await client.from("events").delete().eq("id",id);
+  // The database trigger snapshots linked requests, cancels pending ones,
+  // and detaches their event_id before the event is deleted.
+  const event=await client.from("events").delete().eq("id",id).select("id").maybeSingle();
   if(event.error) throw event.error;
+  if(!event.data) throw new Error("A escala não foi encontrada ou não pôde ser excluída.");
 }
 
 async function saveAssignmentToCloud(event,member,role){
@@ -723,14 +709,14 @@ document.querySelectorAll("dialog").forEach(dialog=>{
 async function loadMemberRequests(){
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
-    .select("id,event_id,request_type,replacement_member_id,reason,status,admin_response,created_at,updated_at")
+    .select("id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,created_at,updated_at")
     .order("created_at", {ascending:false});
   if(error) throw error;
   return data || [];
 }
 
 function requestStatusLabel(status){
-  return ({pending:"Pendente",approved:"Aprovada",rejected:"Recusada"})[status] || status;
+  return ({pending:"Pendente",approved:"Aprovada",rejected:"Recusada",cancelled:"Cancelada"})[status] || status;
 }
 
 function renderMemberRequests(){
@@ -740,7 +726,7 @@ function renderMemberRequests(){
     target.innerHTML = requests.length ? requests.map(request => {
       const event = db.events.find(item => item.id === request.event_id);
       const replacement = memberSwapOptions.find(item => item.id === request.replacement_member_id);
-      return '<article class="request-item"><strong>' + esc(event?.name || "Evento") + '</strong>' +
+      return '<article class="request-item"><strong>' + esc(event?.name || request.event_snapshot_name || "Evento") + '</strong>' +
         '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" ? "red" : "") + '">' + esc(requestStatusLabel(request.status)) + '</span>' +
         '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
         (replacement ? ' · Substituto: ' + esc(replacement.name) : "") + '</p>' +
@@ -794,7 +780,7 @@ async function renderAdminRequests(){
   target.innerHTML = '<div class="empty">Carregando solicitações...</div>';
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
-    .select("id,user_id,member_id,event_id,request_type,replacement_member_id,reason,status,admin_response,created_at")
+    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,created_at")
     .order("created_at", {ascending:false});
   if(error){target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';return;}
   target.innerHTML = data?.length ? data.map(request => {
@@ -805,7 +791,7 @@ async function renderAdminRequests(){
       ? '<div class="request-actions"><button class="btn small" data-action="approve-request" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Recusar</button></div>'
       : '';
     return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name || "Integrante")+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"?"red":"")+'">'+esc(requestStatusLabel(request.status))+'</span></div>'+
-      '<p><strong>Evento:</strong> '+esc(event?.name || "Evento não localizado")+' · '+esc(event?.date ? dateLabel(event.date) : "")+'</p>'+
+      '<p><strong>Evento:</strong> '+esc(event?.name || request.event_snapshot_name || "Evento não localizado")+' · '+esc(event?.date ? dateLabel(event.date) : request.event_snapshot_date ? dateLabel(request.event_snapshot_date) : "")+'</p>'+
       '<p><strong>Tipo:</strong> '+(request.request_type==="absence"?"Ausência":"Troca")+
       (replacement?' · <strong>Substituto:</strong> '+esc(replacement.name):"")+'</p>'+
       (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':"")+
