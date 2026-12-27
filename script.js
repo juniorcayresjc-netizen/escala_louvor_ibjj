@@ -799,7 +799,8 @@ async function reviewMemberRequest(requestId, status){
   if(error){alert("Não foi possível atualizar a solicitação: "+error.message);return;}
   renderAdminRequests();
 }
-\n// NAVEGAÇÃO
+
+// NAVEGAÇÃO
 
 function navigate(page){
   if (currentUserRole === "member" && page !== "my-schedule") {
@@ -823,7 +824,8 @@ function navigate(page){
     "auto-schedules":"Escalas automáticas",
     roles:"Funções",
     backup:"Backup e segurança",
-    "my-schedule":"Minha agenda",\n    "requests":"Solicitações"
+    "my-schedule":"Minha agenda" ,
+    "requests":"Solicitações"
   };
 
   $("page-title").textContent=titles[page];
