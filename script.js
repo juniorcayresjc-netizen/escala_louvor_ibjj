@@ -715,6 +715,16 @@ document.querySelectorAll("[data-close]").forEach(button=>{
   button.addEventListener("click",closeDialogs);
 });
 
+window.addEventListener("focus", async () => {
+  if(currentUserRole !== "member" || !memberScheduleReady) return;
+  try {
+    await refreshMemberScheduleRequests();
+    renderMemberSchedule();
+  } catch(error) {
+    console.error("Não foi possível atualizar os avisos das solicitações:", error);
+  }
+});
+
 document.querySelectorAll("dialog").forEach(dialog=>{
   dialog.addEventListener("click",event=>{
     if(event.target===dialog)dialog.close();
