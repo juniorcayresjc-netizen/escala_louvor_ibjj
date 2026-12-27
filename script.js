@@ -615,6 +615,22 @@ async function saveEventToCloud(event){
 
 async function deleteEventFromCloud(id){
   const client=window.supabaseClient;
+
+  // Preserve the request history: never remove assignments before confirming
+  // that no absence/swap request still references this event.
+  const requests=await client.from("absence_swap_requests")
+    .select("id,status").eq("event_id",id);
+  if(requests.error) throw requests.error;
+  if((requests.data||[]).length){
+    const pending=(requests.data||[]).filter(request=>request.status==="pending").length;
+    const total=requests.data.length;
+    throw new Error(
+      "Esta escala possui "+total+" solicitação(ões) de ausência/troca vinculada(s)"+
+      (pending ? ", incluindo "+pending+" pendente(s)" : "")+
+      ". O histórico foi preservado e a escala não foi excluída."
+    );
+  }
+
   const assignments=await client.from("assignments").delete().eq("event_id",id);
   if(assignments.error) throw assignments.error;
   const event=await client.from("events").delete().eq("id",id);
@@ -1515,22 +1531,39 @@ async function deleteEventsInBulk(events,label){
   const buttonIds=["delete-dashboard-all"];
   buttonIds.forEach(id=>{if($(id))$(id).disabled=true;});
   const deleted=[];
+  const blocked=[];
+  const failed=[];
   try{
     for(const item of events){
-      if(!isCloudUuid(item.id)) throw new Error("A escala '"+item.name+"' não possui identificador válido no banco.");
-      await deleteEventFromCloud(item.id);
-      deleted.push(item.id);
+      try{
+        if(!isCloudUuid(item.id)) throw new Error("Identificador inválido no banco.");
+        await deleteEventFromCloud(item.id);
+        deleted.push(item.id);
+      }catch(error){
+        const message=error.message||String(error);
+        if(message.includes("solicitação(ões) de ausência/troca vinculada(s)")){
+          blocked.push({name:item.name,date:dateLabel(item.date),message});
+        }else{
+          failed.push({name:item.name,date:dateLabel(item.date),message});
+        }
+      }
     }
-    db.events=db.events.filter(item=>!deleted.includes(item.id));
-    saveDB();
-    alert(deleted.length+" escala(s) excluída(s) com sucesso.");
-  }catch(error){
+
     if(deleted.length){
       db.events=db.events.filter(item=>!deleted.includes(item.id));
       saveDB();
     }
-    console.error("Erro na exclusão em massa:",error);
-    alert("Foram excluídas "+deleted.length+" de "+events.length+" escala(s). Erro: "+error.message);
+
+    let report="Exclusão concluída: "+deleted.length+" de "+events.length+" escala(s) excluída(s).";
+    if(blocked.length){
+      report+="\\n\\nPreservadas por terem solicitações vinculadas ("+blocked.length+"):\\n"+
+        blocked.map(item=>"• "+item.name+" — "+item.date).join("\\n");
+    }
+    if(failed.length){
+      report+="\\n\\nFalhas que precisam de verificação ("+failed.length+"):\\n"+
+        failed.map(item=>"• "+item.name+" — "+item.date+": "+item.message).join("\\n");
+    }
+    alert(report);
   }finally{
     buttonIds.forEach(id=>{if($(id))$(id).disabled=false;});
   }
