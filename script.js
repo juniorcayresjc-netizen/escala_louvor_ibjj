@@ -765,8 +765,8 @@ async function createMemberRequest(eventId, type){
       alert("Não há outros integrantes ativos disponíveis para selecionar como substituto.");
       return;
     }
-    const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\\n");
-    const choice = prompt("Digite o número do integrante que será seu substituto:\\n" + options);
+    const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\n");
+    const choice = prompt("Digite o número do integrante que será seu substituto:\n" + options);
     if(choice === null) return;
     const selected = memberSwapOptions[Number(choice)-1];
     if(!selected){alert("Seleção inválida. Tente novamente.");return;}
@@ -1556,12 +1556,12 @@ async function deleteEventsInBulk(events,label){
 
     let report="Exclusão concluída: "+deleted.length+" de "+events.length+" escala(s) excluída(s).";
     if(blocked.length){
-      report+="\\n\\nPreservadas por terem solicitações vinculadas ("+blocked.length+"):\\n"+
-        blocked.map(item=>"• "+item.name+" — "+item.date).join("\\n");
+      report+="\n\nPreservadas por terem solicitações vinculadas ("+blocked.length+"):\n"+
+        blocked.map(item=>"• "+item.name+" — "+item.date).join("\n");
     }
     if(failed.length){
-      report+="\\n\\nFalhas que precisam de verificação ("+failed.length+"):\\n"+
-        failed.map(item=>"• "+item.name+" — "+item.date+": "+item.message).join("\\n");
+      report+="\n\nFalhas que precisam de verificação ("+failed.length+"):\n"+
+        failed.map(item=>"• "+item.name+" — "+item.date+": "+item.message).join("\n");
     }
     alert(report);
   }finally{
