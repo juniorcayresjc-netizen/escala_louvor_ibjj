@@ -39,7 +39,9 @@ nav{display:grid;gap:5px}
 .user{background:white;padding:10px 15px;border-radius:30px;font-size:12px;border:1px solid var(--border)}
 .page{display:none}
 .page.active{display:block}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:20px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:20px}
+.dashboard-requests-card{cursor:pointer;transition:border-color .15s,transform .15s}
+.dashboard-requests-card:hover,.dashboard-requests-card:focus-visible{border-color:var(--primary);transform:translateY(-1px);outline:none}
 .card{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:20px;min-width:0}
 .stats small{display:block;color:var(--muted);font-size:12px}
 .stats strong{display:block;font-size:30px;margin-top:12px}
