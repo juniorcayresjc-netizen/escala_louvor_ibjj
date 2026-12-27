@@ -18,6 +18,7 @@ let currentUserRole = null;
 let currentMemberId = null;
 let memberScheduleReady = false;
 let memberSwapOptions = [];
+let memberScheduleRequests = [];
 
 // AUTENTICACAO SUPABASE
 function setAuthMessage(message, isError=false, targetId="auth-message"){
@@ -356,6 +357,7 @@ async function loadMemberSchedule(){
     db.roles = [];
     db.events = Array.from(grouped.values());
     memberSwapOptions = [];
+    await refreshMemberScheduleRequests();
     memberScheduleReady = true;
   } catch (error) {
     cloudDirectoryError = error.message || String(error);
@@ -382,6 +384,22 @@ function renderMemberSchedule(){
     const dateLabel = new Date(event.date + "T00:00:00").toLocaleDateString("pt-BR", {
       weekday:"long", day:"2-digit", month:"long", year:"numeric"
     });
+    const eventRequests = memberScheduleRequests.filter(request => request.event_id === event.id);
+    const requestNotice = eventRequests.map(request => {
+      const statusText = request.status === "awaiting_substitute" ? "Troca solicitada — aguardando resposta do substituto"
+        : request.status === "pending" && request.replacement_response === "accepted" ? "Substituto aceitou — aguardando administração"
+        : request.status === "pending" ? "Solicitação enviada — aguardando administração"
+        : request.status === "approved" ? "Solicitação aprovada pela administração"
+        : request.status === "rejected" ? "Solicitação recusada pela administração"
+        : request.status === "declined_by_substitute" ? "Substituto recusou a troca"
+        : request.status === "cancelled" ? "Solicitação cancelada" : requestStatusLabel(request.status);
+      const responseText = [
+        request.replacement_response ? "Resposta do substituto: " + (request.replacement_response === "accepted" ? "aceitou" : "recusou") : "",
+        request.admin_response ? "Resposta da administração: " + request.admin_response : ""
+      ].filter(Boolean).join(" · ");
+      return '<div class="member-schedule-request-notice"><span class="tag ' + (request.status === "approved" ? "green" : ["rejected","declined_by_substitute"].includes(request.status) ? "red" : "") + '">' + esc(statusText) + '</span>' +
+        (responseText ? '<p><small>' + esc(responseText) + '</small></p>' : '') + '</div>';
+    }).join("");
     const requestOptions = event.assignments.some(item => item.isMine)
       ? '<div class="member-request-actions"><button class="btn small" type="button" data-action="new-absence" data-id="' + esc(event.id) + '">Solicitar ausência</button><button class="btn secondary small" type="button" data-action="new-swap" data-id="' + esc(event.id) + '">Solicitar troca</button></div>'
       : '';
@@ -391,7 +409,7 @@ function renderMemberSchedule(){
       '<p><strong>Horário:</strong> ' + esc(event.time || "Não informado") + '</p>' +
       '<p><strong>Local:</strong> ' + esc(event.location || "Não informado") + '</p>' +
       '<p><strong>Suas funções:</strong> ' + esc(ownRoles.join(", ") || "Não identificadas") + '</p>' +
-      requestOptions +
+      requestNotice + requestOptions +
       '<details><summary>Ver equipe e funções dos participantes</summary>' +
       '<div class="member-team-list">' + team + '</div></details>' +
       '</article>';
@@ -704,6 +722,27 @@ document.querySelectorAll("dialog").forEach(dialog=>{
 });
 
 
+async function refreshMemberScheduleRequests(){
+  if(!currentMemberId){
+    memberScheduleRequests = [];
+    return;
+  }
+  const eventIds = db.events.map(event => event.id).filter(Boolean);
+  if(!eventIds.length){
+    memberScheduleRequests = [];
+    return;
+  }
+  const { data, error } = await window.supabaseClient
+    .from("absence_swap_requests")
+    .select("id,event_id,request_type,status,replacement_response,admin_response,created_at,updated_at")
+    .eq("member_id", currentMemberId)
+    .in("event_id", eventIds)
+    .is("deleted_at", null)
+    .order("created_at", {ascending:false});
+  if(error) throw error;
+  memberScheduleRequests = data || [];
+}
+
 async function loadMemberRequests(){
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
@@ -841,6 +880,8 @@ async function createMemberRequest(eventId, type){
   alert(type === "swap"
     ? "Solicitação enviada ao substituto escolhido. A escala só seguirá para aprovação administrativa se ele aceitar."
     : "Solicitação enviada. Ela ficará pendente até a análise de um administrador.");
+  await refreshMemberScheduleRequests();
+  renderMemberSchedule();
   renderMemberRequests();
 }
 
