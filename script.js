@@ -1924,6 +1924,20 @@ function setupLocationAutocomplete(inputId,suggestionsId,numberInputId){
 setupLocationAutocomplete("event-location","location-suggestions","event-location-number");
 setupLocationAutocomplete("auto-location","auto-location-suggestions","auto-location-number");
 
+
+document.addEventListener("click", event => {
+  const toggle = event.target.closest(".password-toggle");
+  if (!toggle) return;
+  const input = document.getElementById(toggle.dataset.passwordTarget);
+  if (!input) return;
+  const showing = input.type === "password";
+  input.type = showing ? "text" : "password";
+  toggle.setAttribute("aria-pressed", String(showing));
+  toggle.setAttribute("aria-label", showing ? "Ocultar senha" : "Mostrar senha");
+  toggle.textContent = showing ? "🙈" : "👁";
+  input.focus();
+});
+
 loadDB();
 renderAll();
 initializeAuthentication();
