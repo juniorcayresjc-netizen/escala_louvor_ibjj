@@ -716,6 +716,10 @@ document.querySelectorAll("[data-close]").forEach(button=>{
 });
 
 window.addEventListener("focus", async () => {
+  if(currentUserRole === "admin"){
+    await refreshDashboardRequestCount();
+    return;
+  }
   if(currentUserRole !== "member" || !memberScheduleReady) return;
   try {
     await refreshMemberScheduleRequests();
@@ -726,7 +730,12 @@ window.addEventListener("focus", async () => {
 });
 
 window.setInterval(async () => {
-  if(currentUserRole !== "member" || !memberScheduleReady || document.hidden) return;
+  if(document.hidden) return;
+  if(currentUserRole === "admin"){
+    await refreshDashboardRequestCount();
+    return;
+  }
+  if(currentUserRole !== "member" || !memberScheduleReady) return;
   try {
     await refreshMemberScheduleRequests();
     renderMemberSchedule();
