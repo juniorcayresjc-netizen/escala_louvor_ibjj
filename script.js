@@ -922,6 +922,8 @@ async function renderAdminRequests(){
     const controls = [];
     if(request.status === "pending"){
       controls.push('<div class="request-actions"><button class="btn small" data-action="approve-request" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Recusar</button></div>');
+    } else if(request.status === "awaiting_substitute"){
+      controls.push('<div class="request-actions"><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Registrar tratativa e encerrar</button></div>');
     } else if(request.status === "declined_by_substitute"){
       controls.push('<div class="request-actions"><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Registrar tratativa e encerrar</button></div>');
     }
