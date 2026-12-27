@@ -725,6 +725,16 @@ window.addEventListener("focus", async () => {
   }
 });
 
+window.setInterval(async () => {
+  if(currentUserRole !== "member" || !memberScheduleReady || document.hidden) return;
+  try {
+    await refreshMemberScheduleRequests();
+    renderMemberSchedule();
+  } catch(error) {
+    console.error("Não foi possível atualizar os avisos das solicitações:", error);
+  }
+}, 30000);
+
 document.querySelectorAll("dialog").forEach(dialog=>{
   dialog.addEventListener("click",event=>{
     if(event.target===dialog)dialog.close();
