@@ -1013,19 +1013,34 @@ $("sidebar-toggle")?.addEventListener("click",()=>{
 function renderDashboard(){
   $("stat-members").textContent=db.members.length;
   $("stat-events").textContent=db.events.length;
-
-  const upcoming=db.events.filter(e=>e.date>=today());
-  $("stat-upcoming").textContent=upcoming.length;
-
-  $("stat-assignments").textContent=db.events.reduce(
-    (total,e)=>total+e.assignments.length,0
-  );
+  refreshDashboardRequestCount();
 
   const events=sortedEvents().filter(e=>e.date>=today()).slice(0,5);
 
   $("dashboard-events").innerHTML=events.length
     ?events.map(event=>eventCard(event,true)).join("")
     :'<div class="empty">Nenhum evento futuro cadastrado.</div>';
+}
+
+async function refreshDashboardRequestCount(){
+  const count = $("stat-requests");
+  const hint = $("stat-requests-hint");
+  if(!count || !hint || currentUserRole !== "admin") return;
+  const { count: total, error } = await window.supabaseClient
+    .from("absence_swap_requests")
+    .select("id", {count:"exact",head:true})
+    .in("status", ["awaiting_substitute","pending","declined_by_substitute"])
+    .is("deleted_at", null);
+  if(error){
+    count.textContent = "—";
+    hint.textContent = "Não foi possível consultar";
+    console.error("Falha ao contar solicitações pendentes:", error);
+    return;
+  }
+  count.textContent = total ?? 0;
+  hint.textContent = total
+    ? (total === 1 ? "1 solicitação aguardando resposta ou tratativa" : total+" solicitações aguardando resposta ou tratativa")
+    : "Nenhuma solicitação pendente";
 }
 
 // INTEGRANTES
@@ -1949,6 +1964,7 @@ document.addEventListener("click",event=>{
   const action=button.dataset.action;
 
   switch(action){
+    case "open-admin-requests":navigate("requests");break;
     case "new-absence":createMemberRequest(id,"absence");break;
     case "new-swap":createMemberRequest(id,"swap");break;
     case "approve-request":reviewMemberRequest(id,"approved");break;
