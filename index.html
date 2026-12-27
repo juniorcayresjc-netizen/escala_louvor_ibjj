@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#111827">
   <meta name="description" content="Sistema de gestão de escalas de músicos e cantores de igrejas.">
   <title>Escala de Louvor</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="auth-locked">
@@ -18,7 +18,7 @@
       <label for="login-email">E-mail</label>
       <input id="login-email" type="email" autocomplete="username" required placeholder="seu@email.com">
       <label for="login-password">Senha</label>
-      <input id="login-password" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
+      <div class="password-field"><input id="login-password" type="password" autocomplete="current-password" required placeholder="Digite sua senha"><button class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false" data-password-target="login-password">◉</button></div>
       <button id="send-login" class="btn" type="submit">Entrar</button>
       <button id="forgot-password" class="btn secondary" type="button">Esqueci minha senha</button>
       <p id="auth-message" class="auth-message" role="status"></p>
@@ -28,9 +28,9 @@
       <h1>Definir sua senha</h1>
       <p>Crie uma senha para acessar o aplicativo. Use pelo menos seis caracteres.</p>
       <label for="new-password">Nova senha</label>
-      <input id="new-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite sua nova senha">
+      <div class="password-field"><input id="new-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite sua nova senha"><button class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false" data-password-target="new-password">◉</button></div>
       <label for="confirm-password">Confirme a senha</label>
-      <input id="confirm-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite novamente">
+      <div class="password-field"><input id="confirm-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite novamente"><button class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false" data-password-target="confirm-password">◉</button></div>
       <button id="save-password" class="btn" type="submit">Salvar senha</button>
       <p id="password-setup-message" class="auth-message" role="status"></p>
     </form>
