@@ -237,7 +237,7 @@ $("forgot-password").addEventListener("click", async () => {
   setAuthMessage("Enviando o link para redefinir sua senha...");
   try {
     const { error } = await window.supabaseClient.auth.resetPasswordForEmail(email, {
-      redirectTo: "https://escalalouvoribjj-t1fp-git-desenvolvimento-usu-3ae7d1-jose-luiz3.vercel.app/"
+      redirectTo: "https://escalalouvoribjj.vercel.app/"
     });
     if (error) {
       setAuthMessage("Não foi possível enviar o link: " + error.message, true);
@@ -1131,6 +1131,7 @@ $("member-form").addEventListener("submit",async event=>{
   const rawId=$("member-id").value.trim();
   const isExistingCloudMember=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawId);
   const id=isExistingCloudMember?rawId:"";
+  const email=$("member-access-email").value.trim().toLowerCase();
   const roles=[...document.querySelectorAll('[name="member-role"]:checked')].map(c=>c.value);
   if(!roles.length){alert("Selecione pelo menos uma função.");return;}
   const member={
@@ -1138,6 +1139,11 @@ $("member-form").addEventListener("submit",async event=>{
     status:$("member-status").value,roles,notes:$("member-notes").value.trim()
   };
   if(!member.name)return;
+  if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    alert("Informe um endereço de e-mail válido para criar o acesso.");
+    $("member-access-email").focus();
+    return;
+  }
   const submitButton=$("member-form").querySelector('button[type="submit"],button:not([type])');
   if(submitButton) submitButton.disabled=true;
   try{
@@ -1145,8 +1151,22 @@ $("member-form").addEventListener("submit",async event=>{
     const saved=await saveMemberToCloud(member,!isExistingCloudMember);
     if(isExistingCloudMember) db.members=db.members.map(item=>item.id===id?saved:item);
     else db.members.push(saved);
-    closeDialogs();
     saveDB();
+    closeDialogs();
+
+    if(email){
+      try{
+        const {data,error}=await window.supabaseClient.functions.invoke("create-member-user",{
+          body:{memberId:saved.id,email,fullName:saved.name}
+        });
+        if(error) throw error;
+        if(data?.error) throw new Error(data.error);
+        alert("Integrante salvo e acesso criado para "+email+". Para definir a senha inicial, o integrante deverá abrir o login, informar esse e-mail e clicar em “Esqueci minha senha”.");
+      }catch(accountError){
+        console.error("Integrante salvo, mas a criação do acesso falhou:",accountError);
+        alert("O integrante foi salvo, mas a conta de acesso não foi criada. Motivo: "+(accountError.message||String(accountError))+". Você pode editar o integrante e tentar novamente.");
+      }
+    }
   }catch(error){
     console.error("Erro ao salvar integrante:",error);
     alert("Não foi possível salvar no banco: "+error.message);
