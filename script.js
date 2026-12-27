@@ -230,7 +230,7 @@ $("forgot-password").addEventListener("click", async () => {
   setAuthMessage("Enviando o link para redefinir sua senha...");
   try {
     const { error } = await window.supabaseClient.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + window.location.pathname
+      redirectTo: "https://escalalouvoribjj-t1fp-git-desenvolvimento-usu-3ae7d1-jose-luiz3.vercel.app/"
     });
     if (error) {
       setAuthMessage("Não foi possível enviar o link: " + error.message, true);
