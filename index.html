@@ -87,8 +87,11 @@
       <div class="stats">
         <article class="card"><small>Integrantes</small><strong id="stat-members">0</strong></article>
         <article class="card"><small>Escalas cadastradas</small><strong id="stat-events">0</strong></article>
-        <article class="card"><small>Próximas escalas</small><strong id="stat-upcoming">0</strong></article>
-        <article class="card"><small>Participações</small><strong id="stat-assignments">0</strong></article>
+        <article class="card dashboard-requests-card" data-action="open-admin-requests" role="button" tabindex="0">
+          <small>Solicitações pendentes</small>
+          <strong id="stat-requests">0</strong>
+          <small id="stat-requests-hint">Carregando solicitações...</small>
+        </article>
       </div>
       <article class="card">
         <div class="section-head">
@@ -262,6 +265,6 @@
   </dialog>
 
   <script src="supabaseClient.js"></script>
-  <script src="script.js?v=39"></script>
+  <script src="script.js?v=40"></script>
 </body>
 </html>
