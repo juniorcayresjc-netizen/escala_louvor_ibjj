@@ -355,9 +355,7 @@ async function loadMemberSchedule(){
     db.members = [];
     db.roles = [];
     db.events = Array.from(grouped.values());
-    const { data: swapMembers, error: swapError } = await window.supabaseClient.rpc("get_active_members_for_swap");
-    if (swapError) throw swapError;
-    memberSwapOptions = swapMembers || [];
+    memberSwapOptions = [];
     memberScheduleReady = true;
   } catch (error) {
     cloudDirectoryError = error.message || String(error);
@@ -809,8 +807,15 @@ async function createMemberRequest(eventId, type){
   }
   let replacementId = null;
   if(type === "swap"){
+    const { data: swapMembers, error: swapError } = await window.supabaseClient
+      .rpc("get_active_members_for_swap", { p_event_id: eventId });
+    if(swapError){
+      alert("Não foi possível carregar os substitutos da mesma função: " + swapError.message);
+      return;
+    }
+    memberSwapOptions = swapMembers || [];
     if(!memberSwapOptions.length){
-      alert("Não há outros integrantes ativos disponíveis para selecionar como substituto.");
+      alert("Não há outros integrantes ativos cadastrados para exercer essa mesma função.");
       return;
     }
     const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\\n");
