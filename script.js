@@ -816,7 +816,11 @@ async function softDeleteRequest(request, role){
     }).eq("id",request.id);
   if(error){alert("Não foi possível excluir a solicitação: "+error.message);return;}
   if(currentUserRole === "admin") renderAdminRequests();
-  else renderMemberRequests();
+  else {
+    await refreshMemberScheduleRequests();
+    renderMemberSchedule();
+    renderMemberRequests();
+  }
 }
 
 async function respondToSwapRequest(requestId, response){
