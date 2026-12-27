@@ -710,6 +710,7 @@ async function loadMemberRequests(){
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
     .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at")
+    .is("deleted_at", null)
     .order("created_at", {ascending:false});
   if(error) throw error;
   return data || [];
@@ -770,7 +771,7 @@ function renderMemberRequests(){
   const target = $("member-requests-list");
   if(!target || currentUserRole !== "member") return;
   loadMemberRequests().then(requests => {
-    const visible = requests.filter(request => !request.deleted_at);
+    const visible = requests;
     target.innerHTML = visible.length ? visible.map(request => {
       const event = db.events.find(item => item.id === request.event_id);
       const replacement = memberSwapOptions.find(item => item.id === request.replacement_member_id);
@@ -845,6 +846,7 @@ async function renderAdminRequests(){
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
     .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at")
+    .is("deleted_at", null)
     .order("created_at", {ascending:false});
   if(error){target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';return;}
   target.innerHTML = data?.length ? data.map(request => {
