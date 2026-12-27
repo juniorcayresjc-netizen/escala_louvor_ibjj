@@ -1512,7 +1512,7 @@ async function deleteEventsInBulk(events,label){
   if(!events.length){alert("Não há escalas para excluir nesta opção.");return;}
   const description=events.length===1?"1 escala":" "+events.length+" escalas";
   if(!confirm("Confirma excluir "+description+" ("+label+") e todas as participações vinculadas? Esta ação não pode ser desfeita."))return;
-  const buttonIds=["delete-dashboard-shown","delete-dashboard-all"];
+  const buttonIds=["delete-dashboard-all"];
   buttonIds.forEach(id=>{if($(id))$(id).disabled=true;});
   const deleted=[];
   try{
@@ -1806,11 +1806,6 @@ document.addEventListener("click",event=>{
   }
 });
 
-
-$("delete-dashboard-shown").addEventListener("click",()=>{
-  const shown=sortedEvents().filter(e=>e.date>=today()).slice(0,5);
-  deleteEventsInBulk(shown,"escalas exibidas em Próximos eventos");
-});
 $("delete-dashboard-all").addEventListener("click",()=>{
   deleteEventsInBulk(sortedEvents(),"todas as escalas cadastradas");
 });
