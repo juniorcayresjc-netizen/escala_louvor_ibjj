@@ -852,8 +852,10 @@ async function renderAdminRequests(){
     const event = db.events.find(item => item.id === request.event_id);
     const replacement = db.members.find(item => item.id === request.replacement_member_id);
     const controls = [];
-    if(["pending","declined_by_substitute"].includes(request.status)){
+    if(request.status === "pending"){
       controls.push('<div class="request-actions"><button class="btn small" data-action="approve-request" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Recusar</button></div>');
+    } else if(request.status === "declined_by_substitute"){
+      controls.push('<div class="request-actions"><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Registrar tratativa e encerrar</button></div>');
     }
     if(["approved","rejected"].includes(request.status) && request.admin_response && !request.deleted_at){
       controls.push('<button class="btn danger small" data-action="delete-request" data-role="admin" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
