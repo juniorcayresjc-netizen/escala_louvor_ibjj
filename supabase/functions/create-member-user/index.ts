@@ -32,7 +32,7 @@ Deno.serve(async (req: Request) => {
     let secretKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const secretKeysJson = Deno.env.get("SUPABASE_SECRET_KEYS");
     if (secretKeysJson) {
-      const secretKeys = JSON.parse(secretKeysJson);
+      const secretKeys = JSON.parse(secretKeysJson) as Record<string, string>;
       secretKey = secretKeys.default || Object.values(secretKeys)[0] || secretKey;
     }
     if (!secretKey) throw new Error("Chave administrativa do Supabase não configurada.");
