@@ -56,6 +56,9 @@ function isPasswordSetupCallback(){
   );
 }
 
+// Mantém o fluxo de criação de senha ativo durante toda a recuperação/convite.
+let passwordSetupPending = Boolean(window.authCallbackType) || isPasswordSetupCallback();
+
 function showPasswordSetup(message="Defina uma senha para concluir seu acesso."){
   document.body.classList.add("auth-locked");
   $("auth-screen").hidden = false;
@@ -160,7 +163,9 @@ if (window.supabaseClient?.auth) {
       setAuthMessage("Você saiu do aplicativo.");
       return;
     }
-    if (event === "PASSWORD_RECOVERY" || (session?.user && isPasswordSetupCallback())) {
+    if (event === "PASSWORD_RECOVERY") passwordSetupPending = true;
+    if (passwordSetupPending || (session?.user && isPasswordSetupCallback())) {
+      passwordSetupPending = true;
       showPasswordSetup("Convite ou recuperação confirmado. Agora crie sua senha.");
       return;
     }
@@ -185,7 +190,8 @@ async function initializeAuthentication(){
     setAuthMessage("Erro ao verificar o acesso: " + error.message, true);
     return;
   }
-  if (data.session?.user && isPasswordSetupCallback()) {
+  if (passwordSetupPending || isPasswordSetupCallback()) {
+    passwordSetupPending = true;
     showPasswordSetup("Convite ou recuperação confirmado. Agora crie sua senha.");
     return;
   }
@@ -268,6 +274,7 @@ $("password-setup-form").addEventListener("submit", async event => {
   }
   $("new-password").value = "";
   $("confirm-password").value = "";
+  passwordSetupPending = false;
   const { data, error: sessionError } = await window.supabaseClient.auth.getSession();
   if (sessionError || !data.session) {
     showLogin();
