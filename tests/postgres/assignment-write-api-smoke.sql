@@ -296,9 +296,13 @@ begin
     'event_time','19:00',
     'location','Salão',
     'notes','Teste de lote',
-    'assignments',jsonb_build_array(jsonb_build_object(
-      'member_id','20000000-0000-4000-8000-000000000003',
-      'role_id','30000000-0000-4000-8000-000000000001'))
+    'assignments',jsonb_build_array(
+      jsonb_build_object(
+        'member_id','20000000-0000-4000-8000-000000000003',
+        'role_id','30000000-0000-4000-8000-000000000001'),
+      jsonb_build_object(
+        'member_id','20000000-0000-4000-8000-000000000006',
+        'role_id','30000000-0000-4000-8000-000000000002'))
   ));
   first_result := public.admin_create_schedules_batch(
     '50000000-0000-4000-8000-000000000001',payload);
@@ -322,6 +326,32 @@ begin
     if sqlerrm not like 'A chave de operação já foi usada%' then raise; end if;
   end;
 end $$;
+
+-- Sem ausência ativa, o lote válido precisa incluir os dois integrantes.
+do $
+declare payload jsonb; result jsonb; created_event_id uuid;
+begin
+  payload:=jsonb_build_array(jsonb_build_object(
+    'client_ref','pair-complete',
+    'name','Lote com par completo',
+    'event_type','Culto',
+    'event_date','2027-02-02',
+    'event_time','19:00',
+    'assignments',jsonb_build_array(
+      jsonb_build_object('member_id','20000000-0000-4000-8000-000000000005','role_id','30000000-0000-4000-8000-000000000001'),
+      jsonb_build_object('member_id','20000000-0000-4000-8000-000000000006','role_id','30000000-0000-4000-8000-000000000002'),
+      jsonb_build_object('member_id','20000000-0000-4000-8000-000000000003','role_id','30000000-0000-4000-8000-000000000001')
+    )
+  ));
+  result:=public.admin_create_schedules_batch('50000000-0000-4000-8000-000000000010',payload);
+  created_event_id:=(result->0->>'event_id')::uuid;
+  if (select count(*) from public.assignments
+      where event_id=created_event_id
+        and member_id in ('20000000-0000-4000-8000-000000000005',
+                          '20000000-0000-4000-8000-000000000006'))<>2 then
+    raise exception 'O lote válido não preservou Jairo e Tiane juntos.';
+  end if;
+end $;
 
 -- Falha em uma participação desfaz o evento e o registro de idempotência.
 do $$
