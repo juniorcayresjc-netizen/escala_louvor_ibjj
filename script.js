@@ -855,11 +855,12 @@ function renderMemberRequests(){
       if(isReplacement && request.status === "awaiting_substitute"){
         controls.push('<div class="request-actions"><button class="btn small" data-action="accept-swap" data-id="'+esc(request.id)+'">Aceitar troca</button><button class="btn danger small" data-action="decline-swap" data-id="'+esc(request.id)+'">Recusar troca</button></div>');
       }
-      if(isCreator && ["pending","awaiting_substitute","declined_by_substitute"].includes(request.status)){
-        controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Excluir minha solicitação</button>');
+      const requestIsTreated = ["approved","rejected"].includes(request.status) && !request.deleted_at;
+      if(requestIsTreated && isCreator){
+        controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
       }
-      if(isReplacement && request.replacement_response && !request.deleted_at){
-        controls.push('<button class="btn danger small" data-action="delete-request" data-role="replacement" data-id="'+esc(request.id)+'">Excluir solicitação</button>');
+      if(requestIsTreated && isReplacement){
+        controls.push('<button class="btn danger small" data-action="delete-request" data-role="replacement" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
       }
       const requesterAssignment = event?.assignments?.find(item => item.memberId === request.member_id);
       const requesterName = requesterAssignment?.memberName || "Nome do solicitante não disponível";
