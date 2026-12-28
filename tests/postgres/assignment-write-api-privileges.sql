@@ -18,7 +18,7 @@ begin
       )
       and (
         not p.prosecdef
-        or coalesce(p.proconfig,array[]::text[]) not @> array['search_path=""']::text[]
+        or not (coalesce(p.proconfig,array[]::text[]) @> array['search_path=""']::text[])
         or pg_get_userbyid(p.proowner)<>'postgres'
       )
   ) then
