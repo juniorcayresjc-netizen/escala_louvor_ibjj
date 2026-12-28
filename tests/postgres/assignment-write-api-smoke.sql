@@ -52,11 +52,11 @@ begin
   first_id := public.admin_add_event_assignment(
     '40000000-0000-4000-8000-000000000002',
     '20000000-0000-4000-8000-000000000001',
-    '30000000-0000-4000-8000-000000000001');
+    '30000000-0000-4000-8000-000000000001',null);
   second_id := public.admin_add_event_assignment(
     '40000000-0000-4000-8000-000000000002',
     '20000000-0000-4000-8000-000000000001',
-    '30000000-0000-4000-8000-000000000001');
+    '30000000-0000-4000-8000-000000000001',null);
   if first_id<>second_id then raise exception 'A inclusão manual não foi idempotente.'; end if;
 end $$;
 
