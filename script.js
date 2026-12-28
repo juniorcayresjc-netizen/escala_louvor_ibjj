@@ -861,8 +861,8 @@ function renderMemberRequests(){
       if(isReplacement && request.replacement_response && !request.deleted_at){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="replacement" data-id="'+esc(request.id)+'">Excluir solicitação</button>');
       }
-      const requesterAssignment = event?.assignments.find(item => item.memberId === request.member_id);
-      const requesterName = requesterAssignment?.memberName || "Integrante solicitante";
+      const requesterAssignment = event?.assignments?.find(item => item.memberId === request.member_id);
+      const requesterName = requesterAssignment?.memberName || "Nome do solicitante não disponível";
       const eventDate = event?.date || request.event_snapshot_date;
       const eventDateLabel = eventDate
         ? new Date(eventDate + "T00:00:00").toLocaleDateString("pt-BR", {weekday:"long",day:"2-digit",month:"long",year:"numeric"})
