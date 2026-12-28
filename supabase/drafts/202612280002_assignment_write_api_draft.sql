@@ -195,8 +195,11 @@ begin
       where a.event_id=p_event_id and a.member_id=v_partner_id;
 
       if v_partner_existing_role_id is not null then
-        if p_partner_role_id is not null and v_partner_existing_role_id<>p_partner_role_id then
-          raise exception 'O outro integrante do par já está escalado em uma função diferente.';
+        if not exists (
+          select 1 from public.member_roles mr
+          where mr.member_id=v_partner_id and mr.role_id=v_partner_existing_role_id
+        ) then
+          raise exception 'A função atual do outro integrante não está mais vinculada ao cadastro.';
         end if;
       else
         if p_partner_role_id is null or not exists (
