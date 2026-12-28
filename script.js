@@ -970,11 +970,100 @@ async function reviewMemberRequest(requestId, status){
     alert("É necessário registrar uma resposta para concluir a tratativa.");
     return;
   }
-  const { error } = await window.supabaseClient.from("absence_swap_requests")
+
+  const { data: request, error: requestError } = await window.supabaseClient
+    .from("absence_swap_requests")
+    .select("id,request_type,status,member_id,replacement_member_id,event_id,replacement_response,deleted_at")
+    .eq("id",requestId)
+    .maybeSingle();
+  if(requestError || !request){
+    alert("Não foi possível localizar a solicitação: " + (requestError?.message || "registro não encontrado"));
+    return;
+  }
+  if(request.status !== "pending" || request.deleted_at){
+    alert("Esta solicitação não está mais pendente. Atualize a tela antes de continuar.");
+    renderAdminRequests();
+    return;
+  }
+
+  let assignmentToTransfer = null;
+  if(status === "approved" && request.request_type === "swap"){
+    if(!request.event_id || !request.replacement_member_id || request.replacement_response !== "accepted"){
+      alert("Não é possível aprovar: a troca ainda não tem evento e substituto que tenha aceitado.");
+      return;
+    }
+
+    const { data: assignment, error: assignmentError } = await window.supabaseClient
+      .from("assignments")
+      .select("id,role_id,member_id")
+      .eq("event_id",request.event_id)
+      .eq("member_id",request.member_id)
+      .maybeSingle();
+    if(assignmentError || !assignment){
+      alert("Não foi possível localizar a participação original do solicitante nesta escala. Nenhuma alteração foi feita.");
+      return;
+    }
+
+    const { data: existingAssignment, error: duplicateError } = await window.supabaseClient
+      .from("assignments")
+      .select("id")
+      .eq("event_id",request.event_id)
+      .eq("member_id",request.replacement_member_id)
+      .eq("role_id",assignment.role_id)
+      .maybeSingle();
+    if(duplicateError){
+      alert("Não foi possível validar a vaga do substituto: " + duplicateError.message);
+      return;
+    }
+    if(existingAssignment){
+      alert("O substituto já está escalado nesta mesma função e evento. A aprovação foi interrompida para evitar duplicidade.");
+      return;
+    }
+
+    const { data: transferred, error: transferError } = await window.supabaseClient
+      .from("assignments")
+      .update({member_id:request.replacement_member_id})
+      .eq("id",assignment.id)
+      .eq("member_id",request.member_id)
+      .select("id")
+      .maybeSingle();
+    if(transferError || !transferred){
+      alert("Não foi possível transferir a função para o substituto: " + (transferError?.message || "a participação original mudou; atualize a tela"));
+      return;
+    }
+    assignmentToTransfer = assignment;
+  }
+
+  const { data: reviewed, error: reviewError } = await window.supabaseClient
+    .from("absence_swap_requests")
     .update({status,admin_response:response.trim(),updated_at:new Date().toISOString()})
-    .eq("id",requestId);
-  if(error){alert("Não foi possível atualizar a solicitação: "+error.message);return;}
-  renderAdminRequests();
+    .eq("id",requestId)
+    .eq("status","pending")
+    .is("deleted_at",null)
+    .select("id")
+    .maybeSingle();
+
+  if(reviewError || !reviewed){
+    if(assignmentToTransfer){
+      const { error: rollbackError } = await window.supabaseClient
+        .from("assignments")
+        .update({member_id:request.member_id})
+        .eq("id",assignmentToTransfer.id)
+        .eq("member_id",request.replacement_member_id);
+      if(rollbackError){
+        alert("A aprovação não foi concluída e houve falha ao restaurar a participação original. Não faça novas alterações; será necessária uma conferência administrativa. Detalhe: " + rollbackError.message);
+        return;
+      }
+    }
+    alert("Não foi possível concluir a tratativa: " + (reviewError?.message || "a solicitação deixou de estar pendente"));
+    renderAdminRequests();
+    return;
+  }
+
+  await renderAdminRequests();
+  if(status === "approved" && request.request_type === "swap"){
+    alert("Solicitação aprovada. A função foi transferida para o substituto.");
+  }
 }
 
 // NAVEGAÇÃO
