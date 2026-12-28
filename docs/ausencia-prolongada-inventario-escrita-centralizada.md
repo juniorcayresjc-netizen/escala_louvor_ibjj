@@ -203,3 +203,26 @@ Sequência segura de ativação, mediante autorizações específicas:
 4. A interface de ausência prolongada só poderá ser habilitada depois da integração da leitura dos períodos reais e da validação da prévia automática.
 
 **Não executar os arquivos em `supabase/drafts/` sem autorização explícita e sem seguir essa ordem.**
+
+
+---
+
+## Ativação parcial no Supabase — 28/12/2026
+
+Com autorização específica do usuário, os rascunhos 0001 e 0002 foram aplicados ao projeto Supabase compartilhado `lsetgezcbpdlsrkceymy`:
+
+- Migration `absence_periods`, versão registrada `20261228235059`.
+- Migration `assignment_write_api`, versão registrada `20261228235105`.
+
+Verificações somente de leitura após a aplicação confirmaram:
+
+- Tabelas `absence_period_requests`, `absence_period_assignment_archive` e `assignment_write_operations` existem.
+- As duas tabelas de ausência têm RLS habilitado.
+- Usuários autenticados têm somente SELECT direto nas tabelas de ausência; não têm INSERT/UPDATE/DELETE direto. A tabela de idempotência não concede acesso direto a anon/authenticated.
+- As RPCs novas pertencem a `postgres`, usam `SECURITY DEFINER` com `search_path` vazio, não são executáveis por `anon`, e somente as RPCs de aplicação são executáveis por `authenticated`. As funções de trigger não são executáveis diretamente.
+- A migration 0002 não revogou os grants diretos antigos de `events` e `assignments`; a aplicação publicada continua compatível enquanto o frontend antigo estiver ativo.
+- Nenhum registro de integrante, evento, escala ou solicitação foi inserido/alterado por esta ativação.
+
+O Database Advisor agora lista avisos para as novas funções `SECURITY DEFINER` executáveis por `authenticated`. Isso é intencional para as RPCs: cada rotina administrativa verifica o perfil admin internamente; `create_absence_period_request` permite a um usuário autenticado criar apenas a própria solicitação. Os avisos devem permanecer documentados e ser revistos junto com a validação de autorização na aplicação. Também foram observados avisos preexistentes no projeto, incluindo a view `members_directory` com SECURITY DEFINER, proteção de senha vazada desativada e função antiga com search_path mutável. Esses itens não foram alterados nesta etapa.
+
+**Estado:** backend centralizado e estruturas de ausência instalados no Supabase, mas ainda não integrados à aplicação publicada. Não aplicar a migration 0003, não revogar escrita direta e não habilitar a interface de ausência até publicar e validar o frontend compatível. Nenhum merge, deploy ou alteração em `main` ocorreu.
