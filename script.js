@@ -1946,6 +1946,25 @@ function validateAssignmentsAgainstAbsence(assignments,absencePeriods){
   return {valid:true,reason:""};
 }
 
+function validateEventsAgainstAbsence(events,absencePeriods){
+  if(!Array.isArray(events)||!Array.isArray(absencePeriods)){
+    return {valid:false,reason:"Não foi possível validar: eventos ou ausências não foram carregados."};
+  }
+  const assignments=[];
+  for(const event of events){
+    if(!event||!isValidAbsenceDate(event.date)||!Array.isArray(event.assignments)){
+      return {valid:false,reason:"Há uma escala com data ou lista de participações inválida."};
+    }
+    for(const assignment of event.assignments){
+      if(!assignment||!assignment.memberId){
+        return {valid:false,reason:"Há uma participação sem integrante identificado."};
+      }
+      assignments.push({memberId:assignment.memberId,date:event.date});
+    }
+  }
+  return validateAssignmentsAgainstAbsence(assignments,absencePeriods);
+}
+
 function populateAssignmentMembers(){
   const role=$("assign-role").value;
 
