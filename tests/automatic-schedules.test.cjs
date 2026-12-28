@@ -47,11 +47,11 @@ function buildContext(overrides = {}) {
   return context;
 }
 
-function generate(context, start, end, weekdays = [0, 4]) {
+function generate(context, start, end, weekdays = [0, 4], absences = []) {
   return context.generateAutomaticSchedules({
     name: "Culto", type: "Culto", start, end, weekdays,
     times: { 0: "19:00", 4: "20:00" }, location: "", notes: ""
-  });
+  }, absences);
 }
 
 function assignment(memberId, memberName, role = "Backing vocal") {
@@ -104,6 +104,17 @@ test("Jairo e Tiane são incluídos juntos nas datas geradas quando ambos estão
     const ids = new Set(item.assignments.map(row => row.memberId));
     assert.equal(ids.has("jairo-id"), ids.has("tiane-id"), item.date);
   }
+});
+
+
+test("geração automática remove integrante em ausência aprovada e mantém a vaga aberta", () => {
+  const context = buildContext();
+  const events = generate(context, "2027-01-03", "2027-01-03", [0], approvedAbsence("jairo-id"));
+  const sunday = events[0];
+  assert.equal(sunday.assignments.some(item => item.memberId === "jairo-id"), false);
+  assert.equal(sunday.assignments.some(item => item.memberId === "tiane-id"), true);
+  assert.ok(sunday.openRoles.includes("Backing vocal"));
+  assert.equal(validate(context, events, approvedAbsence("jairo-id")).valid, true);
 });
 
 test("ausência aprovada de Jairo permite Tiane sozinha e proíbe Jairo no período", () => {
