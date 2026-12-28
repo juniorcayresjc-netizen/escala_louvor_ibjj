@@ -161,8 +161,8 @@ test("salvamento bloqueia a prévia quando a regra de Jairo e Tiane foi violada"
 test("salvamento bloqueia a quinta quando a equipe diverge do domingo da mesma semana", () => {
   const context = buildContext();
   const schedules = [
-    event("2027-01-03", [assignment("jairo-id", "Jairo"), assignment("tiane-id", "Tiane")]),
-    event("2027-01-07", [assignment("jairo-id", "Jairo"), assignment("ana-id", "Ana")])
+    event("2027-01-03", [assignment("jairo-id", "Jairo"), assignment("tiane-id", "Tiane"), assignment("ana-id", "Ana")]),
+    event("2027-01-07", [assignment("jairo-id", "Jairo"), assignment("tiane-id", "Tiane"), assignment("bia-id", "Bia")])
   ];
   const result = validate(context, schedules);
   assert.equal(result.valid, false);
