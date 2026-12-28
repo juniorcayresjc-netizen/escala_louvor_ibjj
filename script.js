@@ -453,6 +453,7 @@ async function loadCloudDirectory(){
       roles:(links||[]).filter(link=>link.member_id===member.id)
         .map(link=>roleNames.get(link.role_id)).filter(Boolean)
     }));
+    await loadApprovedAbsencePeriods();
     // A sincronização dos dados locais é necessária apenas na migração inicial.
     // Depois que já existem escalas no Supabase, o login deve apenas carregar os dados,
     // evitando regravar cada evento e cada atribuição a cada entrada no aplicativo.
@@ -462,7 +463,6 @@ async function loadCloudDirectory(){
     if(!(existingEvents||[]).length && db.events.length && currentUserRole==="admin"){
       await syncLocalEventsToCloud();
     }
-    await loadApprovedAbsencePeriods();
     await loadCloudEvents();
     cloudDirectoryReady=true;
     saveDB();
@@ -1574,7 +1574,13 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
     const sundayDate=date.toISOString().slice(0,10);
     const sunday=byDate.get(sundayDate);
     if(!sunday)continue;
-    const signature=item=>(item.assignments||[]).filter(a=>!isMemberUnavailableOnDate(a.memberId,item.date,absencePeriods)).map(a=>String(a.memberId)+"|"+String(a.role)).sort();
+    const pairHasAbsence=[jairo.id,tiane.id].some(memberId=>
+      isMemberUnavailableOnDate(memberId,event.date,absencePeriods)||isMemberUnavailableOnDate(memberId,sunday.date,absencePeriods)
+    );
+    const signature=item=>(item.assignments||[])
+      .filter(a=>!isMemberUnavailableOnDate(a.memberId,item.date,absencePeriods))
+      .filter(a=>!pairHasAbsence||![jairo.id,tiane.id].includes(a.memberId))
+      .map(a=>String(a.memberId)+"|"+String(a.role)).sort();
     if(JSON.stringify(signature(event))!==JSON.stringify(signature(sunday))){
       return {valid:false,reason:"A equipe de quinta-feira deve ser idêntica à equipe de domingo da mesma semana ("+sundayDate+")."};
     }
