@@ -868,16 +868,24 @@ function renderMemberRequests(){
         ? new Date(eventDate + "T00:00:00").toLocaleDateString("pt-BR", {weekday:"long",day:"2-digit",month:"long",year:"numeric"})
         : "Data não informada";
       const eventTime = (event?.time || request.event_snapshot_time || "").slice(0,5);
+      const eventName = event?.name || request.event_snapshot_name || "Evento";
+      const approvedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "approved";
       const requestDetails = isReplacement && request.request_type === "swap" && ["awaiting_substitute","pending"].includes(request.status)
         ? '<p><strong>Você foi escolhido como substituto.</strong></p>' +
           '<p><strong>Solicitante:</strong> ' + esc(requesterName) + '</p>' +
           '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
           '<p><strong>Horário:</strong> ' + esc(eventTime || "Não informado") + '</p>' +
           '<p><strong>Função:</strong> ' + esc(requesterAssignment?.role || "Função da escala") + '</p>'
-        : '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
-          (replacement ? ' · Substituto: ' + esc(replacement.name) : isReplacement ? ' · Você foi escolhido como substituto' : "") + '</p>';
-      return '<article class="request-item"><div class="request-heading"><strong>' + esc(event?.name || request.event_snapshot_name || "Evento") + '</strong>' +
-        '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" || request.status === "declined_by_substitute" ? "red" : "") + '">' + esc(requestStatusLabel(request.status)) + '</span></div>' +
+        : approvedSwapByCreator
+          ? '<p><strong>Evento:</strong> ' + esc(eventName) + '</p>' +
+            '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
+            '<p><strong>Horário:</strong> ' + esc(eventTime || "Não informado") + '</p>' +
+            '<p>A troca foi aprovada e concluída. Você não precisa mais cumprir esta escala.</p>'
+          : '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
+            (replacement ? ' · Substituto: ' + esc(replacement.name) : isReplacement ? ' · Você foi escolhido como substituto' : "") + '</p>';
+      const statusLabel = approvedSwapByCreator ? "Troca aprovada e concluída" : requestStatusLabel(request.status);
+      return '<article class="request-item"><div class="request-heading"><strong>' + esc(eventName) + '</strong>' +
+        '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" || request.status === "declined_by_substitute" ? "red" : "") + '">' + esc(statusLabel) + '</span></div>' +
         requestDetails +
         (request.replacement_response ? '<p><strong>Resposta do substituto:</strong> ' + (request.replacement_response === "accepted" ? "Aceitou" : "Recusou") + '</p>' : "") +
         (request.reason ? '<p>Motivo: ' + esc(request.reason) + '</p>' : "") +
