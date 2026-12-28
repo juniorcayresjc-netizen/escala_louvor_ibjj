@@ -1895,6 +1895,36 @@ function openAssignments(id){
   showDialog("assign-dialog");
 }
 
+// AUSÊNCIA PROLONGADA — helpers puros preparados para integração futura.
+// Não consultam o banco, não alteram dados e ainda não estão conectados à interface.
+function isValidAbsenceDate(value){
+  if(typeof value!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return false;
+  const [year,month,day]=value.split("-").map(Number);
+  const date=new Date(Date.UTC(year,month-1,day));
+  return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
+}
+
+function isMemberUnavailableOnDate(memberId,eventDate,absencePeriods=[]){
+  if(!memberId||!isValidAbsenceDate(eventDate)||!Array.isArray(absencePeriods))return false;
+  return absencePeriods.some(period=>
+    period&&period.status==="approved"&&
+    period.member_id===memberId&&
+    isValidAbsenceDate(period.start_date)&&
+    isValidAbsenceDate(period.end_date)&&
+    period.start_date<=period.end_date&&
+    eventDate>=period.start_date&&eventDate<=period.end_date
+  );
+}
+
+function getAvailableMembersForDate(members,role,eventDate,absencePeriods=[]){
+  if(!Array.isArray(members))return [];
+  return members.filter(member=>
+    member&&member.status==="Ativo"&&
+    Array.isArray(member.roles)&&member.roles.includes(role)&&
+    !isMemberUnavailableOnDate(member.id,eventDate,absencePeriods)
+  );
+}
+
 function populateAssignmentMembers(){
   const role=$("assign-role").value;
 
