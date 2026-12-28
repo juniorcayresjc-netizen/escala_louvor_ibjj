@@ -15,7 +15,8 @@ end $$;
 
 -- Admin pode criar e atualizar evento por uma única RPC.
 select public.admin_upsert_event(
-  null,'Evento criado por RPC','Culto','2027-01-26','19:30','Salão','Criado no teste'
+  '50000000-0000-4000-8000-000000000003',
+  'Evento criado por RPC','Culto','2027-01-26','19:30','Salão','Criado no teste'
 ) as rpc_event_id \gset
 select set_config('test.rpc_event_id', :'rpc_event_id', false);
 select public.admin_upsert_event(
@@ -23,8 +24,11 @@ select public.admin_upsert_event(
   '2027-01-27','20:00','Salão principal','Atualizado no teste'
 );
 
-do $$
+do $
 begin
+  if (select count(*) from public.events where id=current_setting('test.rpc_event_id')::uuid)<>1 then
+    raise exception 'A repetição da criação por UUID gerou evento duplicado.';
+  end if;
   if not exists(select 1 from public.events
     where id=current_setting('test.rpc_event_id')::uuid
       and name='Evento atualizado por RPC'
