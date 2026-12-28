@@ -1,5 +1,31 @@
 \set ON_ERROR_STOP on
 
+-- Funções privilegiadas devem ter owner conhecido e search_path vazio.
+do $
+begin
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public'
+      and p.proname in (
+        'admin_upsert_event',
+        'admin_add_event_assignment',
+        'admin_remove_event_assignment',
+        'admin_delete_event',
+        'admin_review_member_request',
+        'admin_create_schedules_batch'
+      )
+      and (
+        not p.prosecdef
+        or coalesce(p.proconfig,array[]::text[]) not @> array['search_path=""']::text[]
+        or pg_get_userbyid(p.proowner)<>'postgres'
+      )
+  ) then
+    raise exception 'Uma RPC central não está SECURITY DEFINER, com owner postgres e search_path vazio.';
+  end if;
+end $;
+
 -- O papel authenticated mantém leitura, mas não escrita direta.
 do $$
 begin
