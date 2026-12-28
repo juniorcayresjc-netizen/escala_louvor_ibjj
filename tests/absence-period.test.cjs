@@ -1,0 +1,80 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+
+const source = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
+
+function extractFunction(name) {
+  const marker = `function ${name}(`;
+  const start = source.indexOf(marker);
+  assert.notEqual(start, -1, `Função ${name} não encontrada em script.js`);
+  const open = source.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    if (source[i] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error(`Não foi possível extrair a função ${name}`);
+}
+
+const functions = [
+  "isValidAbsenceDate",
+  "isMemberUnavailableOnDate",
+  "getAvailableMembersForDate"
+].map(extractFunction).join("\n");
+
+const context = {};
+vm.runInNewContext(functions, context);
+
+const memberId = "member-1";
+const approved = [{
+  member_id: memberId,
+  start_date: "2027-01-10",
+  end_date: "2027-01-20",
+  status: "approved"
+}];
+
+test("valida datas reais no formato AAAA-MM-DD", () => {
+  assert.equal(context.isValidAbsenceDate("2027-02-28"), true);
+  assert.equal(context.isValidAbsenceDate("2027-02-29"), false);
+  assert.equal(context.isValidAbsenceDate("2027-13-01"), false);
+  assert.equal(context.isValidAbsenceDate("10/01/2027"), false);
+});
+
+test("considera inclusivos o primeiro e o último dia da ausência", () => {
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-10", approved), true);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-20", approved), true);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-09", approved), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-21", approved), false);
+});
+
+test("somente pedidos aprovados bloqueiam a disponibilidade", () => {
+  const pending = [{ ...approved[0], status: "pending" }];
+  const rejected = [{ ...approved[0], status: "rejected" }];
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", pending), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", rejected), false);
+});
+
+test("não bloqueia outro integrante nem períodos inválidos", () => {
+  assert.equal(context.isMemberUnavailableOnDate("member-2", "2027-01-15", approved), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "data-invalida", approved), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", [{
+    ...approved[0], start_date: "2027-01-21", end_date: "2027-01-10"
+  }]), false);
+});
+
+test("filtra integrantes por situação, função e ausência na data", () => {
+  const members = [
+    { id: "member-1", status: "Ativo", roles: ["Guitarra"] },
+    { id: "member-2", status: "Ativo", roles: ["Guitarra"] },
+    { id: "member-3", status: "Inativo", roles: ["Guitarra"] },
+    { id: "member-4", status: "Ativo", roles: ["Vocal"] }
+  ];
+  const result = context.getAvailableMembersForDate(members, "Guitarra", "2027-01-15", approved);
+  assert.deepEqual(Array.from(result, member => member.id), ["member-2"]);
+});
