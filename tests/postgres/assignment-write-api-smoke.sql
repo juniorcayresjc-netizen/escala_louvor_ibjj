@@ -24,7 +24,7 @@ select public.admin_upsert_event(
   '2027-01-27','20:00','Salão principal','Atualizado no teste'
 );
 
-do $
+do $block$
 begin
   if (select count(*) from public.events where id=current_setting('test.rpc_event_id')::uuid)<>1 then
     raise exception 'A repetição da criação por UUID gerou evento duplicado.';
@@ -35,7 +35,7 @@ begin
       and event_date='2027-01-27') then
     raise exception 'A atualização de evento pela RPC não foi persistida.';
   end if;
-end $$;
+end $block$;
 
 -- Integrante A está fora do período aprovado e pode ser escalado no evento 2.
 select public.admin_add_event_assignment(
