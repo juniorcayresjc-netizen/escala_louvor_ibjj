@@ -162,12 +162,12 @@ test("falha de forma segura quando a lista de ausências não foi carregada", ()
     /não foi carregada/
   );
   assert.deepEqual(
-    context.getAvailableMembersForDate(
+    Array.from(context.getAvailableMembersForDate(
       [{ id: memberId, status: "Ativo", roles: ["Guitarra"] }],
       "Guitarra",
       "2027-01-15",
       []
-    ).map(member => member.id),
+    ), member => member.id),
     [memberId]
   );
 });
