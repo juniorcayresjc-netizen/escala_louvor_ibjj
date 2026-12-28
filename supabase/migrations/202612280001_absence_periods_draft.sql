@@ -127,6 +127,10 @@ begin
     raise exception 'Informe um período válido, com início até o término.';
   end if;
 
+  if p_reason is not null and char_length(trim(p_reason)) > 1000 then
+    raise exception 'O motivo deve ter no máximo 1000 caracteres.';
+  end if;
+
   select up.member_id
     into v_member_id
   from public.user_profiles up
@@ -157,6 +161,18 @@ as $function$
 declare
   v_event_date date;
 begin
+  -- Mesmo mutex usado pela aprovação: serializa INSERT/UPDATE com a decisão.
+  -- Em UPDATE, bloqueia ambos os integrantes em ordem determinística.
+  if tg_op = 'UPDATE' and old.member_id is distinct from new.member_id then
+    perform 1
+    from public.members m
+    where m.id in (old.member_id, new.member_id)
+    order by m.id
+    for update;
+  else
+    perform 1 from public.members m where m.id = new.member_id for update;
+  end if;
+
   select e.event_date into v_event_date
   from public.events e
   where e.id = new.event_id;
@@ -185,6 +201,51 @@ before insert or update of event_id, member_id
 on public.assignments
 for each row execute function public.guard_assignment_absence_period();
 
+-- Impede mover um evento para uma data em que um integrante já escalado
+-- tenha ausência aprovada. Os integrantes são bloqueados em ordem determinística.
+create or replace function public.guard_event_date_absence_period()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_conflict uuid;
+begin
+  if new.event_date is not distinct from old.event_date then
+    return new;
+  end if;
+
+  perform 1
+  from public.members m
+  join public.assignments a on a.member_id = m.id
+  where a.event_id = new.id
+  order by m.id
+  for update of m;
+
+  select a.member_id into v_conflict
+  from public.assignments a
+  join public.absence_period_requests apr
+    on apr.member_id = a.member_id
+   and apr.status = 'approved'
+   and new.event_date between apr.start_date and apr.end_date
+  where a.event_id = new.id
+  order by a.member_id
+  limit 1;
+
+  if v_conflict is not null then
+    raise exception 'A nova data conflita com uma ausência aprovada de integrante escalado.';
+  end if;
+
+  return new;
+end;
+$function$;
+
+drop trigger if exists trg_guard_event_date_absence_period on public.events;
+create trigger trg_guard_event_date_absence_period
+before update of event_date on public.events
+for each row execute function public.guard_event_date_absence_period();
+
 -- Decisão administrativa atômica:
 -- aprovar = arquivar participações, liberar vagas e concluir pedido na mesma transação;
 -- recusar = apenas registrar a decisão.
@@ -208,8 +269,12 @@ begin
     raise exception 'Somente um administrador pode analisar este pedido.';
   end if;
 
-  if p_decision not in ('approved','rejected') then
+  if p_decision is null or p_decision not in ('approved','rejected') then
     raise exception 'Decisão inválida.';
+  end if;
+
+  if p_admin_response is null or char_length(trim(p_admin_response)) > 2000 then
+    raise exception 'A resposta administrativa é obrigatória e deve ter no máximo 2000 caracteres.';
   end if;
 
   if nullif(trim(p_admin_response), '') is null then
@@ -247,16 +312,34 @@ begin
       member_id, member_name, role_id, role_name
     )
     select
-      v_request.id, a.id, e.id,
-      e.name, e.event_type, e.event_date, e.event_time, e.location,
-      m.id, m.name, r.id, r.name
+      v_request.id, a.id, a.event_id,
+      coalesce(e.name, '[evento indisponível]'),
+      e.event_type, e.event_date, e.event_time, e.location,
+      a.member_id, coalesce(m.name, '[integrante indisponível]'),
+      a.role_id, coalesce(r.name, '[função indisponível]')
     from public.assignments a
-    join public.events e on e.id = a.event_id
-    join public.members m on m.id = a.member_id
-    join public.roles r on r.id = a.role_id
+    left join public.events e on e.id = a.event_id
+    left join public.members m on m.id = a.member_id
+    left join public.roles r on r.id = a.role_id
     where a.member_id = v_request.member_id
       and e.event_date between v_request.start_date and v_request.end_date
     on conflict (absence_request_id, original_assignment_id) do nothing;
+
+    -- Nunca liberar vagas se o snapshot não cobrir exatamente todas as
+    -- participações que serão removidas nesta aprovação.
+    if (
+      select count(*)
+      from public.assignments a
+      join public.events e on e.id = a.event_id
+      where a.member_id = v_request.member_id
+        and e.event_date between v_request.start_date and v_request.end_date
+    ) <> (
+      select count(*)
+      from public.absence_period_assignment_archive ar
+      where ar.absence_request_id = v_request.id
+    ) then
+      raise exception 'Falha ao preservar o histórico das escalas; aprovação cancelada.';
+    end if;
 
     delete from public.assignments a
     using public.events e
@@ -288,6 +371,7 @@ commit;
 --    participações arquivadas como escalas ativas.
 -- 3. Exibir o arquivo de participações no histórico administrativo.
 -- 4. Revisar todas as policies atuais, inclusive privilégios de execução das RPCs.
--- 5. Testar cenários de concorrência, exclusão de escala e mudanças de data de evento.
+-- 5. O protocolo de bloqueio ainda exige teste concorrente em PostgreSQL isolado; não presumir que os triggers acima eliminam todas as corridas até esses testes passarem.
+-- 6. Testar cenários de concorrência, exclusão de escala e mudanças de data de evento.
 -- 6. Confirmar se a exclusão das assignments é compatível com todas as rotinas atuais.
 -- Nenhuma dessas alterações é aplicada por este arquivo enquanto ele permanecer na branch.
