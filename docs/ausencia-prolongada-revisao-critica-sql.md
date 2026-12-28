@@ -148,3 +148,19 @@ A verificação desta rodada foi estática: confirmei que os blocos esperados es
 - Nenhum dado real modificado.
 - Nenhum deploy, merge ou alteração na branch principal.
 - Nenhum serviço pago ou recurso adicional habilitado.
+
+
+## Atualização da revisão — privilégios e criação por RPC
+
+Na branch `desenvolvimento/usuarios-acessos`, o rascunho SQL recebeu uma segunda rodada de endurecimento:
+
+- Removida a policy que permitia INSERT direto por usuários autenticados. A criação deve ocorrer exclusivamente pela RPC, que valida autenticação e vínculo com o integrante.
+- Revogados os privilégios de tabela anteriores para `public`, `anon` e `authenticated`; concedido somente SELECT a `authenticated`, sujeito às policies RLS.
+- As RPCs de criação e decisão têm suas ACLs anteriores limpas para `public`, `anon` e `authenticated`; EXECUTE é concedido somente a `authenticated`, com validação interna de perfil e identidade.
+- EXECUTE direto nas funções de trigger foi revogado para esses papéis; as funções continuam vinculadas aos triggers criados pela migration.
+
+Esses ajustes reduzem a possibilidade de contornar as validações por gravação direta e evitam depender de ACLs antigas preservadas por `CREATE OR REPLACE FUNCTION`.
+
+**Limitação ainda aberta:** não foi possível validar o comportamento em PostgreSQL isolado neste ambiente. Não estão disponíveis `psql`, `postgres`, Docker ou Supabase CLI; há somente Node.js. Portanto, ainda precisamos testar a migration em banco descartável, incluindo permissões efetivas, owner das funções `SECURITY DEFINER`, disparo dos triggers sob papéis autenticados, RLS, rollback e concorrência. Não presumir que o rascunho está pronto para produção.
+
+Nenhuma alteração foi aplicada no Supabase compartilhado, e nenhuma operação de deploy, merge ou publicação foi realizada.
