@@ -117,6 +117,36 @@ test("geração automática remove integrante em ausência aprovada e mantém a 
   assert.equal(validate(context, events, approvedAbsence("jairo-id")).valid, true);
 });
 
+
+test("gerador falha de forma fechada quando a lista de ausências não foi fornecida", () => {
+  const context = buildContext();
+  assert.throws(() => context.generateAutomaticSchedules({
+    name: "Culto", type: "Culto", start: "2027-01-03", end: "2027-01-03",
+    weekdays: [0], times: { 0: "19:00" }, location: "", notes: ""
+  }), /ausências aprovadas não foram carregadas/);
+});
+
+test("integrantes em ausência aprovada não aparecem como opções para a data", () => {
+  const context = buildContext();
+  const available = context.getAvailableMembersForDate(
+    members, "Backing vocal", "2027-01-03", approvedAbsence("jairo-id")
+  );
+  assert.equal(available.some(member => member.id === "jairo-id"), false);
+  assert.equal(available.some(member => member.id === "tiane-id"), true);
+});
+
+test("ausência aprovada em apenas uma das datas permite exceção do par na quinta sem quebrar a validação", () => {
+  const context = buildContext();
+  const absences = approvedAbsence("jairo-id", "2027-01-07", "2027-01-07");
+  const events = generate(context, "2027-01-03", "2027-01-07", [0, 4], absences);
+  const sunday = events.find(item => item.date === "2027-01-03");
+  const thursday = events.find(item => item.date === "2027-01-07");
+  assert.equal(sunday.assignments.some(item => item.memberId === "jairo-id"), true);
+  assert.equal(thursday.assignments.some(item => item.memberId === "jairo-id"), false);
+  assert.equal(thursday.assignments.some(item => item.memberId === "tiane-id"), true);
+  assert.equal(validate(context, events, absences).valid, true);
+});
+
 test("ausência aprovada de Jairo permite Tiane sozinha e proíbe Jairo no período", () => {
   const context = buildContext();
   const result = validate(context, [event("2027-01-03", [assignment("tiane-id", "Tiane")])], approvedAbsence("jairo-id"));
