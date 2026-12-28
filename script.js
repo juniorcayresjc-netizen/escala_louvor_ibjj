@@ -1033,13 +1033,21 @@ async function reviewMemberRequest(requestId,status){
     return;
   }
 
+  let scheduleRefreshFailed=false;
   if(status==="approved"&&data?.transferred_assignment_id){
-    await loadCloudEvents();
-    saveDB();
+    try{
+      await loadCloudEvents();
+      saveDB();
+    }catch(refreshError){
+      scheduleRefreshFailed=true;
+      console.error("A troca foi concluída, mas a agenda não pôde ser atualizada:",refreshError);
+    }
   }
   await renderAdminRequests();
   if(status==="approved"&&data?.transferred_assignment_id){
-    alert("Solicitação aprovada. A função foi transferida para o substituto.");
+    alert(scheduleRefreshFailed
+      ?"Solicitação aprovada e transferência concluída no banco. Atualize a página para carregar a agenda."
+      :"Solicitação aprovada. A função foi transferida para o substituto.");
   }
 }
 
