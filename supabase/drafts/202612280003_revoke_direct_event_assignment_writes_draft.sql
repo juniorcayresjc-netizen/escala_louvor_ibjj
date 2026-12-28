@@ -6,8 +6,8 @@
 
 begin;
 
-revoke all on table public.assignments from public, anon, authenticated;
-revoke all on table public.events from public, anon, authenticated;
+revoke all on table public.assignments from public, anon, authenticated, service_role;
+revoke all on table public.events from public, anon, authenticated, service_role;
 
 grant select on table public.assignments to authenticated;
 grant select on table public.events to authenticated;
