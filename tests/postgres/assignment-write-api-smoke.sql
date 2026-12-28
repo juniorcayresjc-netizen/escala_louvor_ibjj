@@ -85,7 +85,7 @@ select public.admin_add_event_assignment(
 ) as pair_assignment_id \gset
 select set_config('test.pair_assignment_id', :'pair_assignment_id', false);
 
-do $
+do $block$
 begin
   if (select count(*) from public.assignments
       where event_id='40000000-0000-4000-8000-000000000003'
@@ -93,7 +93,7 @@ begin
                           '20000000-0000-4000-8000-000000000006'))<>2 then
     raise exception 'A inclusão manual não escalou Jairo e Tiane juntos.';
   end if;
-end $;
+end $block$;
 
 -- Uma troca individual não pode separar o par sem ausência aprovada.
 insert into public.absence_swap_requests(
@@ -106,7 +106,7 @@ insert into public.absence_swap_requests(
 ) returning id as pair_swap_id \gset
 select set_config('test.pair_swap_id', :'pair_swap_id', false);
 
-do $
+do $block$
 declare blocked boolean:=false;
 begin
   begin
@@ -121,11 +121,11 @@ begin
       where id=current_setting('test.pair_swap_id')::uuid)<>'pending' then
     raise exception 'A recusa da troca do par alterou o status do pedido.';
   end if;
-end $;
+end $block$;
 
 -- Remover um dos dois remove o par inteiro enquanto ambos estão disponíveis.
 select public.admin_remove_event_assignment(current_setting('test.pair_assignment_id')::uuid);
-do $
+do $block$
 begin
   if exists(select 1 from public.assignments
     where event_id='40000000-0000-4000-8000-000000000003'
@@ -133,7 +133,7 @@ begin
                         '20000000-0000-4000-8000-000000000006')) then
     raise exception 'A remoção manual deixou apenas um integrante do par.';
   end if;
-end $;
+end $block$;
 
 -- Com ausência aprovada de Jairo, Tiane pode ser escalada sozinha.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',false);
@@ -149,7 +149,7 @@ select public.admin_add_event_assignment(
 ) as tiane_assignment_id \gset
 select set_config('test.tiane_assignment_id', :'tiane_assignment_id', false);
 
-do $
+do $block$
 begin
   if (select count(*) from public.assignments
       where event_id='40000000-0000-4000-8000-000000000003')<>1
@@ -158,7 +158,7 @@ begin
          and member_id='20000000-0000-4000-8000-000000000006') then
     raise exception 'Tiane não foi escalada sozinha durante a ausência aprovada de Jairo.';
   end if;
-end $;
+end $block$;
 
 -- A troca do integrante disponível é permitida enquanto o outro está ausente.
 insert into public.absence_swap_requests(
@@ -173,7 +173,7 @@ select public.admin_review_member_request(:'tiane_swap_id'::uuid,'approved','Tro
 select public.admin_remove_event_assignment(current_setting('test.tiane_assignment_id')::uuid);
 
 -- Após o período aprovado, o par volta a ser obrigatório no lote.
-do $
+do $block$
 declare payload jsonb; result jsonb; blocked boolean:=false; event_id uuid;
 begin
   payload:=jsonb_build_array(jsonb_build_object(
@@ -197,7 +197,7 @@ begin
   if exists(select 1 from public.events where name='Lote sem par') then
     raise exception 'O lote inválido não foi revertido.';
   end if;
-end $;
+end $block$;
 
 -- A RPC de atualização também respeita o bloqueio de ausência aprovado.
 do $$
@@ -328,7 +328,7 @@ begin
 end $$;
 
 -- Sem ausência ativa, o lote válido precisa incluir os dois integrantes.
-do $
+do $block$
 declare payload jsonb; result jsonb; created_event_id uuid;
 begin
   payload:=jsonb_build_array(jsonb_build_object(
@@ -351,7 +351,7 @@ begin
                           '20000000-0000-4000-8000-000000000006'))<>2 then
     raise exception 'O lote válido não preservou Jairo e Tiane juntos.';
   end if;
-end $;
+end $block$;
 
 -- Falha em uma participação desfaz o evento e o registro de idempotência.
 do $$
