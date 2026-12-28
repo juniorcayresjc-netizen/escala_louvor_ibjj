@@ -41,7 +41,7 @@ end $block$;
 select public.admin_add_event_assignment(
   '40000000-0000-4000-8000-000000000002',
   '20000000-0000-4000-8000-000000000001',
-  '30000000-0000-4000-8000-000000000001'
+  '30000000-0000-4000-8000-000000000001',null
 ) as assignment_id \gset
 select set_config('test.assignment_id', :'assignment_id', false);
 
@@ -68,7 +68,7 @@ begin
     perform public.admin_add_event_assignment(
       '40000000-0000-4000-8000-000000000002',
       '20000000-0000-4000-8000-000000000001',
-      '30000000-0000-4000-8000-000000000002');
+      '30000000-0000-4000-8000-000000000002',null);
   exception when raise_exception then
     if sqlerrm like 'Um integrante não pode ocupar duas funções%' then blocked:=true;
     else raise; end if;
