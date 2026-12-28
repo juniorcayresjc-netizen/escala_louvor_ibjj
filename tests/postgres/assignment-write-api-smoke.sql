@@ -160,6 +160,25 @@ begin
   end if;
 end $block$;
 
+-- Ao mover a escala para depois do fim da ausência, o par volta a ser obrigatório.
+do $block$
+declare blocked boolean:=false;
+begin
+  begin
+    perform public.admin_upsert_event(
+      '40000000-0000-4000-8000-000000000003',
+      'Data após ausência','Culto','2027-02-01','19:00','Local teste',null);
+  exception when raise_exception then
+    if sqlerrm like 'Jairo e Tiane devem permanecer juntos%' then blocked:=true;
+    else raise; end if;
+  end;
+  if not blocked then raise exception 'A escala permitiu manter apenas Tiane após o fim da ausência de Jairo.'; end if;
+  if (select event_date from public.events
+      where id='40000000-0000-4000-8000-000000000003')<>'2027-01-15' then
+    raise exception 'A alteração de data conflitante não foi revertida.';
+  end if;
+end $block$;
+
 -- A troca do integrante disponível é permitida enquanto o outro está ausente.
 insert into public.absence_swap_requests(
   user_id,member_id,event_id,request_type,status,replacement_member_id,replacement_response
