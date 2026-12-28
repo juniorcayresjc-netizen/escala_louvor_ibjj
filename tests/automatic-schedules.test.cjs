@@ -71,6 +71,21 @@ function validate(context, events, absences = []) {
   return context.validateAutomaticScheduleRules(events, absences, members);
 }
 
+
+test("frontend carrega todos os períodos aprovados e não valida a prévia com lista vazia", () => {
+  assert.match(source, /async function loadApprovedAbsencePeriods\(\)/);
+  assert.match(source, /\.from\(["']absence_period_requests["']\)/);
+  assert.match(source, /\.eq\(["']status["'],["']approved["']\)/);
+  assert.match(source, /\.range\(offset,offset\+pageSize-1\)/);
+  assert.match(source, /validateAutomaticScheduleRules\(automaticPreview,approvedAbsencePeriods,db\.members\)/);
+  assert.doesNotMatch(source, /validateAutomaticScheduleRules\(automaticPreview,\[\],db\.members\)/);
+});
+
+test("montagem manual usa disponibilidade aprovada por data do evento", () => {
+  assert.match(source, /function populateAssignmentMembers\(\)[\s\S]*?getAvailableMembersForDate\(db\.members,role,item\.date,approvedAbsencePeriods\)/);
+  assert.match(source, /await loadApprovedAbsencePeriods\(\);[\s\S]*?isMemberUnavailableOnDate\(member\.id,item\.date,approvedAbsencePeriods\)/);
+});
+
 test("repete na quinta a equipe e as funções do domingo da mesma semana", () => {
   const context = buildContext();
   const events = generate(context, "2027-01-03", "2027-01-07");
