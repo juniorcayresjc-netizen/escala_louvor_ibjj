@@ -19,6 +19,7 @@ let currentMemberId = null;
 let memberScheduleReady = false;
 let memberSwapOptions = [];
 let memberScheduleRequests = [];
+let approvedAbsencePeriods = null;
 
 // AUTENTICACAO SUPABASE
 function setAuthMessage(message, isError=false, targetId="auth-message"){
@@ -421,9 +422,20 @@ function renderMemberSchedule(){
   renderMemberRequests();
 }
 
+async function loadApprovedAbsencePeriods(){
+  const {data,error}=await window.supabaseClient
+    .from("absence_period_requests")
+    .select("member_id,start_date,end_date,status")
+    .eq("status","approved");
+  if(error)throw error;
+  if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida de ausências aprovadas.");
+  approvedAbsencePeriods=data;
+}
+
 async function loadCloudDirectory(){
   cloudDirectoryReady=false;
   cloudDirectoryError="";
+  approvedAbsencePeriods=null;
   try{
     const client=window.supabaseClient;
     let {data:roles,error:rolesError}=await client.from("roles").select("id,name").order("name");
@@ -450,10 +462,13 @@ async function loadCloudDirectory(){
     if(!(existingEvents||[]).length && db.events.length && currentUserRole==="admin"){
       await syncLocalEventsToCloud();
     }
+    await loadApprovedAbsencePeriods();
     await loadCloudEvents();
     cloudDirectoryReady=true;
     saveDB();
   }catch(error){
+    approvedAbsencePeriods=null;
+    cloudDirectoryReady=false;
     cloudDirectoryError=error.message || String(error);
     console.error("Falha ao carregar integrantes do Supabase:",error);
     setAuthMessage("Não foi possível carregar os integrantes do banco: "+cloudDirectoryError,true);
@@ -1274,7 +1289,8 @@ const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","qui
 function dateKeyFromParts(year,month,day){
   return String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
 }
-function generateAutomaticSchedules(event){
+function generateAutomaticSchedules(event,absencePeriods){
+  if(!Array.isArray(absencePeriods))throw new Error("As ausências aprovadas não foram carregadas. Atualize o aplicativo antes de gerar escalas.");
   const parseDateParts=value=>{
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));
     if(!match)throw new Error("Data inválida. Confira as datas inicial e final.");
@@ -1507,6 +1523,12 @@ function generateAutomaticSchedules(event){
       }
     }
   }
+  // Retira participantes indisponíveis na data específica; a função fica aberta.
+  for(const item of result){
+    const removed=(item.assignments||[]).filter(assignment=>isMemberUnavailableOnDate(assignment.memberId,item.date,absencePeriods));
+    item.openRoles=[...(item.openRoles||[]),...removed.map(assignment=>assignment.role)];
+    item.assignments=(item.assignments||[]).filter(assignment=>!isMemberUnavailableOnDate(assignment.memberId,item.date,absencePeriods));
+  }
   return result;
 }
 
@@ -1552,7 +1574,7 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
     const sundayDate=date.toISOString().slice(0,10);
     const sunday=byDate.get(sundayDate);
     if(!sunday)continue;
-    const signature=item=>(item.assignments||[]).map(a=>String(a.memberId)+"|"+String(a.role)).sort();
+    const signature=item=>(item.assignments||[]).filter(a=>!isMemberUnavailableOnDate(a.memberId,item.date,absencePeriods)).map(a=>String(a.memberId)+"|"+String(a.role)).sort();
     if(JSON.stringify(signature(event))!==JSON.stringify(signature(sunday))){
       return {valid:false,reason:"A equipe de quinta-feira deve ser idêntica à equipe de domingo da mesma semana ("+sundayDate+")."};
     }
@@ -1587,19 +1609,21 @@ function syncPairedThursdayAssignments(events,changedEventIndex){
 }
 
 function renderAutomaticPreview(){
-  $("auto-preview-summary").textContent=automaticPreview.length+" escala(s) gerada(s). Confira e, se necessário, altere os integrantes antes de salvar.";
+  const openVacancies=automaticPreview.reduce((total,item)=>total+(item.openRoles||[]).length,0);
+  $("auto-preview-summary").textContent=automaticPreview.length+" escala(s) gerada(s). Confira e, se necessário, altere os integrantes antes de salvar."+(openVacancies?" "+openVacancies+" vaga(s) ficaram abertas por ausência aprovada; escolha substitutos na montagem da equipe após salvar.":"");
   $("auto-preview-list").innerHTML=automaticPreview.map((item,eventIndex)=>`
     <div class="auto-preview-event">
       <strong>${weekdayLabel(item.date)} · ${dateLabel(item.date)} · ${esc(item.time)}</strong>
       <div class="muted">${esc(item.name)}</div>
       ${item.assignments.length?item.assignments.map((a,assignmentIndex)=>{
-        const options=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(a.role));
+        const options=getAvailableMembersForDate(db.members,a.role,item.date,approvedAbsencePeriods);
         const isFixedPair=["jairo","tiane"].includes(String(a.memberName||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase());
         return `<div class="auto-preview-assignment"><span>${esc(a.role)}</span>
           <select data-auto-event="${eventIndex}" data-auto-assignment="${assignmentIndex}" ${options.length===1||isFixedPair?"disabled":""}>
             ${options.map(m=>`<option value="${esc(m.id)}" ${m.id===a.memberId?"selected":""}>${esc(m.name)}</option>`).join("")}
           </select></div>`;
       }).join(""):'<p class="muted">Nenhum integrante ativo disponível para as funções cadastradas.</p>'}
+      ${(item.openRoles||[]).map(role=>'<p class="muted"><strong>Vaga aberta:</strong> '+esc(role)+' — integrante em ausência aprovada.</p>').join("")}
     </div>`).join("");
 }
 $("auto-schedule-form").addEventListener("submit",async event=>{
@@ -1621,13 +1645,14 @@ $("auto-schedule-form").addEventListener("submit",async event=>{
     const start=$("auto-start").value,end=$("auto-end").value;
     if(!start||!end||end<start)throw new Error("Confira as datas inicial e final.");
     stage="geração das datas e montagem das equipes";
+    if(!Array.isArray(approvedAbsencePeriods))throw new Error("As ausências aprovadas não foram carregadas. Não é seguro gerar a prévia.");
     automaticPreview=generateAutomaticSchedules({
       name:$("auto-name").value.trim(),type:$("auto-type").value,
       time:$("auto-weekday-time").value,
       times:{0:$("auto-sunday-time").value},
       start,end,weekdays,
       location:composeFullLocation($("auto-location").value,$("auto-location-number").value),notes:$("auto-notes").value.trim()
-    });
+    },approvedAbsencePeriods);
     automaticPreviewOperationId=automaticPreview.length?createWriteOperationId():null;
     stage="renderização da prévia na tela";
     renderAutomaticPreview();
@@ -1656,7 +1681,7 @@ $("auto-preview-list").addEventListener("change",event=>{
   assignment.memberId=member.id;
   assignment.memberName=member.name;
   syncPairedThursdayAssignments(automaticPreview,eventIndex);
-  const validation=validateAutomaticScheduleRules(automaticPreview,[],db.members);
+  const validation=validateAutomaticScheduleRules(automaticPreview,approvedAbsencePeriods,db.members);
   if(!validation.valid){
     automaticPreview=previous;
     renderAutomaticPreview();
@@ -1676,7 +1701,8 @@ $("auto-save").addEventListener("click",async()=>{
   button.textContent="Preparando "+automaticPreview.length+" escalas...";
   const client=window.supabaseClient;
   try{
-    const scheduleValidation=validateAutomaticScheduleRules(automaticPreview,[],db.members);
+    if(!Array.isArray(approvedAbsencePeriods))throw new Error("As ausências aprovadas não estão disponíveis. O salvamento foi bloqueado.");
+    const scheduleValidation=validateAutomaticScheduleRules(automaticPreview,approvedAbsencePeriods,db.members);
     if(!scheduleValidation.valid)throw new Error(scheduleValidation.reason);
 
     const roleResult=await client.from("roles").select("id,name");
@@ -2030,10 +2056,12 @@ function validateEventsAgainstAbsence(events,absencePeriods){
 
 function populateAssignmentMembers(){
   const role=$("assign-role").value;
-
-  const members=db.members.filter(m=>
-    m.status==="Ativo"&&m.roles.includes(role)
-  );
+  const item=db.events.find(event=>event.id===currentEventId);
+  if(!item||!Array.isArray(approvedAbsencePeriods)){
+    $("assign-member").innerHTML='<option value="">Disponibilidade não carregada</option>';
+    return;
+  }
+  const members=getAvailableMembersForDate(db.members,role,item.date,approvedAbsencePeriods);
 
   $("assign-member").innerHTML=members.length
     ?members.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")
@@ -2046,6 +2074,11 @@ $("assign-form").addEventListener("submit",async event=>{
   const member=db.members.find(m=>m.id===$("assign-member").value);
   const role=$("assign-role").value;
   if(!item||!member){alert("Cadastre um integrante ativo com esta função.");return;}
+  if(!Array.isArray(approvedAbsencePeriods)||isMemberUnavailableOnDate(member.id,item.date,approvedAbsencePeriods)){
+    alert("Não é possível escalar este integrante: a disponibilidade por ausência aprovada não foi confirmada para a data.");
+    populateAssignmentMembers();
+    return;
+  }
   if(item.assignments.some(a=>a.memberId===member.id&&a.role===role)){
     alert("Este integrante já está escalado nesta função.");return;
   }
