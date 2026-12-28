@@ -123,3 +123,16 @@ A leitura de `script.js` confirmou os seguintes pontos de integração (levantam
 Não basta adicionar um array global de períodos com valor padrão vazio. Se a consulta falhar, estiver incompleta ou o schema ainda não existir, o sistema deve bloquear a montagem/geração/salvamento de novas atribuições nessa sessão, ou manter explicitamente o recurso desativado; nunca interpretar falha de carregamento como “nenhuma ausência”.
 
 A revisão acima identifica onde o frontend precisará mudar, mas não implementa nem ativa essas mudanças. A interface permanece desabilitada até que o backend tenha sido testado em banco isolado e autorizado no ambiente compartilhado.
+
+
+## Helper de validação fail-closed preparado
+
+Foi ajustado `script.js` para que as funções auxiliares não interpretem uma consulta ausente como “nenhuma ausência”:
+
+- `isMemberUnavailableOnDate()` agora exige que a lista de períodos seja um array; se ela não foi carregada, lança erro explícito.
+- `getAvailableMembersForDate()` aplica a mesma exigência antes de devolver integrantes elegíveis.
+- Novo helper puro `validateAssignmentsAgainstAbsence()` valida cada atribuição pela data própria do evento e retorna o primeiro conflito encontrado. Isso permite validar individualmente eventos de domingo, quinta-feira e qualquer outra data, inclusive na prévia antes de salvar.
+
+Os testes em `tests/absence-period.test.cjs` foram ampliados para cobrir lista não carregada, lista vazia carregada, atribuições em datas distintas, e dados incompletos.
+
+**Importante:** esses helpers ainda não estão ligados às telas nem à geração automática. O frontend continua desabilitado para ausência prolongada; o helper não substitui a proteção do banco. A tentativa de executar os testes nesta sessão não foi possível porque o ambiente não conseguiu acessar GitHub pela rede. Não declarar os novos testes aprovados até uma execução real do workflow ou local.
