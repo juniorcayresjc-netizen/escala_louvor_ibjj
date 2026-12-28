@@ -529,6 +529,19 @@ async function deleteMemberFromCloud(id){
   if(error) throw error;
 }
 
+function createWriteOperationId(){
+  const cryptoApi=window.crypto;
+  if(!cryptoApi||typeof cryptoApi.getRandomValues!=="function"){
+    throw new Error("Este navegador não oferece geração segura de identificadores para salvar o lote.");
+  }
+  const bytes=new Uint8Array(16);
+  cryptoApi.getRandomValues(bytes);
+  bytes[6]=(bytes[6]&0x0f)|0x40;
+  bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=Array.from(bytes,value=>value.toString(16).padStart(2,"0")).join("");
+  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+}
+
 const isCloudUuid=value=>typeof value==="string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
@@ -538,50 +551,55 @@ async function syncLocalEventsToCloud(){
   if(roleRows.error) throw roleRows.error;
   const roleIds=new Map((roleRows.data||[]).map(role=>[role.name,role.id]));
 
-  for(const event of db.events){
-    const payload={
-      name:event.name,
-      event_type:event.type||null,
-      event_date:event.date,
-      event_time:event.time||null,
-      location:event.location||null,
-      notes:event.notes||null
-    };
-    let saved;
-    if(isCloudUuid(event.id)){
-      const result=await client.from("events").update(payload).eq("id",event.id)
-        .select("id").maybeSingle();
-      if(result.error) throw result.error;
-      saved=result.data;
-      // Se o ID local não existir mais no banco, cria o registro sem
-      // interromper a sincronização por ausência de uma linha atualizada.
-      if(!saved){
-        const inserted=await client.from("events").insert(payload).select("id").single();
-        if(inserted.error) throw inserted.error;
-        saved=inserted.data;
-        event.id=saved.id;
-        saveDB();
-      }
-    }else{
-      const result=await client.from("events").insert(payload).select("id").single();
-      if(result.error) throw result.error;
-      saved=result.data;
-      event.id=saved.id;
-      saveDB();
-    }
+  if(!db.events.length)return;
 
-    for(const assignment of (event.assignments||[])){
+  const payload=db.events.map((event,index)=>({
+    client_ref:String(event.id||("legacy-"+index)),
+    name:event.name,
+    event_type:event.type||"Culto",
+    event_date:event.date,
+    event_time:event.time||"19:00",
+    location:event.location||null,
+    notes:event.notes||null,
+    assignments:(event.assignments||[]).map(assignment=>{
       if(!isCloudUuid(assignment.memberId)){
-        throw new Error("A escala '"+event.name+"' contém um integrante sem identificador válido. Confira o cadastro do integrante antes de continuar.");
+        throw new Error("A escala '"+event.name+"' contém um integrante sem identificador válido. Confira o cadastro antes de continuar.");
       }
       const roleId=roleIds.get(assignment.role);
-      if(!roleId) throw new Error("A função '"+assignment.role+"' não foi encontrada no banco.");
-      const result=await client.from("assignments").upsert({
-        event_id:saved.id,member_id:assignment.memberId,role_id:roleId
-      },{onConflict:"event_id,member_id,role_id",ignoreDuplicates:true});
-      if(result.error) throw result.error;
-    }
+      if(!roleId)throw new Error("A função '"+assignment.role+"' não foi encontrada no banco.");
+      return {member_id:assignment.memberId,role_id:roleId};
+    })
+  }));
+
+  const {data,error}=await client.rpc("admin_create_schedules_batch",{
+    p_operation_id:createWriteOperationId(),
+    p_events:payload
+  });
+  if(error)throw error;
+  if(!Array.isArray(data)||data.length!==db.events.length){
+    throw new Error("O banco não confirmou todas as escalas importadas.");
   }
+
+  const savedByRef=new Map(data.map(item=>[item.client_ref,item]));
+  db.events.forEach((event,index)=>{
+    const saved=savedByRef.get(String(event.id||("legacy-"+index)));
+    if(!saved||!isCloudUuid(saved.event_id)){
+      throw new Error("O banco não retornou o identificador da escala '"+event.name+"'.");
+    }
+    event.id=saved.event_id;
+    const savedAssignments=new Map((saved.assignments||[]).map(item=>[
+      item.member_id+"|"+item.role_id,item.assignment_id
+    ]));
+    for(const assignment of (event.assignments||[])){
+      const roleId=roleIds.get(assignment.role);
+      const assignmentId=savedAssignments.get(assignment.memberId+"|"+roleId);
+      if(!isCloudUuid(assignmentId)){
+        throw new Error("O banco não confirmou a participação de "+(assignment.memberName||"um integrante")+" na escala '"+event.name+"'.");
+      }
+      assignment.id=assignmentId;
+    }
+  });
+  saveDB();
 }
 
 async function loadCloudEvents(){
@@ -617,53 +635,46 @@ async function loadCloudEvents(){
 }
 
 async function saveEventToCloud(event){
-  const payload={
-    name:event.name,event_type:event.type||null,event_date:event.date,
-    event_time:event.time||null,location:event.location||null,notes:event.notes||null
-  };
-  let result;
-  if(isCloudUuid(event.id)){
-    result=await window.supabaseClient.from("events").update(payload)
-      .eq("id",event.id).select("id").single();
-  }else{
-    result=await window.supabaseClient.from("events").insert(payload)
-      .select("id").single();
-  }
-  if(result.error) throw result.error;
-  return result.data.id;
+  const {data,error}=await window.supabaseClient.rpc("admin_upsert_event",{
+    p_event_id:isCloudUuid(event.id)?event.id:null,
+    p_name:event.name,
+    p_event_type:event.type||"Culto",
+    p_event_date:event.date,
+    p_event_time:event.time||"19:00",
+    p_location:event.location||null,
+    p_notes:event.notes||null
+  });
+  if(error)throw error;
+  if(!isCloudUuid(data))throw new Error("O banco não retornou um identificador válido para a escala.");
+  return data;
 }
 
 async function deleteEventFromCloud(id){
-  const client=window.supabaseClient;
-
-  // The database trigger snapshots linked requests, cancels pending ones,
-  // and detaches their event_id before the event is deleted.
-  const event=await client.from("events").delete().eq("id",id).select("id").maybeSingle();
-  if(event.error) throw event.error;
-  if(!event.data) throw new Error("A escala não foi encontrada ou não pôde ser excluída.");
+  const {data,error}=await window.supabaseClient.rpc("admin_delete_event",{p_event_id:id});
+  if(error)throw error;
+  if(data!==true)throw new Error("A escala não foi encontrada ou não pôde ser excluída.");
 }
 
 async function saveAssignmentToCloud(event,member,role){
-  const [memberRole,roleResult]=await Promise.all([
-    window.supabaseClient.from("member_roles").select("role_id")
-      .eq("member_id",member.id),
-    window.supabaseClient.from("roles").select("id").eq("name",role).single()
-  ]);
-  if(memberRole.error) throw memberRole.error;
-  if(roleResult.error) throw roleResult.error;
-  if(!(memberRole.data||[]).some(item=>item.role_id===roleResult.data.id)){
-    throw new Error("Este integrante não está vinculado a essa função no cadastro.");
-  }
-  const result=await window.supabaseClient.from("assignments").insert({
-    event_id:event.id,member_id:member.id,role_id:roleResult.data.id
-  }).select("id").single();
-  if(result.error) throw result.error;
-  return result.data.id;
+  const roleResult=await window.supabaseClient.from("roles")
+    .select("id").eq("name",role).single();
+  if(roleResult.error)throw roleResult.error;
+
+  const {data,error}=await window.supabaseClient.rpc("admin_add_event_assignment",{
+    p_event_id:event.id,
+    p_member_id:member.id,
+    p_role_id:roleResult.data.id
+  });
+  if(error)throw error;
+  if(!isCloudUuid(data))throw new Error("O banco não retornou o identificador da participação.");
+  return data;
 }
 
 async function deleteAssignmentFromCloud(id){
-  const {error}=await window.supabaseClient.from("assignments").delete().eq("id",id);
-  if(error) throw error;
+  const {error}=await window.supabaseClient.rpc("admin_remove_event_assignment",{
+    p_assignment_id:id
+  });
+  if(error)throw error;
 }
 
 function saveDB(){
@@ -988,109 +999,31 @@ async function renderAdminRequests(){
   }).join("") : '<div class="empty">Não há solicitações registradas.</div>';
 }
 
-async function reviewMemberRequest(requestId, status){
-  const response = prompt(status === "approved" ? "Informe a resposta ao aprovar:" : "Informe o motivo da recusa:");
-  if(response === null || !response.trim()){
+async function reviewMemberRequest(requestId,status){
+  const response=prompt(status==="approved"?"Informe a resposta ao aprovar:":"Informe o motivo da recusa:");
+  if(response===null||!response.trim()){
     alert("É necessário registrar uma resposta para concluir a tratativa.");
     return;
   }
 
-  const { data: request, error: requestError } = await window.supabaseClient
-    .from("absence_swap_requests")
-    .select("id,request_type,status,member_id,replacement_member_id,event_id,replacement_response,deleted_at")
-    .eq("id",requestId)
-    .maybeSingle();
-  if(requestError || !request){
-    alert("Não foi possível localizar a solicitação: " + (requestError?.message || "registro não encontrado"));
-    return;
-  }
-  if(request.status !== "pending" || request.deleted_at){
-    alert("Esta solicitação não está mais pendente. Atualize a tela antes de continuar.");
-    renderAdminRequests();
-    return;
-  }
-
-  let assignmentToTransfer = null;
-  if(status === "approved" && request.request_type === "swap"){
-    if(!request.event_id || !request.replacement_member_id || request.replacement_response !== "accepted"){
-      alert("Não é possível aprovar: a troca ainda não tem evento e substituto que tenha aceitado.");
-      return;
-    }
-
-    const { data: assignment, error: assignmentError } = await window.supabaseClient
-      .from("assignments")
-      .select("id,role_id,member_id")
-      .eq("event_id",request.event_id)
-      .eq("member_id",request.member_id)
-      .maybeSingle();
-    if(assignmentError || !assignment){
-      alert("Não foi possível localizar a participação original do solicitante nesta escala. Nenhuma alteração foi feita.");
-      return;
-    }
-
-    const { data: existingAssignment, error: duplicateError } = await window.supabaseClient
-      .from("assignments")
-      .select("id")
-      .eq("event_id",request.event_id)
-      .eq("member_id",request.replacement_member_id)
-      .eq("role_id",assignment.role_id)
-      .maybeSingle();
-    if(duplicateError){
-      alert("Não foi possível validar a vaga do substituto: " + duplicateError.message);
-      return;
-    }
-    if(existingAssignment){
-      alert("O substituto já está escalado nesta mesma função e evento. A aprovação foi interrompida para evitar duplicidade.");
-      return;
-    }
-
-    const { data: transferred, error: transferError } = await window.supabaseClient
-      .from("assignments")
-      .update({member_id:request.replacement_member_id})
-      .eq("id",assignment.id)
-      .eq("member_id",request.member_id)
-      .select("id")
-      .maybeSingle();
-    if(transferError || !transferred){
-      alert("Não foi possível transferir a função para o substituto: " + (transferError?.message || "a participação original mudou; atualize a tela"));
-      return;
-    }
-    assignmentToTransfer = assignment;
-  }
-
-  const { data: reviewed, error: reviewError } = await window.supabaseClient
-    .from("absence_swap_requests")
-    .update({status,admin_response:response.trim(),updated_at:new Date().toISOString()})
-    .eq("id",requestId)
-    .eq("status","pending")
-    .is("deleted_at",null)
-    .select("id")
-    .maybeSingle();
-
-  if(reviewError || !reviewed){
-    if(assignmentToTransfer){
-      const { error: rollbackError } = await window.supabaseClient
-        .from("assignments")
-        .update({member_id:request.member_id})
-        .eq("id",assignmentToTransfer.id)
-        .eq("member_id",request.replacement_member_id);
-      if(rollbackError){
-        alert("A aprovação não foi concluída e houve falha ao restaurar a participação original. Não faça novas alterações; será necessária uma conferência administrativa. Detalhe: " + rollbackError.message);
-        return;
-      }
-    }
-    alert("Não foi possível concluir a tratativa: " + (reviewError?.message || "a solicitação deixou de estar pendente"));
-    renderAdminRequests();
+  const {data,error}=await window.supabaseClient.rpc("admin_review_member_request",{
+    p_request_id:requestId,
+    p_decision:status,
+    p_admin_response:response.trim()
+  });
+  if(error){
+    alert("Não foi possível concluir a tratativa: "+error.message);
+    await renderAdminRequests();
     return;
   }
 
   await renderAdminRequests();
-  if(status === "approved" && request.request_type === "swap"){
+  if(status==="approved"&&data?.transferred_assignment_id){
     alert("Solicitação aprovada. A função foi transferida para o substituto.");
   }
 }
 
-// NAVEGAÇÃO
+// NAVEGAÇÃO// NAVEGAÇÃO
 
 function navigate(page){
   if (currentUserRole === "member" && page !== "my-schedule") {
@@ -1308,6 +1241,7 @@ async function deleteMember(id){
 
 // ESCALAS RECORRENTES E MONTAGEM AUTOMATICA
 let automaticPreview=[];
+let automaticPreviewOperationId=null;
 const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
 function dateKeyFromParts(year,month,day){
   return String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
@@ -1666,6 +1600,7 @@ $("auto-schedule-form").addEventListener("submit",async event=>{
       start,end,weekdays,
       location:composeFullLocation($("auto-location").value,$("auto-location-number").value),notes:$("auto-notes").value.trim()
     });
+    automaticPreviewOperationId=automaticPreview.length?createWriteOperationId():null;
     stage="renderização da prévia na tela";
     renderAutomaticPreview();
     $("auto-preview-card").hidden=false;
@@ -1700,6 +1635,7 @@ $("auto-preview-list").addEventListener("change",event=>{
     alert(validation.reason);
     return;
   }
+  automaticPreviewOperationId=createWriteOperationId();
   renderAutomaticPreview();
 });
 $("auto-save").addEventListener("click",async()=>{
@@ -1711,91 +1647,95 @@ $("auto-save").addEventListener("click",async()=>{
   const totalAssignments=automaticPreview.reduce((total,item)=>total+item.assignments.length,0);
   button.textContent="Preparando "+automaticPreview.length+" escalas...";
   const client=window.supabaseClient;
-  let createdEventIds=[];
   try{
     const scheduleValidation=validateAutomaticScheduleRules(automaticPreview,[],db.members);
     if(!scheduleValidation.valid)throw new Error(scheduleValidation.reason);
-    // Valida integrantes e funções localmente para evitar consultas repetidas
-    // a cada participação da escala.
+
     const roleResult=await client.from("roles").select("id,name");
     if(roleResult.error)throw roleResult.error;
     const roleIds=new Map((roleResult.data||[]).map(role=>[role.name,role.id]));
     const membersById=new Map(db.members.map(member=>[member.id,member]));
-    const eventPayloads=automaticPreview.map(item=>({
-      name:item.name,event_type:item.type||null,event_date:item.date,
-      event_time:item.time||null,location:item.location||null,notes:item.notes||null
-    }));
-    const dateKeys=new Set(eventPayloads.map(item=>item.event_date));
-    if(dateKeys.size!==eventPayloads.length)throw new Error("Há mais de uma escala automática para a mesma data. Revise a prévia antes de salvar.");
-    const assignmentDrafts=[];
-    for(const item of automaticPreview){
-      for(const assignment of item.assignments){
+
+    const eventPayloads=automaticPreview.map((item,index)=>({
+      client_ref:"preview-"+index,
+      name:item.name,
+      event_type:item.type||"Culto",
+      event_date:item.date,
+      event_time:item.time||"19:00",
+      location:item.location||null,
+      notes:item.notes||null,
+      assignments:(item.assignments||[]).map(assignment=>{
         const member=membersById.get(assignment.memberId);
         if(!member)throw new Error("Um integrante da prévia não foi encontrado.");
         const roleId=roleIds.get(assignment.role);
         if(!roleId)throw new Error("A função '"+assignment.role+"' não foi encontrada no banco.");
-        if(!member.roles.includes(assignment.role))throw new Error(member.name+" não está vinculado à função "+assignment.role+".");
-        assignmentDrafts.push({date:item.date,memberId:member.id,roleId,assignment});
-      }
+        if(!member.roles.includes(assignment.role)){
+          throw new Error(member.name+" não está vinculado à função "+assignment.role+".");
+        }
+        return {member_id:member.id,role_id:roleId};
+      })
+    }));
+
+    const dateKeys=new Set(eventPayloads.map(item=>item.event_date));
+    if(dateKeys.size!==eventPayloads.length){
+      throw new Error("Há mais de uma escala automática para a mesma data. Revise a prévia antes de salvar.");
     }
 
-    // Grava todas as escalas em uma única operação.
-    button.textContent="Salvando "+automaticPreview.length+" escalas...";
-    const eventInsert=await client.from("events").insert(eventPayloads).select("id,event_date");
-    if(eventInsert.error)throw eventInsert.error;
-    const eventIdsByDate=new Map((eventInsert.data||[]).map(row=>[row.event_date,row.id]));
-    createdEventIds=[...eventIdsByDate.values()];
-    if(createdEventIds.length!==automaticPreview.length)throw new Error("O banco não confirmou todas as escalas criadas.");
-    automaticPreview.forEach(item=>{
-      item.id=eventIdsByDate.get(item.date);
-      if(!item.id)throw new Error("Não foi possível localizar a escala salva em "+item.date+".");
+    if(!automaticPreviewOperationId)automaticPreviewOperationId=createWriteOperationId();
+    button.textContent="Salvando "+automaticPreview.length+" escalas e "+totalAssignments+" participações...";
+    const {data,error}=await client.rpc("admin_create_schedules_batch",{
+      p_operation_id:automaticPreviewOperationId,
+      p_events:eventPayloads
+    });
+    if(error)throw error;
+    if(!Array.isArray(data)||data.length!==automaticPreview.length){
+      throw new Error("O banco não confirmou todas as escalas do lote.");
+    }
+
+    const savedByRef=new Map(data.map(item=>[item.client_ref,item]));
+    automaticPreview.forEach((item,index)=>{
+      const saved=savedByRef.get("preview-"+index);
+      if(!saved||!isCloudUuid(saved.event_id)){
+        throw new Error("O banco não retornou o identificador da escala "+item.name+".");
+      }
+      item.id=saved.event_id;
+      const assignmentIds=new Map((saved.assignments||[]).map(assignment=>[
+        assignment.member_id+"|"+assignment.role_id,assignment.assignment_id
+      ]));
+      for(const assignment of (item.assignments||[])){
+        const roleId=roleIds.get(assignment.role);
+        const assignmentId=assignmentIds.get(assignment.memberId+"|"+roleId);
+        if(!isCloudUuid(assignmentId)){
+          throw new Error("O banco não confirmou a participação de "+assignment.memberName+" em "+item.name+".");
+        }
+        assignment.id=assignmentId;
+      }
     });
 
-    // Grava todas as participações em lote, sem consultar função e integrante
-    // repetidamente para cada linha.
-    if(assignmentDrafts.length){
-      button.textContent="Salvando "+totalAssignments+" participações...";
-      const assignmentRows=assignmentDrafts.map(draft=>({
-        event_id:eventIdsByDate.get(draft.date),
-        member_id:draft.memberId,
-        role_id:draft.roleId
-      }));
-      const assignmentInsert=await client.from("assignments").insert(assignmentRows)
-        .select("id,event_id,member_id,role_id");
-      if(assignmentInsert.error)throw assignmentInsert.error;
-      const savedIds=new Map((assignmentInsert.data||[]).map(row=>[
-        row.event_id+"|"+row.member_id+"|"+row.role_id,row.id
-      ]));
-      for(const draft of assignmentDrafts){
-        const eventId=eventIdsByDate.get(draft.date);
-        draft.assignment.id=savedIds.get(eventId+"|"+draft.memberId+"|"+draft.roleId)||"";
-      }
-    }
-
-    db.events.push(...automaticPreview);
+    await loadCloudEvents();
     saveDB();
     automaticPreview=[];
+    automaticPreviewOperationId=null;
     $("auto-preview-card").hidden=true;
     $("auto-preview-list").innerHTML="";
     alert("Escalas criadas e equipes salvas com sucesso!");
     navigate("schedules");
   }catch(error){
     console.error("Erro ao salvar escalas automáticas:",error);
-    if(createdEventIds.length){
-      // Tenta desfazer somente os registros criados nesta operação.
-      await client.from("assignments").delete().in("event_id",createdEventIds);
-      await client.from("events").delete().in("id",createdEventIds);
+    try{
+      await loadCloudEvents();
+      saveDB();
+    }catch(refreshError){
+      console.error("Não foi possível atualizar as escalas após a falha:",refreshError);
     }
-    await loadCloudEvents();
-    saveDB();
-    alert("Ocorreu um erro ao salvar: "+error.message+". Confira a lista de escalas antes de tentar novamente.");
+    alert("Ocorreu um erro ao salvar: "+error.message+". A operação em lote é transacional; confira a lista de escalas antes de tentar novamente.");
   }finally{
     button.disabled=false;
     button.textContent="Aprovar e salvar";
   }
 });
 
-// EVENTOS E ESCALAS
+// EVENTOS E ESCALAS// EVENTOS E ESCALAS
 
 function eventCard(e,showMembersToggle=false){
   const assignments=(e.assignments||[]).slice().sort((a,b)=>
