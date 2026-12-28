@@ -2069,6 +2069,15 @@ function renderAssignments(){
 async function removeAssignment(id){
   const item=db.events.find(e=>e.id===currentEventId);
   if(!item)return;
+  const target=item.assignments.find(assignment=>assignment.id===id);
+  const targetName=String(target?.memberName||"").trim().toLocaleLowerCase("pt-BR");
+  if(targetName==="jairo"||targetName==="tiane"){
+    const partnerName=targetName==="jairo"?"tiane":"jairo";
+    const partnerIsAssigned=item.assignments.some(assignment=>
+      String(assignment.memberName||"").trim().toLocaleLowerCase("pt-BR")===partnerName
+    );
+    if(partnerIsAssigned&&!confirm("Jairo e Tiane devem permanecer juntos. Remover um deles também removerá o outro desta escala. Deseja continuar?"))return;
+  }
   try{
     await deleteAssignmentFromCloud(id);
     await loadCloudEvents();
