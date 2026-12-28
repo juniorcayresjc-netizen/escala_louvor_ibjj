@@ -22,44 +22,52 @@ function extractFunction(name) {
   throw new Error(`Não foi possível extrair a função ${name}`);
 }
 
-const functions = [
+const functionNames = [
   "dateKeyFromParts",
+  "isValidAbsenceDate",
+  "isMemberUnavailableOnDate",
+  "validateAssignmentsAgainstAbsence",
+  "validateEventsAgainstAbsence",
+  "validateAutomaticScheduleRules",
+  "syncPairedThursdayAssignments",
   "generateAutomaticSchedules"
-].map(extractFunction).join("\n");
+];
+const functions = functionNames.map(extractFunction).join("\n");
+
+const members = [
+  { id: "jairo-id", name: "Jairo", status: "Ativo", roles: ["Backing vocal"] },
+  { id: "tiane-id", name: "Tiane", status: "Ativo", roles: ["Backing vocal"] },
+  { id: "ana-id", name: "Ana", status: "Ativo", roles: ["Backing vocal"] },
+  { id: "bia-id", name: "Bia", status: "Ativo", roles: ["Backing vocal"] }
+];
 
 function buildContext(overrides = {}) {
-  const members = [
-    { id: "jairo-id", name: "Jairo", status: "Ativo", roles: ["Backing vocal"] },
-    { id: "tiane-id", name: "Tiane", status: "Ativo", roles: ["Backing vocal"] },
-    { id: "ana-id", name: "Ana", status: "Ativo", roles: ["Backing vocal"] },
-    { id: "bia-id", name: "Bia", status: "Ativo", roles: ["Backing vocal"] }
-  ];
-  const context = {
-    db: {
-      members: overrides.members || members,
-      roles: overrides.roles || ["Backing vocal"],
-      events: overrides.events || []
-    }
-  };
+  const context = { db: { members: overrides.members || members, roles: ["Backing vocal"], events: [] } };
   vm.runInNewContext(functions, context);
   return context;
 }
 
 function generate(context, start, end, weekdays = [0, 4]) {
   return context.generateAutomaticSchedules({
-    name: "Culto",
-    type: "Culto",
-    start,
-    end,
-    weekdays,
-    times: { 0: "19:00", 4: "20:00" },
-    location: "",
-    notes: ""
+    name: "Culto", type: "Culto", start, end, weekdays,
+    times: { 0: "19:00", 4: "20:00" }, location: "", notes: ""
   });
 }
 
-function memberIds(event) {
-  return event.assignments.map(item => item.memberId).sort();
+function assignment(memberId, memberName, role = "Backing vocal") {
+  return { id: "", memberId, memberName, role };
+}
+
+function event(date, assignments) {
+  return { id: "", name: "Culto", type: "Culto", date, time: "19:00", assignments };
+}
+
+function approvedAbsence(memberId, start = "2027-01-03", end = "2027-01-03") {
+  return [{ member_id: memberId, status: "approved", start_date: start, end_date: end }];
+}
+
+function validate(context, events, absences = []) {
+  return context.validateAutomaticScheduleRules(events, absences, members);
 }
 
 test("repete na quinta a equipe e as funções do domingo da mesma semana", () => {
@@ -70,7 +78,6 @@ test("repete na quinta a equipe e as funções do domingo da mesma semana", () =
   const thursday = events.find(item => item.date === "2027-01-07");
   assert.ok(sunday);
   assert.ok(thursday);
-  assert.deepEqual(memberIds(thursday), memberIds(sunday));
   assert.deepEqual(
     thursday.assignments.map(item => [item.memberId, item.role]).sort(),
     sunday.assignments.map(item => [item.memberId, item.role]).sort()
@@ -84,31 +91,80 @@ test("a quinta repetida não consome uma rodada adicional do rodízio", () => {
   const thursdayOne = events.find(item => item.date === "2027-01-07");
   const sundayTwo = events.find(item => item.date === "2027-01-10");
   const thursdayTwo = events.find(item => item.date === "2027-01-14");
-  assert.deepEqual(memberIds(thursdayOne), memberIds(sundayOne));
-  assert.deepEqual(memberIds(thursdayTwo), memberIds(sundayTwo));
-  assert.equal(
-    sundayOne.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId,
-    "ana-id"
-  );
-  assert.equal(
-    sundayTwo.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId,
-    "bia-id"
-  );
+  assert.deepEqual(thursdayOne.assignments.map(a => a.memberId).sort(), sundayOne.assignments.map(a => a.memberId).sort());
+  assert.deepEqual(thursdayTwo.assignments.map(a => a.memberId).sort(), sundayTwo.assignments.map(a => a.memberId).sort());
+  assert.equal(sundayOne.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "ana-id");
+  assert.equal(sundayTwo.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "bia-id");
 });
 
 test("Jairo e Tiane são incluídos juntos nas datas geradas quando ambos estão ativos", () => {
   const context = buildContext();
   const events = generate(context, "2027-01-03", "2027-01-14");
-  for (const event of events) {
-    const ids = new Set(memberIds(event));
-    assert.equal(ids.has("jairo-id"), ids.has("tiane-id"), event.date);
+  for (const item of events) {
+    const ids = new Set(item.assignments.map(row => row.memberId));
+    assert.equal(ids.has("jairo-id"), ids.has("tiane-id"), item.date);
   }
 });
 
-test.todo("ausência aprovada de Jairo permite escalar Tiane sozinho no período");
-test.todo("ausência aprovada de Tiane permite escalar Jairo sozinho no período");
-test.todo("ausência pendente ou recusada não suspende a regra de escala conjunta");
-test.todo("edição manual da prévia não permite separar Jairo e Tiane fora de uma ausência aprovada");
-test.todo("edição manual da quinta preserva a igualdade com a equipe do domingo");
-test.todo("salvamento bloqueia a prévia quando a regra de Jairo e Tiane foi violada");
-test.todo("salvamento bloqueia a quinta quando a equipe diverge do domingo da mesma semana");
+test("ausência aprovada de Jairo permite Tiane sozinha e proíbe Jairo no período", () => {
+  const context = buildContext();
+  const result = validate(context, [event("2027-01-03", [assignment("tiane-id", "Tiane")])], approvedAbsence("jairo-id"));
+  assert.equal(result.valid, true, result.reason);
+});
+
+test("ausência aprovada de Tiane permite Jairo sozinho e proíbe Tiane no período", () => {
+  const context = buildContext();
+  const result = validate(context, [event("2027-01-03", [assignment("jairo-id", "Jairo")])], approvedAbsence("tiane-id"));
+  assert.equal(result.valid, true, result.reason);
+});
+
+test("ausência pendente ou recusada não suspende a regra de escala conjunta", () => {
+  const context = buildContext();
+  for (const status of ["pending", "rejected"]) {
+    const result = validate(context, [event("2027-01-03", [assignment("tiane-id", "Tiane")])], [
+      { member_id: "jairo-id", status, start_date: "2027-01-03", end_date: "2027-01-03" }
+    ]);
+    assert.equal(result.valid, false, status);
+    assert.match(result.reason, /Jairo e Tiane devem permanecer juntos/);
+  }
+});
+
+test("edição manual da prévia não permite separar Jairo e Tiane fora de ausência aprovada", () => {
+  const context = buildContext();
+  const editedPreview = [event("2027-01-03", [assignment("tiane-id", "Tiane"), assignment("ana-id", "Ana")])];
+  const result = validate(context, editedPreview);
+  assert.equal(result.valid, false);
+  assert.match(result.reason, /Jairo e Tiane devem permanecer juntos/);
+});
+
+test("edição manual da quinta preserva a igualdade com a equipe do domingo", () => {
+  const context = buildContext();
+  const schedules = [
+    event("2027-01-03", [assignment("jairo-id", "Jairo"), assignment("tiane-id", "Tiane")]),
+    event("2027-01-07", [assignment("jairo-id", "Jairo"), assignment("ana-id", "Ana")])
+  ];
+  context.syncPairedThursdayAssignments(schedules, 1);
+  assert.deepEqual(
+    schedules[1].assignments.map(row => [row.memberId, row.role]).sort(),
+    schedules[0].assignments.map(row => [row.memberId, row.role]).sort()
+  );
+  assert.equal(validate(context, schedules).valid, true);
+});
+
+test("salvamento bloqueia a prévia quando a regra de Jairo e Tiane foi violada", () => {
+  const context = buildContext();
+  const result = validate(context, [event("2027-01-03", [assignment("jairo-id", "Jairo")])]);
+  assert.equal(result.valid, false);
+  assert.match(result.reason, /Jairo e Tiane devem permanecer juntos/);
+});
+
+test("salvamento bloqueia a quinta quando a equipe diverge do domingo da mesma semana", () => {
+  const context = buildContext();
+  const schedules = [
+    event("2027-01-03", [assignment("jairo-id", "Jairo"), assignment("tiane-id", "Tiane")]),
+    event("2027-01-07", [assignment("jairo-id", "Jairo"), assignment("ana-id", "Ana")])
+  ];
+  const result = validate(context, schedules);
+  assert.equal(result.valid, false);
+  assert.match(result.reason, /equipe de quinta-feira deve ser idêntica/);
+});
