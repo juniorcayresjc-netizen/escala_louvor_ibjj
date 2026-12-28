@@ -35,6 +35,13 @@ set search_path = ''
 as $function$
 declare
   v_id uuid;
+  v_jairo_id uuid;
+  v_tiane_id uuid;
+  v_pair_count integer;
+  v_jairo_absent boolean;
+  v_tiane_absent boolean;
+  v_jairo_assigned boolean;
+  v_tiane_assigned boolean;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -64,12 +71,31 @@ begin
               p_event_date,p_event_time,nullif(trim(p_location),''),nullif(trim(p_notes),''))
       returning id into v_id;
     else
+      select count(*) into v_pair_count
+      from public.members m
+      where lower(trim(m.name)) in ('jairo','tiane');
+      if v_pair_count=2 then
+        select m.id into v_jairo_id from public.members m where lower(trim(m.name))='jairo';
+        select m.id into v_tiane_id from public.members m where lower(trim(m.name))='tiane';
+      elsif exists (
+        select 1 from public.assignments a
+        join public.members m on m.id=a.member_id
+        where a.event_id=p_event_id and lower(trim(m.name)) in ('jairo','tiane')
+      ) then
+        raise exception 'Não foi possível validar o par Jairo/Tiane nesta escala.';
+      end if;
+
       perform 1
       from public.members m
-      join public.assignments a on a.member_id=m.id
-      where a.event_id=p_event_id
+      where m.id in (
+        select a.member_id from public.assignments a where a.event_id=p_event_id
+        union
+        select v_jairo_id where v_jairo_id is not null
+        union
+        select v_tiane_id where v_tiane_id is not null
+      )
       order by m.id
-      for update of m;
+      for update;
 
       update public.events
       set name=trim(p_name),
@@ -80,6 +106,30 @@ begin
           notes=nullif(trim(p_notes),'')
       where id=p_event_id
       returning id into v_id;
+
+      if v_jairo_id is not null and v_tiane_id is not null then
+        v_jairo_absent := exists (
+          select 1 from public.absence_period_requests apr
+          where apr.member_id=v_jairo_id and apr.status='approved'
+            and p_event_date between apr.start_date and apr.end_date
+        );
+        v_tiane_absent := exists (
+          select 1 from public.absence_period_requests apr
+          where apr.member_id=v_tiane_id and apr.status='approved'
+            and p_event_date between apr.start_date and apr.end_date
+        );
+        select exists(select 1 from public.assignments a
+          where a.event_id=p_event_id and a.member_id=v_jairo_id) into v_jairo_assigned;
+        select exists(select 1 from public.assignments a
+          where a.event_id=p_event_id and a.member_id=v_tiane_id) into v_tiane_assigned;
+
+        if v_jairo_assigned and not v_tiane_assigned and not v_tiane_absent then
+          raise exception 'Jairo e Tiane devem permanecer juntos; a nova data encerra a exceção de ausência.';
+        end if;
+        if v_tiane_assigned and not v_jairo_assigned and not v_jairo_absent then
+          raise exception 'Jairo e Tiane devem permanecer juntos; a nova data encerra a exceção de ausência.';
+        end if;
+      end if;
     end if;
   end if;
 
