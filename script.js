@@ -861,10 +861,24 @@ function renderMemberRequests(){
       if(isReplacement && request.replacement_response && !request.deleted_at){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="replacement" data-id="'+esc(request.id)+'">Excluir solicitação</button>');
       }
+      const requesterAssignment = event?.assignments.find(item => item.memberId === request.member_id);
+      const requesterName = requesterAssignment?.memberName || "Integrante solicitante";
+      const eventDate = event?.date || request.event_snapshot_date;
+      const eventDateLabel = eventDate
+        ? new Date(eventDate + "T00:00:00").toLocaleDateString("pt-BR", {weekday:"long",day:"2-digit",month:"long",year:"numeric"})
+        : "Data não informada";
+      const eventTime = (event?.time || request.event_snapshot_time || "").slice(0,5);
+      const requestDetails = isReplacement && request.request_type === "swap"
+        ? '<p><strong>Você foi escolhido como substituto.</strong></p>' +
+          '<p><strong>Solicitante:</strong> ' + esc(requesterName) + '</p>' +
+          '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
+          '<p><strong>Horário:</strong> ' + esc(eventTime || "Não informado") + '</p>' +
+          '<p><strong>Função:</strong> ' + esc(requesterAssignment?.role || "Função da escala") + '</p>'
+        : '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
+          (replacement ? ' · Substituto: ' + esc(replacement.name) : isReplacement ? ' · Você foi escolhido como substituto' : "") + '</p>';
       return '<article class="request-item"><div class="request-heading"><strong>' + esc(event?.name || request.event_snapshot_name || "Evento") + '</strong>' +
         '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" || request.status === "declined_by_substitute" ? "red" : "") + '">' + esc(requestStatusLabel(request.status)) + '</span></div>' +
-        '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
-        (replacement ? ' · Substituto: ' + esc(replacement.name) : isReplacement ? ' · Você foi escolhido como substituto' : "") + '</p>' +
+        requestDetails +
         (request.replacement_response ? '<p><strong>Resposta do substituto:</strong> ' + (request.replacement_response === "accepted" ? "Aceitou" : "Recusou") + '</p>' : "") +
         (request.reason ? '<p>Motivo: ' + esc(request.reason) + '</p>' : "") +
         (request.admin_response ? '<p><strong>Resposta da administração:</strong> ' + esc(request.admin_response) + '</p>' : "") +
