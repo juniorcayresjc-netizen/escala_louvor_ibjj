@@ -87,12 +87,10 @@ using (
   )
 );
 
-grant select on public.absence_period_requests to authenticated;
-revoke insert, update, delete, truncate, references, trigger
-  on public.absence_period_requests from anon, authenticated;
-grant select on public.absence_period_assignment_archive to authenticated;
-revoke insert, update, delete, truncate, references, trigger
-  on public.absence_period_assignment_archive from anon, authenticated;
+revoke all on table public.absence_period_requests from public, anon, authenticated;
+grant select on table public.absence_period_requests to authenticated;
+revoke all on table public.absence_period_assignment_archive from public, anon, authenticated;
+grant select on table public.absence_period_assignment_archive to authenticated;
 
 -- API de criação: valida o vínculo e mantém a solicitação pendente.
 create or replace function public.create_absence_period_request(
