@@ -1,0 +1,28 @@
+name: Testes do frontend da API centralizada
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "script.js"
+      - "tests/assignment-write-api.test.cjs"
+      - ".github/workflows/assignment-write-api-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  assignment-write-api:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verificar sintaxe JavaScript
+        run: node --check script.js
+      - name: Testar centralização das escritas
+        run: node --test tests/assignment-write-api.test.cjs
