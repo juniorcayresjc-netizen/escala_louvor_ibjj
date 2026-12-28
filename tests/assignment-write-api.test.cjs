@@ -38,3 +38,8 @@ test("criação de evento usa UUID do cliente para permitir repetição segura",
   assert.match(source, /if\(!isCloudUuid\(event\.id\)\)event\.id=createWriteOperationId\(\)/);
   assert.match(source, /p_event_id:event\.id/);
 });
+
+test("montagem manual sincroniza o par Jairo/Tiane pelo backend", () => {
+  assert.match(source, /p_partner_role_id:partnerRoleId/);
+  assert.match(source, /await loadCloudEvents\(\);\s*saveDB\(\);\s*renderAssignments\(\);/);
+});
