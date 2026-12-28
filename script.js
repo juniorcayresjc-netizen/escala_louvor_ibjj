@@ -423,13 +423,22 @@ function renderMemberSchedule(){
 }
 
 async function loadApprovedAbsencePeriods(){
-  const {data,error}=await window.supabaseClient
-    .from("absence_period_requests")
-    .select("member_id,start_date,end_date,status")
-    .eq("status","approved");
-  if(error)throw error;
-  if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida de ausências aprovadas.");
-  approvedAbsencePeriods=data;
+  const pageSize=1000;
+  const allPeriods=[];
+  for(let offset=0;;offset+=pageSize){
+    const {data,error}=await window.supabaseClient
+      .from("absence_period_requests")
+      .select("member_id,start_date,end_date,status")
+      .eq("status","approved")
+      .order("start_date")
+      .order("member_id")
+      .range(offset,offset+pageSize-1);
+    if(error)throw error;
+    if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida de ausências aprovadas.");
+    allPeriods.push(...data);
+    if(data.length<pageSize)break;
+  }
+  approvedAbsencePeriods=allPeriods;
 }
 
 async function loadCloudDirectory(){
