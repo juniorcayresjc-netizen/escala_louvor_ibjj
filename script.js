@@ -1014,6 +1014,28 @@ async function createMemberRequest(eventId, type){
   renderMemberRequests();
 }
 
+async function renderAdminAbsencePeriodRequests(){
+  const target=$("admin-absence-period-list");
+  if(!target||currentUserRole!=="admin")return;
+  target.innerHTML='<div class="empty">Carregando ausências prolongadas...</div>';
+  const {data,error}=await window.supabaseClient.from("absence_period_requests")
+    .select("id,member_id,start_date,end_date,reason,status,admin_response,created_at")
+    .order("created_at",{ascending:false});
+  if(error){target.innerHTML='<div class="empty">Erro ao carregar ausências: '+esc(error.message)+'</div>';return;}
+  const labels={pending:"Pendente",approved:"Aprovada",rejected:"Recusada"};
+  target.innerHTML=data?.length?data.map(request=>{
+    const member=db.members.find(item=>item.id===request.member_id);
+    const controls=request.status==="pending"
+      ?'<div class="request-actions"><button class="btn small" data-action="approve-absence-period" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-absence-period" data-id="'+esc(request.id)+'">Recusar</button></div>'
+      :'';
+    return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name||"Integrante")+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"?"red":"")+'">'+esc(labels[request.status]||request.status)+'</span></div>'+
+      '<p><strong>Período:</strong> '+dateLabel(request.start_date)+' a '+dateLabel(request.end_date)+'</p>'+
+      (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':'')+
+      (request.admin_response?'<p><strong>Resposta:</strong> '+esc(request.admin_response)+'</p>':'')+
+      '<small>Enviado em '+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls+'</article>';
+  }).join(""):'<div class="empty">Não há pedidos de ausência prolongada.</div>';
+}
+
 async function renderAdminRequests(){
   const target = $("admin-requests-list");
   if(!target || currentUserRole !== "admin") return;
@@ -1054,6 +1076,36 @@ async function renderAdminRequests(){
       (request.admin_response?'<p><strong>Resposta registrada:</strong> '+esc(request.admin_response)+'</p>':"")+
       deletedInfo+'<small>'+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls.join("")+'</article>';
   }).join("") : '<div class="empty">Não há solicitações registradas.</div>';
+  await renderAdminAbsencePeriodRequests();
+}
+
+async function reviewAbsencePeriodRequest(requestId,decision){
+  const response=prompt(decision==="approved"?"Informe a resposta ao aprovar a ausência:":"Informe o motivo da recusa:");
+  if(response===null||!response.trim()){
+    alert("É necessário registrar uma resposta administrativa.");
+    return;
+  }
+  const {error}=await window.supabaseClient.rpc("review_absence_period_request",{
+    p_request_id:requestId,p_decision:decision,p_admin_response:response.trim()
+  });
+  if(error){
+    alert("Não foi possível concluir a análise: "+error.message);
+    await renderAdminAbsencePeriodRequests();
+    return;
+  }
+  try{
+    await loadApprovedAbsencePeriods();
+    await loadCloudEvents();
+    saveDB();
+  }catch(refreshError){
+    console.error("A decisão foi registrada, mas a atualização da agenda falhou:",refreshError);
+    alert("A decisão foi registrada. Atualize a página para recarregar a agenda.");
+  }
+  await renderAdminAbsencePeriodRequests();
+  renderHistory();
+  refreshDashboardRequestCount();
+  if(decision==="approved")alert("Ausência aprovada. As participações dentro do período foram liberadas e preservadas no histórico.");
+  else alert("Solicitação de ausência recusada.");
 }
 
 async function reviewMemberRequest(requestId,status){
@@ -1186,24 +1238,23 @@ function renderDashboard(){
 }
 
 async function refreshDashboardRequestCount(){
-  const count = $("stat-requests");
-  const hint = $("stat-requests-hint");
-  if(!count || !hint || currentUserRole !== "admin") return;
-  const { count: total, error } = await window.supabaseClient
-    .from("absence_swap_requests")
-    .select("id", {count:"exact",head:true})
-    .in("status", ["awaiting_substitute","pending","declined_by_substitute"])
-    .is("deleted_at", null);
-  if(error){
-    count.textContent = "—";
-    hint.textContent = "Não foi possível consultar";
-    console.error("Falha ao contar solicitações pendentes:", error);
+  const count=$("stat-requests");
+  const hint=$("stat-requests-hint");
+  if(!count||!hint||currentUserRole!=="admin")return;
+  const [swapResult,absenceResult]=await Promise.all([
+    window.supabaseClient.from("absence_swap_requests").select("id",{count:"exact",head:true})
+      .in("status",["awaiting_substitute","pending","declined_by_substitute"]).is("deleted_at",null),
+    window.supabaseClient.from("absence_period_requests").select("id",{count:"exact",head:true}).eq("status","pending")
+  ]);
+  if(swapResult.error||absenceResult.error){
+    count.textContent="—";
+    hint.textContent="Não foi possível consultar";
+    console.error("Falha ao contar solicitações pendentes:",swapResult.error||absenceResult.error);
     return;
   }
-  count.textContent = total ?? 0;
-  hint.textContent = total
-    ? (total === 1 ? "1 solicitação aguardando resposta ou tratativa" : total+" solicitações aguardando resposta ou tratativa")
-    : "Nenhuma solicitação pendente";
+  const total=(swapResult.count||0)+(absenceResult.count||0);
+  count.textContent=total;
+  hint.textContent=total?(total===1?"1 solicitação aguardando resposta ou tratativa":total+" solicitações aguardando resposta ou tratativa"):"Nenhuma solicitação pendente";
 }
 
 // INTEGRANTES
@@ -1963,6 +2014,44 @@ function renderHistory(){
     if(!rows)rows='<p class="muted">Nenhum integrante registrado nesta escala.</p>';
     return '<article class="event-card history-event"><div class="event-date">'+weekdayLabel(e.date).replace(/^./,letter=>letter.toUpperCase())+' · '+dateLabel(e.date)+' · '+esc(e.time)+'</div><h3>'+esc(e.name)+'</h3><p>'+esc(e.type||"")+(e.location?' · '+esc(e.location):'')+'</p>'+(e.notes?'<p>'+esc(e.notes)+'</p>':'')+'<p>'+assignments.length+' integrante(s) escalado(s)</p><div class="history-assignments">'+rows+'</div></article>';
   }).join(""):'<article class="card empty">Nenhuma escala anterior encontrada para este filtro.</article>';
+  loadAbsenceArchiveHistory(month);
+}
+
+async function loadAbsenceArchiveHistory(month){
+  const target=$("history-list");
+  if(!target||currentUserRole!=="admin")return;
+  const pageSize=1000,rows=[];
+  try{
+    for(let offset=0;;offset+=pageSize){
+      let query=window.supabaseClient.from("absence_period_assignment_archive")
+        .select("id,event_id,event_name,event_type,event_date,event_time,event_location,member_name,role_name,archived_at");
+      if(month){
+        const [year,monthNumber]=month.split("-").map(Number);
+        const start=month+"-01";
+        const next=new Date(Date.UTC(year,monthNumber,1)).toISOString().slice(0,10);
+        query=query.gte("event_date",start).lt("event_date",next);
+      }
+      const {data,error}=await query.order("event_date",{ascending:false}).order("event_name").range(offset,offset+pageSize-1);
+      if(error)throw error;
+      if(!Array.isArray(data))throw new Error("O banco não retornou o arquivo histórico em formato válido.");
+      rows.push(...data);
+      if(data.length<pageSize)break;
+    }
+    if($("history-month").value!==month)return;
+    if(rows.length){
+      target.insertAdjacentHTML("beforeend",rows.map(row=>
+        '<article class="event-card history-event"><div class="event-date">'+weekdayLabel(row.event_date)+' · '+dateLabel(row.event_date)+' · '+esc(row.event_time||"")+'</div>'+
+        '<h3>'+esc(row.event_name)+'</h3><p>'+esc(row.event_type||"")+(row.event_location?' · '+esc(row.event_location):'')+'</p>'+
+        '<div class="history-assignments"><div class="assignment"><strong>'+esc(row.member_name)+'</strong><span class="tag">'+esc(row.role_name)+'</span></div></div>'+
+        '<p><span class="tag red">Vaga liberada por ausência prolongada</span></p></article>'
+      ).join(""));
+    }
+    const activeEvents=sortedEvents().filter(e=>e.date<today()&&(!month||e.date.startsWith(month))).length;
+    $("history-summary").textContent=activeEvents+" escala(s) cadastrada(s) e "+rows.length+" participação(ões) preservada(s) por ausência prolongada.";
+  }catch(error){
+    console.error("Falha ao carregar arquivo de ausência no histórico:",error);
+    if($("history-month").value===month)target.insertAdjacentHTML("beforeend",'<p class="muted">Não foi possível carregar as participações arquivadas: '+esc(error.message)+'</p>');
+  }
 }
 
 async function deleteEvent(id){
@@ -2376,6 +2465,8 @@ document.addEventListener("click",event=>{
     case "new-swap":createMemberRequest(id,"swap");break;
     case "approve-request":reviewMemberRequest(id,"approved");break;
     case "reject-request":reviewMemberRequest(id,"rejected");break;
+    case "approve-absence-period":reviewAbsencePeriodRequest(id,"approved");break;
+    case "reject-absence-period":reviewAbsencePeriodRequest(id,"rejected");break;
     case "accept-swap":respondToSwapRequest(id,"accepted");break;
     case "decline-swap":respondToSwapRequest(id,"declined");break;
     case "delete-request":loadMemberRequests().then(requests=>{const request=requests.find(item=>item.id===id);if(request)softDeleteRequest(request,button.dataset.role);});break;
