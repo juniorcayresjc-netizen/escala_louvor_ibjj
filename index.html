@@ -72,16 +72,17 @@
       </article>
       <article class="card">
         <h2>Solicitar ausência prolongada</h2>
-        <p class="muted">Em preparação: em breve você poderá informar a data inicial, a data final e o motivo da ausência. O pedido ficará pendente até a análise de um administrador.</p>
-        <fieldset disabled aria-describedby="absence-period-member-note">
-          <div class="form-grid">
-            <label>Data inicial<input type="date"></label>
-            <label>Data final<input type="date"></label>
-            <label class="full">Motivo<textarea rows="3" placeholder="Informe o motivo (opcional)"></textarea></label>
+        <p class="muted">Informe o período em que ficará temporariamente indisponível. O pedido não altera sua agenda enquanto estiver pendente.</p>
+        <form id="absence-period-form" class="auto-form">
+          <div class="two-cols">
+            <label>Data inicial<input id="absence-period-start" type="date" required></label>
+            <label>Data final<input id="absence-period-end" type="date" required></label>
           </div>
-          <button class="btn" type="button" disabled>Enviar solicitação</button>
-        </fieldset>
-        <small id="absence-period-member-note" class="muted">Esta opção ainda não está disponível. Nenhum pedido será enviado nesta etapa.</small>
+          <label>Motivo (opcional)<textarea id="absence-period-reason" rows="3" maxlength="1000" placeholder="Informe o motivo (opcional)"></textarea></label>
+          <button id="absence-period-submit" class="btn" type="submit">Enviar solicitação</button>
+        </form>
+        <h3>Meus pedidos de ausência prolongada</h3>
+        <div id="member-absence-period-requests"></div>
       </article>
       <article class="card">
         <h2>Seus próximos compromissos</h2>
@@ -97,8 +98,8 @@
       </article>
       <article class="card">
         <h2>Ausências prolongadas</h2>
-        <p class="muted">A análise de períodos de ausência será disponibilizada após a integração e validação do banco de dados.</p>
-        <div class="empty" aria-live="polite">Nenhuma lista de ausência prolongada disponível nesta versão de preparação.</div>
+        <p class="muted">Consulte os pedidos, aprove ou recuse e registre uma resposta administrativa. A aprovação libera as participações dentro do período, preservando o histórico.</p>
+        <div id="admin-absence-period-list"></div>
       </article>
     </section>
 
