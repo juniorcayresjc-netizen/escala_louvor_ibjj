@@ -25,7 +25,7 @@ select public.admin_upsert_event(
 do $$
 begin
   if not exists(select 1 from public.events
-    where id=:'rpc_event_id'::uuid
+    where id=current_setting('test.rpc_event_id')::uuid
       and name='Evento atualizado por RPC'
       and event_date='2027-01-27') then
     raise exception 'A atualização de evento pela RPC não foi persistida.';
@@ -107,7 +107,7 @@ begin
     else raise; end if;
   end;
   if not blocked then raise exception 'A troca para substituto inelegível foi aceita.'; end if;
-  if (select status from public.absence_swap_requests where id=:'failed_swap_id'::uuid)<>'pending' then
+  if (select status from public.absence_swap_requests where id=current_setting('test.failed_swap_id')::uuid)<>'pending' then
     raise exception 'A falha de transferência alterou o status do pedido.';
   end if;
   if not exists(select 1 from public.assignments
@@ -133,7 +133,7 @@ select public.admin_review_member_request(
 
 do $$
 begin
-  if (select status from public.absence_swap_requests where id=:'valid_swap_id'::uuid)<>'approved' then
+  if (select status from public.absence_swap_requests where id=current_setting('test.valid_swap_id')::uuid)<>'approved' then
     raise exception 'O pedido de troca não foi concluído.';
   end if;
   if not exists(select 1 from public.assignments
@@ -148,7 +148,7 @@ end $$;
 select public.admin_remove_event_assignment(:'assignment_id'::uuid);
 do $$
 begin
-  if exists(select 1 from public.assignments where id=:'assignment_id'::uuid) then
+  if exists(select 1 from public.assignments where id=current_setting('test.assignment_id')::uuid) then
     raise exception 'A participação não foi removida pela RPC.';
   end if;
 end $$;
