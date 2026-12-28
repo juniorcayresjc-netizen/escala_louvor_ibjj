@@ -95,7 +95,8 @@ insert into auth.users(id) values
 insert into public.members(id,name) values
 ('20000000-0000-4000-8000-000000000001','Membro A'),
 ('20000000-0000-4000-8000-000000000002','Membro B'),
-('20000000-0000-4000-8000-000000000003','Membro C');
+('20000000-0000-4000-8000-000000000003','Membro C'),
+('20000000-0000-4000-8000-000000000004','Membro D sem função');
 
 insert into public.roles(id,name) values
 ('30000000-0000-4000-8000-000000000001','Guitarra'),
