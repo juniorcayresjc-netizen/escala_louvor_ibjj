@@ -26,7 +26,8 @@ const functions = [
   "isValidAbsenceDate",
   "isMemberUnavailableOnDate",
   "getAvailableMembersForDate",
-  "validateAssignmentsAgainstAbsence"
+  "validateAssignmentsAgainstAbsence",
+  "validateEventsAgainstAbsence"
 ].map(extractFunction).join("\n");
 
 const context = {};
@@ -198,4 +199,32 @@ test("não aprova validação quando faltam atribuições ou períodos", () => {
   assert.equal(context.validateAssignmentsAgainstAbsence(null, []).valid, false);
   assert.equal(context.validateAssignmentsAgainstAbsence([], null).valid, false);
   assert.equal(context.validateAssignmentsAgainstAbsence([{}], []).valid, false);
+});
+
+
+test("adapta escalas completas para validar cada participação na data do evento", () => {
+  const events = [
+    { date: "2027-01-09", assignments: [{ memberId, role: "Guitarra" }] },
+    { date: "2027-01-15", assignments: [{ memberId, role: "Guitarra" }] }
+  ];
+  const result = context.validateEventsAgainstAbsence(events, approved);
+  assert.equal(result.valid, false);
+  assert.equal(result.assignment.date, "2027-01-15");
+});
+
+test("a validação de escalas falha de forma fechada para estrutura incompleta", () => {
+  assert.equal(context.validateEventsAgainstAbsence(null, []).valid, false);
+  assert.equal(context.validateEventsAgainstAbsence([], null).valid, false);
+  assert.equal(context.validateEventsAgainstAbsence([{ date: "2027-01-15" }], []).valid, false);
+  assert.equal(context.validateEventsAgainstAbsence([{ date: "data-invalida", assignments: [] }], []).valid, false);
+  assert.equal(context.validateEventsAgainstAbsence([{
+    date: "2027-01-15", assignments: [{}]
+  }], []).valid, false);
+});
+
+test("aceita escala sem participações quando os dados estão completos", () => {
+  const result = context.validateEventsAgainstAbsence([
+    { date: "2027-01-15", assignments: [] }
+  ], []);
+  assert.equal(result.valid, true);
 });
