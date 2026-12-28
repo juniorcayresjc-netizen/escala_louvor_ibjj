@@ -553,6 +553,13 @@ declare
   v_seen_members text[];
   v_total_assignments integer := 0;
   v_saved_assignment_id uuid;
+  v_jairo_id uuid;
+  v_tiane_id uuid;
+  v_jairo_status text;
+  v_tiane_status text;
+  v_jairo_absent boolean;
+  v_tiane_absent boolean;
+  v_pair_count integer;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -701,6 +708,43 @@ begin
         'member_id',v_member_id,'role_id',v_role_id,'assignment_id',v_saved_assignment_id
       ));
     end loop;
+
+    select count(*) into v_pair_count
+    from public.members m
+    where lower(trim(m.name)) in ('jairo','tiane');
+    if v_pair_count<>2 then
+      raise exception 'Não foi possível localizar exatamente Jairo e Tiane no cadastro.';
+    end if;
+
+    select m.id,m.status into v_jairo_id,v_jairo_status
+    from public.members m where lower(trim(m.name))='jairo';
+    select m.id,m.status into v_tiane_id,v_tiane_status
+    from public.members m where lower(trim(m.name))='tiane';
+
+    v_jairo_absent := exists (
+      select 1 from public.absence_period_requests apr
+      where apr.member_id=v_jairo_id and apr.status='approved'
+        and v_event_date between apr.start_date and apr.end_date
+    );
+    v_tiane_absent := exists (
+      select 1 from public.absence_period_requests apr
+      where apr.member_id=v_tiane_id and apr.status='approved'
+        and v_event_date between apr.start_date and apr.end_date
+    );
+
+    if not v_jairo_absent and v_jairo_status<>'Ativo' then
+      raise exception 'Jairo não está ativo nem possui ausência aprovada nesta data.';
+    end if;
+    if not v_tiane_absent and v_tiane_status<>'Ativo' then
+      raise exception 'Tiane não está ativa nem possui ausência aprovada nesta data.';
+    end if;
+
+    if not v_jairo_absent and not v_tiane_absent then
+      if not (v_jairo_id::text=any(v_seen_members))
+         or not (v_tiane_id::text=any(v_seen_members)) then
+        raise exception 'Jairo e Tiane devem estar escalados juntos, salvo ausência aprovada de um deles.';
+      end if;
+    end if;
 
     select jsonb_agg(
       case when item.value->>'client_ref'=v_client_ref
