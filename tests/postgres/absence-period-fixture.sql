@@ -19,6 +19,11 @@ create table public.roles (
   id uuid primary key,
   name text not null unique
 );
+create table public.member_roles (
+  member_id uuid not null references public.members(id) on delete cascade,
+  role_id uuid not null references public.roles(id) on delete cascade,
+  primary key(member_id,role_id)
+);
 create table public.events (
   id uuid primary key,
   name text not null,
@@ -36,6 +41,45 @@ create table public.assignments (
   created_at timestamptz not null default now(),
   constraint assignments_event_member_role_unique unique(event_id,member_id,role_id)
 );
+create table public.absence_swap_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id),
+  member_id uuid not null references public.members(id),
+  event_id uuid references public.events(id),
+  request_type text not null check(request_type in ('absence','swap')),
+  status text not null,
+  replacement_member_id uuid references public.members(id),
+  replacement_response text,
+  admin_response text,
+  deleted_at timestamptz,
+  updated_at timestamptz not null default now(),
+  event_snapshot_name text,
+  event_snapshot_type text,
+  event_snapshot_date date,
+  event_snapshot_time time,
+  event_snapshot_location text
+);
+create or replace function public.test_preserve_requests_before_event_delete()
+returns trigger language plpgsql as $
+begin
+  update public.absence_swap_requests
+  set event_snapshot_name=coalesce(event_snapshot_name,old.name),
+      event_snapshot_type=coalesce(event_snapshot_type,old.event_type),
+      event_snapshot_date=coalesce(event_snapshot_date,old.event_date),
+      event_snapshot_time=coalesce(event_snapshot_time,old.event_time),
+      event_snapshot_location=coalesce(event_snapshot_location,old.location),
+      status=case when status='pending' then 'cancelled' else status end,
+      admin_response=case when status='pending'
+        then coalesce(nullif(admin_response,''),'Cancelada porque a escala foi excluída.')
+        else admin_response end,
+      event_id=null
+  where event_id=old.id;
+  return old;
+end $;
+create trigger preserve_requests_before_event_delete
+before delete on public.events
+for each row execute function public.test_preserve_requests_before_event_delete();
+
 create table public.user_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   member_id uuid references public.members(id),
@@ -55,6 +99,14 @@ insert into public.members(id,name) values
 
 insert into public.roles(id,name) values
 ('30000000-0000-4000-8000-000000000001','Guitarra');
+
+insert into public.member_roles(member_id,role_id) values
+('20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
+('20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002'),
+('20000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000001'),
+('20000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000001');
+
+insert into public.roles(id,name) values ('30000000-0000-4000-8000-000000000002','Teclado');
 
 insert into public.events(id,name,event_type,event_date,event_time,location,notes) values
 ('40000000-0000-4000-8000-000000000001','Culto teste','Culto','2027-01-15','19:00','Local teste',null),
