@@ -160,3 +160,18 @@ Testes adicionais preparados para geração com ausência, ausência somente na 
 - Revisar vagas abertas para que o administrador possa preenchê-las diretamente na prévia, se essa interação for desejada.
 - Testar no navegador em ambiente de preview, sem gravar dados reais.
 - Não habilitar o recurso nem publicar até concluir as etapas acima e obter autorização específica para deploy.
+
+
+### Verificação automatizada — 28/12/2026
+
+A leitura de ausências foi atualizada para ocorrer novamente antes de gerar a prévia, salvar o lote e abrir a montagem manual, reduzindo o risco de usar uma lista desatualizada durante a sessão.
+
+Workflows concluídos com sucesso:
+
+- Gerador automático, SHA `361b66105df4873b27b28c149eb412c793369c7a`, run `52412645221`: 16 testes aprovados, 0 falhas.
+- Ausência prolongada (helpers), mesmo SHA, run `52412645206`: 18 testes aprovados, 0 falhas.
+- Sintaxe e API centralizada, SHA `5862f7924f8f0da24fcd61e41973c6e1f63ef2bf`, run `52412626447`: `node --check script.js` e testes da API aprovados.
+
+O teste de integração de frontend é automatizado e estático; não substitui validação visual no navegador. Nenhum pedido, evento, integrante ou assignment foi criado ou alterado no Supabase durante esta etapa. O total de solicitações na tabela de ausência foi consultado apenas de forma agregada e retornou zero.
+
+**Status desta etapa:** leitura real dos períodos aprovados conectada ao frontend administrativo; geração, prévia, validação, montagem manual e salvamento protegidos com fail-closed. O módulo de solicitação/decisão, histórico de participações arquivadas e revisão completa da agenda ainda não estão prontos. A interface continua desabilitada e nada foi publicado.
