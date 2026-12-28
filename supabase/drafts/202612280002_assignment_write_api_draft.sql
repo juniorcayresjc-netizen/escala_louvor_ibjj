@@ -92,7 +92,8 @@ $function$;
 create or replace function public.admin_add_event_assignment(
   p_event_id uuid,
   p_member_id uuid,
-  p_role_id uuid
+  p_role_id uuid,
+  p_partner_role_id uuid
 )
 returns uuid
 language plpgsql
@@ -102,7 +103,13 @@ as $function$
 declare
   v_event_date date;
   v_member_status text;
+  v_member_name text;
+  v_partner_id uuid;
+  v_partner_status text;
+  v_partner_absent boolean := false;
   v_existing_id uuid;
+  v_existing_role_id uuid;
+  v_partner_existing_role_id uuid;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -115,10 +122,34 @@ begin
   from public.events e where e.id=p_event_id for update;
   if not found then raise exception 'A escala não foi encontrada.'; end if;
 
-  select m.status into v_member_status
-  from public.members m where m.id=p_member_id for update;
+  select m.name into v_member_name
+  from public.members m where m.id=p_member_id;
   if not found then raise exception 'O integrante não foi encontrado.'; end if;
+
+  if lower(trim(v_member_name))='jairo' then
+    select m.id into v_partner_id from public.members m
+    where lower(trim(m.name))='tiane' order by m.id limit 1;
+  elsif lower(trim(v_member_name))='tiane' then
+    select m.id into v_partner_id from public.members m
+    where lower(trim(m.name))='jairo' order by m.id limit 1;
+  end if;
+
+  perform 1 from public.members m
+  where m.id in (p_member_id,v_partner_id)
+  order by m.id
+  for update;
+
+  select m.status into v_member_status
+  from public.members m where m.id=p_member_id;
   if v_member_status <> 'Ativo' then raise exception 'Somente integrantes ativos podem ser escalados.'; end if;
+
+  if exists (
+    select 1 from public.absence_period_requests apr
+    where apr.member_id=p_member_id and apr.status='approved'
+      and v_event_date between apr.start_date and apr.end_date
+  ) then
+    raise exception 'Este integrante possui ausência aprovada nesta data e não pode ser escalado.';
+  end if;
 
   if not exists (
     select 1 from public.member_roles mr
@@ -127,25 +158,62 @@ begin
     raise exception 'O integrante não está vinculado a esta função.';
   end if;
 
-  select a.id into v_existing_id
-  from public.assignments a
-  where a.event_id=p_event_id and a.member_id=p_member_id
-    and a.role_id=p_role_id;
-  if v_existing_id is not null then return v_existing_id; end if;
+  if v_partner_id is not null then
+    if not exists (select 1 from public.members where id=v_partner_id) then
+      raise exception 'Não foi possível localizar o outro integrante do par Jairo/Tiane.';
+    end if;
 
-  if exists (
-    select 1 from public.assignments a
-    where a.event_id=p_event_id and a.member_id=p_member_id
-  ) then
-    raise exception 'Um integrante não pode ocupar duas funções na mesma escala.';
+    v_partner_absent := exists (
+      select 1 from public.absence_period_requests apr
+      where apr.member_id=v_partner_id and apr.status='approved'
+        and v_event_date between apr.start_date and apr.end_date
+    );
+
+    if v_partner_absent then
+      if exists (
+        select 1 from public.assignments a
+        where a.event_id=p_event_id and a.member_id=v_partner_id
+      ) then
+        raise exception 'O integrante com ausência aprovada ainda aparece na escala. Atualize a escala antes de continuar.';
+      end if;
+    else
+      select m.status into v_partner_status
+      from public.members m where m.id=v_partner_id;
+      if v_partner_status is distinct from 'Ativo' then
+        raise exception 'Jairo e Tiane devem ser escalados juntos; o outro integrante não está ativo nem possui ausência aprovada.';
+      end if;
+
+      select a.role_id into v_partner_existing_role_id
+      from public.assignments a
+      where a.event_id=p_event_id and a.member_id=v_partner_id;
+
+      if v_partner_existing_role_id is not null then
+        if p_partner_role_id is not null and v_partner_existing_role_id<>p_partner_role_id then
+          raise exception 'O outro integrante do par já está escalado em uma função diferente.';
+        end if;
+      else
+        if p_partner_role_id is null or not exists (
+          select 1 from public.member_roles mr
+          where mr.member_id=v_partner_id and mr.role_id=p_partner_role_id
+        ) then
+          raise exception 'Informe uma função válida para o outro integrante do par Jairo/Tiane.';
+        end if;
+
+        insert into public.assignments(event_id,member_id,role_id)
+        values(p_event_id,v_partner_id,p_partner_role_id);
+      end if;
+    end if;
   end if;
 
-  if exists (
-    select 1 from public.absence_period_requests apr
-    where apr.member_id=p_member_id and apr.status='approved'
-      and v_event_date between apr.start_date and apr.end_date
-  ) then
-    raise exception 'Este integrante possui ausência aprovada nesta data e não pode ser escalado.';
+  select a.id,a.role_id into v_existing_id,v_existing_role_id
+  from public.assignments a
+  where a.event_id=p_event_id and a.member_id=p_member_id;
+
+  if v_existing_id is not null then
+    if v_existing_role_id<>p_role_id then
+      raise exception 'Um integrante não pode ocupar duas funções na mesma escala.';
+    end if;
+    return v_existing_id;
   end if;
 
   insert into public.assignments(event_id,member_id,role_id)
@@ -168,6 +236,9 @@ declare
   v_member_id uuid;
   v_rechecked_event_id uuid;
   v_rechecked_member_id uuid;
+  v_member_name text;
+  v_partner_id uuid;
+  v_partner_absent boolean := false;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -182,8 +253,21 @@ begin
 
   perform 1 from public.events e where e.id=v_event_id for update;
   if not found then raise exception 'A escala vinculada não foi encontrada.'; end if;
-  perform 1 from public.members m where m.id=v_member_id for update;
-  if not found then raise exception 'O integrante vinculado não foi encontrado.'; end if;
+
+  select m.name into v_member_name
+  from public.members m where m.id=v_member_id;
+  if lower(trim(v_member_name))='jairo' then
+    select m.id into v_partner_id from public.members m
+    where lower(trim(m.name))='tiane' order by m.id limit 1;
+  elsif lower(trim(v_member_name))='tiane' then
+    select m.id into v_partner_id from public.members m
+    where lower(trim(m.name))='jairo' order by m.id limit 1;
+  end if;
+
+  perform 1 from public.members m
+  where m.id in (v_member_id,v_partner_id)
+  order by m.id
+  for update;
 
   select a.event_id,a.member_id into v_rechecked_event_id,v_rechecked_member_id
   from public.assignments a where a.id=p_assignment_id for update;
@@ -193,7 +277,22 @@ begin
     raise exception 'A participação mudou durante a operação. Atualize a tela e tente novamente.';
   end if;
 
-  delete from public.assignments where id=p_assignment_id;
+  if v_partner_id is not null then
+    v_partner_absent := exists (
+      select 1 from public.absence_period_requests apr
+      join public.events e on e.id=v_event_id
+      where apr.member_id=v_partner_id and apr.status='approved'
+        and e.event_date between apr.start_date and apr.end_date
+    );
+  end if;
+
+  if v_partner_id is not null and not v_partner_absent then
+    delete from public.assignments
+    where event_id=v_event_id and member_id in (v_member_id,v_partner_id);
+  else
+    delete from public.assignments where id=p_assignment_id;
+  end if;
+
   return true;
 end;
 $function$;
@@ -565,7 +664,7 @@ $function$;
 -- As funções não são endpoints públicos: somente authenticated pode chamá-las.
 revoke all on function public.admin_upsert_event(uuid,text,text,date,time,text,text)
   from public,anon,authenticated;
-revoke all on function public.admin_add_event_assignment(uuid,uuid,uuid)
+revoke all on function public.admin_add_event_assignment(uuid,uuid,uuid,uuid)
   from public,anon,authenticated;
 revoke all on function public.admin_remove_event_assignment(uuid)
   from public,anon,authenticated;
@@ -577,7 +676,7 @@ revoke all on function public.admin_create_schedules_batch(uuid,jsonb)
   from public,anon,authenticated;
 
 grant execute on function public.admin_upsert_event(uuid,text,text,date,time,text,text) to authenticated;
-grant execute on function public.admin_add_event_assignment(uuid,uuid,uuid) to authenticated;
+grant execute on function public.admin_add_event_assignment(uuid,uuid,uuid,uuid) to authenticated;
 grant execute on function public.admin_remove_event_assignment(uuid) to authenticated;
 grant execute on function public.admin_delete_event(uuid) to authenticated;
 grant execute on function public.admin_review_member_request(uuid,text,text) to authenticated;
