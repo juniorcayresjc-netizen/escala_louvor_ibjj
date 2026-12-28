@@ -60,7 +60,7 @@ create table public.absence_swap_requests (
   event_snapshot_location text
 );
 create or replace function public.test_preserve_requests_before_event_delete()
-returns trigger language plpgsql as $
+returns trigger language plpgsql as $body$
 begin
   update public.absence_swap_requests
   set event_snapshot_name=coalesce(event_snapshot_name,old.name),
@@ -75,7 +75,7 @@ begin
       event_id=null
   where event_id=old.id;
   return old;
-end $;
+end $body$;
 create trigger preserve_requests_before_event_delete
 before delete on public.events
 for each row execute function public.test_preserve_requests_before_event_delete();
@@ -98,7 +98,8 @@ insert into public.members(id,name) values
 ('20000000-0000-4000-8000-000000000003','Membro C');
 
 insert into public.roles(id,name) values
-('30000000-0000-4000-8000-000000000001','Guitarra');
+('30000000-0000-4000-8000-000000000001','Guitarra'),
+('30000000-0000-4000-8000-000000000002','Teclado');
 
 insert into public.member_roles(member_id,role_id) values
 ('20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
@@ -106,7 +107,6 @@ insert into public.member_roles(member_id,role_id) values
 ('20000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000001'),
 ('20000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000001');
 
-insert into public.roles(id,name) values ('30000000-0000-4000-8000-000000000002','Teclado');
 
 insert into public.events(id,name,event_type,event_date,event_time,location,notes) values
 ('40000000-0000-4000-8000-000000000001','Culto teste','Culto','2027-01-15','19:00','Local teste',null),
