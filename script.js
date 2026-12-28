@@ -447,7 +447,7 @@ async function loadCloudDirectory(){
     const {data:existingEvents,error:existingEventsError}=await client
       .from("events").select("id").limit(1);
     if(existingEventsError) throw existingEventsError;
-    if(!(existingEvents||[]).length && db.events.length){
+    if(!(existingEvents||[]).length && db.events.length && currentUserRole==="admin"){
       await syncLocalEventsToCloud();
     }
     await loadCloudEvents();
