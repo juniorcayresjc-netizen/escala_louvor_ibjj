@@ -241,6 +241,7 @@ declare
   v_assignment_id uuid;
   v_role_id uuid;
   v_member_status text;
+  v_assignment_count integer;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -249,7 +250,7 @@ begin
     raise exception 'Somente um administrador pode analisar solicitações.';
   end if;
 
-  if p_decision not in ('approved','rejected') then
+  if p_decision is null or p_decision not in ('approved','rejected') then
     raise exception 'Decisão administrativa inválida.';
   end if;
   if nullif(trim(p_admin_response),'') is null or char_length(trim(p_admin_response))>2000 then
@@ -296,11 +297,17 @@ begin
       raise exception 'A troca ainda não foi aceita pelo substituto.';
     end if;
 
+    select count(*) into v_assignment_count
+    from public.assignments a
+    where a.event_id=v_request.event_id and a.member_id=v_request.member_id;
+    if v_assignment_count<>1 then
+      raise exception 'A participação original não existe ou não é única nesta escala.';
+    end if;
+
     select a.id,a.role_id into v_assignment_id,v_role_id
     from public.assignments a
     where a.event_id=v_request.event_id and a.member_id=v_request.member_id
     for update;
-    if not found then raise exception 'A participação original não foi encontrada.'; end if;
 
     select m.status into v_member_status
     from public.members m where m.id=v_request.replacement_member_id;
@@ -391,14 +398,15 @@ begin
     raise exception 'Somente um administrador pode criar escalas.';
   end if;
 
-  if p_operation_id is null or jsonb_typeof(p_events)<>'array'
+  if p_operation_id is null or p_events is null
+     or jsonb_typeof(p_events) is distinct from 'array'
      or jsonb_array_length(p_events)=0 or jsonb_array_length(p_events)>100 then
     raise exception 'Informe uma operação e de 1 a 100 escalas.';
   end if;
 
   if exists (
     select 1 from jsonb_array_elements(p_events) e
-    where jsonb_typeof(e.value->'assignments') not in ('array','null')
+    where (e.value ? 'assignments' and jsonb_typeof(e.value->'assignments') is distinct from 'array')
        or nullif(trim(e.value->>'client_ref'),'') is null
        or nullif(trim(e.value->>'name'),'') is null
        or nullif(trim(e.value->>'event_date'),'') is null
@@ -407,7 +415,7 @@ begin
     raise exception 'Cada escala deve conter referência, nome, data, horário e lista de participações válida.';
   end if;
 
-  select coalesce(sum(jsonb_array_length(coalesce(e.value->'assignments','[]'::jsonb))),0)
+  select coalesce(sum(jsonb_array_length(coalesce(nullif(e.value->'assignments','null'::jsonb),'[]'::jsonb))),0)
     into v_total_assignments
   from jsonb_array_elements(p_events) e;
   if v_total_assignments>2000 then
@@ -469,7 +477,7 @@ begin
   where m.id in (
     select distinct (a.value->>'member_id')::uuid
     from jsonb_array_elements(p_events) e
-    cross join lateral jsonb_array_elements(coalesce(e.value->'assignments','[]'::jsonb)) a
+    cross join lateral jsonb_array_elements(coalesce(nullif(e.value->'assignments','null'::jsonb),'[]'::jsonb)) a
   )
   order by m.id
   for update;
@@ -488,7 +496,7 @@ begin
     v_assignment_results := '[]'::jsonb;
 
     for v_assignment in
-      select value from jsonb_array_elements(coalesce(v_event->'assignments','[]'::jsonb))
+      select value from jsonb_array_elements(coalesce(nullif(v_event->'assignments','null'::jsonb),'[]'::jsonb))
     loop
       v_member_id := (v_assignment->>'member_id')::uuid;
       v_role_id := (v_assignment->>'role_id')::uuid;
