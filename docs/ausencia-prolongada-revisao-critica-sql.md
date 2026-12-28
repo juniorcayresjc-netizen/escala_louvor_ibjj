@@ -93,6 +93,26 @@ Locais que precisam ser integrados e testados:
 
 Não ativar um filtro de frontend usando uma lista vazia ou dados incompletos de ausências: isso pode apresentar um integrante indisponível como se estivesse livre.
 
+## Atualização da revisão — rascunho técnico ampliado
+
+O rascunho SQL recebeu uma primeira rodada de melhorias na branch, sem execução no banco:
+
+- O trigger de atribuições agora tenta serializar a validação bloqueando o registro do integrante; em troca de integrante, solicita os bloqueios em ordem determinística.
+- Foi acrescentado um trigger para impedir mudança da data do evento quando a nova data conflita com ausência aprovada de alguém escalado.
+- O arquivamento passou a usar LEFT JOIN para dados auxiliares e a conferir a quantidade de snapshots antes de excluir atribuições.
+- Foram incluídos limites de tamanho para motivo e resposta administrativa e validação explícita de decisão nula.
+
+**Isso ainda não torna a migration pronta para aplicação.** A interação entre bloqueios de evento, integrante, atribuição e aprovação precisa ser exercitada em PostgreSQL isolado com transações concorrentes. Em particular, a alteração da data do evento e a criação de atribuição podem disputar bloqueios em ordens diferentes; o banco pode abortar uma das transações por deadlock. O resultado precisa ser previsível, seguro e documentado antes de liberar o SQL.
+
+Também permanecem pendentes:
+- revisar a política de pedidos passados, pendentes sobrepostos e duplicados;
+- revisar privilégios efetivos e a exposição das funções SECURITY DEFINER;
+- testar snapshots e rollback com cenários de falha reais em banco isolado;
+- revisar a compatibilidade com exclusão/alteração de eventos e o histórico;
+- integrar todas as rotas do frontend somente depois de uma fonte de dados aprovada e segura.
+
+A verificação desta rodada foi estática: confirmei que os blocos esperados estão presentes no arquivo. **Não foi executado PostgreSQL, não houve teste de concorrência e nenhuma migration foi aplicada.**
+
 ## Sequência segura recomendada
 
 1. Revisar e corrigir o desenho SQL em arquivo na branch de desenvolvimento.
