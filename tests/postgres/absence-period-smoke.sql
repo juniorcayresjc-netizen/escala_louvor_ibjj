@@ -11,6 +11,7 @@ values ('40000000-0000-4000-8000-000000000001',
 
 -- Aprovação arquiva e libera a participação dentro do intervalo.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+select set_config('test.absence_request_id', :'request_id', false);
 select public.review_absence_period_request(:'request_id'::uuid,'approved','Ausência aprovada');
 
 do $$
@@ -21,7 +22,7 @@ begin
     raise exception 'A participação ativa não foi liberada após aprovação.';
   end if;
   if (select count(*) from public.absence_period_assignment_archive
-      where absence_request_id=:'request_id'::uuid) <> 1 then
+      where absence_request_id=current_setting('test.absence_request_id')::uuid) <> 1 then
     raise exception 'O snapshot histórico da participação não foi preservado.';
   end if;
 end $$;
@@ -85,7 +86,7 @@ do $$
 declare blocked boolean := false;
 begin
   begin
-    perform public.review_absence_period_request(:'overlap_request_id'::uuid,'approved','Tentativa de sobreposição');
+    perform public.review_absence_period_request(current_setting('test.overlap_request_id')::uuid,'approved','Tentativa de sobreposição');
   exception when raise_exception then
     if sqlerrm like 'Já existe uma ausência aprovada que se sobrepõe%' then
       blocked := true;
