@@ -150,3 +150,56 @@ O ambiente de execução desta sessão tem Node.js, mas não tem `psql`, servido
 7. Preparar migration final e pedir autorização separada antes de qualquer aplicação ao Supabase compartilhado.
 
 **Status:** auditoria estática do frontend e leitura do schema compartilhado concluídas; protocolo de bloqueio ainda não validado; RPCs centrais ainda não implementadas; nenhuma ativação realizada.
+
+
+---
+
+## Atualização de implementação — 28/12/2026
+
+### Resultado da centralização
+
+A preparação da escrita centralizada foi concluída na branch `desenvolvimento/usuarios-acessos`.
+
+O frontend em `script.js` passou a usar as RPCs administrativas para todas as gravações de `events` e `assignments`. O teste estático confirma que não há mais chamadas diretas `insert`, `upsert`, `update` ou `delete` nessas duas tabelas.
+
+- `admin_upsert_event`: cria/atualiza evento; criação usa UUID do cliente e advisory lock para repetição segura. A atualização de data valida ausência e a regra Jairo/Tiane.
+- `admin_add_event_assignment`: inclusão manual transacional; valida função, disponibilidade e regra conjunta. Ao adicionar Jairo ou Tiane, inclui automaticamente o outro com sua função, exceto quando existe ausência aprovada do parceiro.
+- `admin_remove_event_assignment`: remove a dupla quando ambos estão disponíveis; durante ausência aprovada do parceiro, remove somente o integrante presente.
+- `admin_delete_event`: exclusão centralizada e preservação do snapshot das solicitações relacionadas.
+- `admin_review_member_request`: aprovação de troca e transferência da participação na mesma transação; impede troca individual que separe Jairo/Tiane, salvo ausência aprovada do outro.
+- `admin_create_schedules_batch`: gravação transacional e idempotente de todas as escalas/participações da prévia; valida vínculos de função, duplicidade, ausência aprovada e presença conjunta de Jairo/Tiane.
+
+A tela administrativa atualiza a agenda depois de uma transferência aprovada. A montagem manual recarrega as escalas depois de adicionar/remover uma participação, para refletir automaticamente a inclusão ou remoção da dupla.
+
+### Segurança e testes
+
+Foram preparados três SQLs de rascunho, todos fora de `supabase/migrations`, em `supabase/drafts/`. Assim, um futuro `supabase db push` não os aplica por engano:
+
+1. `202612280001_absence_periods_draft.sql`
+2. `202612280002_assignment_write_api_draft.sql`
+3. `202612280003_revoke_direct_event_assignment_writes_draft.sql`
+
+O terceiro rascunho mantém SELECT para `authenticated`, revoga escrita direta e TRUNCATE em `events`/`assignments` de `PUBLIC`, `anon`, `authenticated` e `service_role`. As RPCs ficam como superfície de escrita para usuários autenticados administradores.
+
+Validações concluídas:
+
+- PostgreSQL 16 temporário: migrations de rascunho aplicadas e testes de ausência, histórico, API central, privilégios, Jairo/Tiane, idempotência, rollback e concorrência aprovados.
+- Workflow PostgreSQL: run `52411357074`, SHA `8551aed2dda177fdb7babfc0d9456e0efca20c98`, conclusão `success`.
+- Frontend da API centralizada: run `52411465802`, SHA `0fb0b457a15b02f05f74253ad58650493b5b2986`, conclusão `success`.
+- Gerador automático: run `52411465730`, mesmo SHA, conclusão `success`.
+- Ausência prolongada (testes Node): run `52411465676`, mesmo SHA, conclusão `success`.
+
+### Limites atuais e ativação
+
+Esta etapa está preparada e validada em ambiente descartável, mas **não está ativada no Supabase compartilhado nem na aplicação publicada**. Nenhum SQL foi aplicado ao projeto real; não houve alteração em `main`, merge ou deploy.
+
+A interface de ausência prolongada continua desabilitada. A prévia automática ainda não carrega períodos reais de ausência e chama a validação local com lista vazia; a camada PostgreSQL bloqueia gravações incompatíveis, mas a integração visual para gerar automaticamente a exceção de Jairo/Tiane durante uma ausência ainda precisa ser ligada antes de habilitar essa funcionalidade.
+
+Sequência segura de ativação, mediante autorizações específicas:
+
+1. Aplicar no Supabase compartilhado somente os rascunhos 0001 e 0002, mantendo os privilégios diretos antigos temporariamente para a versão publicada continuar funcionando.
+2. Com autorização separada, publicar a versão frontend que já usa as RPCs.
+3. Verificar a aplicação publicada e só então aplicar o rascunho 0003, que revoga as escritas diretas.
+4. A interface de ausência prolongada só poderá ser habilitada depois da integração da leitura dos períodos reais e da validação da prévia automática.
+
+**Não executar os arquivos em `supabase/drafts/` sem autorização explícita e sem seguir essa ordem.**
