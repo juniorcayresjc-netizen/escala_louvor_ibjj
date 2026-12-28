@@ -106,3 +106,47 @@ A estratégia deve ser provada com sessões PostgreSQL concorrentes. Testes Java
 - O ambiente desta sessão não dispõe de PostgreSQL isolado confirmado para executar testes concorrentes.
 - Portanto, não é seguro substituir agora as escritas do frontend por nomes de RPC ainda não testadas, nem revogar grants existentes.
 - Nenhuma alteração no Supabase, dados reais, main ou produção foi feita.
+
+
+## Auditoria complementar — banco compartilhado (somente leitura)
+
+Verificação feita por consultas SELECT ao projeto Supabase existente. Nenhuma tabela, policy, função, trigger, grant ou dado foi alterado.
+
+### Estrutura confirmada
+
+- `assignments` contém `id`, `event_id`, `member_id`, `role_id`, `created_at`.
+- A unicidade atual é `assignments_event_member_role_unique` sobre evento + integrante + função. Portanto, a base permite o mesmo integrante em funções diferentes no mesmo evento, salvo validação adicional; a regra funcional de uma função por integrante precisa ser aplicada na RPC.
+- `member_roles` tem chave primária composta e FKs para integrantes e funções.
+- `absence_swap_requests` já contém snapshots do evento, status, dados de substituto, resposta administrativa e exclusão lógica.
+- A policy de `assignments` permite SELECT aos integrantes e ALL somente para quem passa por `is_admin()`. A tabela ainda concede INSERT/UPDATE/DELETE a `authenticated`, mas as policies RLS restringem a escrita administrativa. Os grants não devem ser revogados antes da migração de todos os fluxos.
+
+### Triggers e funções já existentes
+
+- `preserve_requests_before_event_delete` é executada antes de excluir um evento. Ela preserva snapshot dos pedidos de troca/ausência, cancela pedidos pendentes e desvincula `event_id`.
+- `guard_absence_swap_request_update` valida transições de solicitante, substituto e administrador.
+- Existem duas sobrecargas de `get_active_members_for_swap`, ambas SECURITY DEFINER com `search_path` vazio. Não fazem parte da alteração desta etapa, mas devem ser incluídas na revisão geral de permissões quando a migração for preparada.
+- Não foi encontrada ainda nenhuma tabela, função ou trigger de ausência prolongada no banco compartilhado.
+
+### Protocolo de bloqueio — hipótese para teste, não aprovada
+
+A auditoria mostrou que o trigger atual de mudança de data de evento recebe a linha de evento já bloqueada pelo próprio UPDATE e depois bloqueia integrantes. Por isso, um fluxo que bloqueie integrante primeiro e evento depois pode criar ciclo de deadlock.
+
+A hipótese mais coerente para validar em PostgreSQL isolado é uma ordem global **evento(s) em ordem crescente → solicitação(ões) → integrante(s) em ordem crescente**. A aprovação de ausência precisaria identificar e bloquear os eventos potencialmente afetados, bloquear a solicitação e o integrante, e então reler as participações depois dos bloqueios. Os fluxos de atribuição, transferência, mudança de data e exclusão precisariam seguir a mesma ordem e revalidar seus dados após bloquear.
+
+Essa ordem ainda é apenas uma hipótese: precisa ser testada com transações concorrentes reais, incluindo evento criado enquanto a aprovação está em andamento, duas operações sobre eventos diferentes, exclusão de evento e transferência de troca. Não alterar os triggers existentes com base apenas nesta análise.
+
+### Limitação de teste encontrada
+
+O ambiente de execução desta sessão tem Node.js, mas não tem `psql`, servidor PostgreSQL, Docker, Podman ou Supabase CLI. Não há instância PostgreSQL isolada disponível confirmada nesta sessão. Usar o Supabase compartilhado para simular concorrência seria inadequado, pois os testes poderiam modificar dados reais. Um mock/SQLite não comprovaria locks, triggers ou deadlocks do PostgreSQL.
+
+### Próxima sequência segura
+
+1. Disponibilizar ambiente PostgreSQL isolado e gratuito, sem conectar ao projeto compartilhado.
+2. Construir o esquema mínimo reproduzindo constraints, RLS relevante, triggers e FKs reais.
+3. Implementar a RPC central de participações e as RPCs de transferência, alteração de data e exclusão sob o protocolo de bloqueio testável.
+4. Executar testes transacionais e concorrentes em sessões separadas; registrar resultados e revisar deadlocks.
+5. Só após sucesso, integrar wrappers no frontend e remover cada escrita direta.
+6. Fazer revisão de segurança de owner, `search_path`, SECURITY DEFINER, EXECUTE, grants e RLS.
+7. Preparar migration final e pedir autorização separada antes de qualquer aplicação ao Supabase compartilhado.
+
+**Status:** auditoria estática do frontend e leitura do schema compartilhado concluídas; protocolo de bloqueio ainda não validado; RPCs centrais ainda não implementadas; nenhuma ativação realizada.
