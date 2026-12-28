@@ -1659,6 +1659,8 @@ $("auto-schedule-form").addEventListener("submit",async event=>{
     if(!weekdays.length)throw new Error("Selecione pelo menos um dia da semana.");
     const start=$("auto-start").value,end=$("auto-end").value;
     if(!start||!end||end<start)throw new Error("Confira as datas inicial e final.");
+    stage="atualização das ausências aprovadas";
+    await loadApprovedAbsencePeriods();
     stage="geração das datas e montagem das equipes";
     if(!Array.isArray(approvedAbsencePeriods))throw new Error("As ausências aprovadas não foram carregadas. Não é seguro gerar a prévia.");
     automaticPreview=generateAutomaticSchedules({
@@ -1716,6 +1718,7 @@ $("auto-save").addEventListener("click",async()=>{
   button.textContent="Preparando "+automaticPreview.length+" escalas...";
   const client=window.supabaseClient;
   try{
+    await loadApprovedAbsencePeriods();
     if(!Array.isArray(approvedAbsencePeriods))throw new Error("As ausências aprovadas não estão disponíveis. O salvamento foi bloqueado.");
     const scheduleValidation=validateAutomaticScheduleRules(automaticPreview,approvedAbsencePeriods,db.members);
     if(!scheduleValidation.valid)throw new Error(scheduleValidation.reason);
@@ -1978,11 +1981,18 @@ async function deleteEventsInBulk(events,label){
 
 // MONTAGEM DA EQUIPE
 
-function openAssignments(id){
+async function openAssignments(id){
   currentEventId=id;
 
   const event=db.events.find(e=>e.id===id);
   if(!event)return;
+  try{
+    await loadApprovedAbsencePeriods();
+  }catch(error){
+    approvedAbsencePeriods=null;
+    alert("Não foi possível atualizar as ausências aprovadas. A montagem da equipe foi bloqueada: "+error.message);
+    return;
+  }
 
   $("assign-event-info").innerHTML=
     `<strong>${esc(event.name)}</strong><br>${dateLabel(event.date)} às ${esc(event.time)}`;
@@ -2089,6 +2099,14 @@ $("assign-form").addEventListener("submit",async event=>{
   const member=db.members.find(m=>m.id===$("assign-member").value);
   const role=$("assign-role").value;
   if(!item||!member){alert("Cadastre um integrante ativo com esta função.");return;}
+  try{
+    await loadApprovedAbsencePeriods();
+  }catch(error){
+    approvedAbsencePeriods=null;
+    alert("Não foi possível confirmar as ausências aprovadas. A designação foi bloqueada.");
+    populateAssignmentMembers();
+    return;
+  }
   if(!Array.isArray(approvedAbsencePeriods)||isMemberUnavailableOnDate(member.id,item.date,approvedAbsencePeriods)){
     alert("Não é possível escalar este integrante: a disponibilidade por ausência aprovada não foi confirmada para a data.");
     populateAssignmentMembers();
