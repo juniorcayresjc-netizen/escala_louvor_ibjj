@@ -110,6 +110,7 @@ declare
   v_existing_id uuid;
   v_existing_role_id uuid;
   v_partner_existing_role_id uuid;
+  v_is_pair boolean := false;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -127,11 +128,17 @@ begin
   if not found then raise exception 'O integrante não foi encontrado.'; end if;
 
   if lower(trim(v_member_name))='jairo' then
+    v_is_pair := true;
     select m.id into v_partner_id from public.members m
     where lower(trim(m.name))='tiane' order by m.id limit 1;
   elsif lower(trim(v_member_name))='tiane' then
+    v_is_pair := true;
     select m.id into v_partner_id from public.members m
     where lower(trim(m.name))='jairo' order by m.id limit 1;
+  end if;
+
+  if v_is_pair and v_partner_id is null then
+    raise exception 'Não foi possível localizar o outro integrante do par Jairo/Tiane.';
   end if;
 
   perform 1 from public.members m
@@ -239,6 +246,7 @@ declare
   v_member_name text;
   v_partner_id uuid;
   v_partner_absent boolean := false;
+  v_is_pair boolean := false;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -257,11 +265,17 @@ begin
   select m.name into v_member_name
   from public.members m where m.id=v_member_id;
   if lower(trim(v_member_name))='jairo' then
+    v_is_pair := true;
     select m.id into v_partner_id from public.members m
     where lower(trim(m.name))='tiane' order by m.id limit 1;
   elsif lower(trim(v_member_name))='tiane' then
+    v_is_pair := true;
     select m.id into v_partner_id from public.members m
     where lower(trim(m.name))='jairo' order by m.id limit 1;
+  end if;
+
+  if v_is_pair and v_partner_id is null then
+    raise exception 'Não foi possível localizar o outro integrante do par Jairo/Tiane.';
   end if;
 
   perform 1 from public.members m
