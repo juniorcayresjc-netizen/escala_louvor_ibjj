@@ -78,3 +78,36 @@ test("filtra integrantes por situação, função e ausência na data", () => {
   const result = context.getAvailableMembersForDate(members, "Guitarra", "2027-01-15", approved);
   assert.deepEqual(Array.from(result, member => member.id), ["member-2"]);
 });
+
+test("aceita ano bissexto e rejeita datas inexistentes", () => {
+  assert.equal(context.isValidAbsenceDate("2028-02-29"), true);
+  assert.equal(context.isValidAbsenceDate("2027-02-29"), false);
+  assert.equal(context.isValidAbsenceDate("2027-04-31"), false);
+  assert.equal(context.isValidAbsenceDate(""), false);
+  assert.equal(context.isValidAbsenceDate(null), false);
+});
+
+test("dados ausentes ou malformados não bloqueiam indevidamente", () => {
+  assert.equal(context.isMemberUnavailableOnDate("", "2027-01-15", approved), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", null), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", [null, {}]), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", [{
+    ...approved[0], start_date: "2027-02-30"
+  }]), false);
+});
+
+test("não disponibiliza integrantes quando a lista de membros é inválida", () => {
+  assert.deepEqual(Array.from(context.getAvailableMembersForDate(null, "Guitarra", "2027-01-15", approved)), []);
+  assert.deepEqual(Array.from(context.getAvailableMembersForDate({}, "Guitarra", "2027-01-15", approved)), []);
+});
+
+test("não inclui membro sem lista válida de funções", () => {
+  const members = [
+    { id: "member-1", status: "Ativo", roles: null },
+    { id: "member-2", status: "Ativo", roles: "Guitarra" },
+    { id: "member-3", status: "Ativo", roles: ["Guitarra"] }
+  ];
+  const result = context.getAvailableMembersForDate(members, "Guitarra", "2027-01-15", []);
+  assert.deepEqual(Array.from(result, member => member.id), ["member-3"]);
+});
+
