@@ -102,3 +102,24 @@ Antes de habilitar:
 - Não habilitar os formulários.
 - Não fazer merge, deploy ou publicação.
 - Não usar serviços pagos, cron externo ou add-ons.
+
+
+## Conferência do código atual — pontos concretos encontrados
+
+A leitura de `script.js` confirmou os seguintes pontos de integração (levantamento estático, sem executar o app):
+
+- `populateAssignmentMembers()` está na linha aproximada 1928 e filtra apenas `status === "Ativo"` e função. O evento atual está disponível por `currentEventId`, então a data pode ser obtida do evento, mas a função também precisa falhar de forma fechada se os períodos aprovados não tiverem sido carregados.
+- `openAssignments()` configura a mudança de função e chama o filtro; será necessário atualizar o filtro também quando a data/evento mudar e revalidar a escolha no envio.
+- `generateAutomaticSchedules()` monta equipes para várias datas. A distribuição especial de domingo/quinta-feira copia a equipe de domingo para quinta-feira. Essa cópia não pode ignorar uma ausência que comece ou termine entre as duas datas: cada atribuição copiada precisa ser revalidada para a data da quinta-feira.
+- Há regras especiais de dupla/rodízio (incluindo integrantes identificados pelo nome) no gerador. A elegibilidade por ausência precisa ser aplicada antes dessas regras, para impedir que uma exceção de rodízio reinsira integrante indisponível.
+- `renderAutomaticPreview()` atualmente oferece opções apenas por status e função. A edição da prévia pode reintroduzir uma pessoa indisponível mesmo que a geração inicial seja corrigida.
+- O botão `auto-save` monta todos os eventos e atribuições em lote. Antes de inserir eventos, deve validar todas as escolhas por data; a proteção definitiva continua sendo o banco. Se o banco rejeitar qualquer atribuição, a rotina de compensação precisa ser revisada para não apagar dados que não foram criados naquela operação.
+- `saveEventToCloud()` atualiza a data do evento diretamente. A trigger planejada para mudança de data é necessária para cobrir esse caminho e qualquer atualização externa.
+- `loadCloudEvents()` monta a agenda a partir de `events` e `assignments`; o arquivo histórico de ausências deverá ser carregado separadamente, sem recolocar participações arquivadas na agenda ativa.
+- `renderHistory()` atualmente exibe somente participações carregadas em `db.events[].assignments`; precisará unir os snapshots de ausência ao histórico, mantendo a marcação de liberação.
+
+### Condição para integração segura
+
+Não basta adicionar um array global de períodos com valor padrão vazio. Se a consulta falhar, estiver incompleta ou o schema ainda não existir, o sistema deve bloquear a montagem/geração/salvamento de novas atribuições nessa sessão, ou manter explicitamente o recurso desativado; nunca interpretar falha de carregamento como “nenhuma ausência”.
+
+A revisão acima identifica onde o frontend precisará mudar, mas não implementa nem ativa essas mudanças. A interface permanece desabilitada até que o backend tenha sido testado em banco isolado e autorizado no ambiente compartilhado.
