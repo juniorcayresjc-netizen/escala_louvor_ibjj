@@ -25,7 +25,7 @@ create table public.member_roles (
   primary key(member_id,role_id)
 );
 create table public.events (
-  id uuid primary key,
+  id uuid primary key default gen_random_uuid(),
   name text not null,
   event_type text,
   event_date date not null,
