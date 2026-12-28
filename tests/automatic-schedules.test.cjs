@@ -26,6 +26,7 @@ const functionNames = [
   "dateKeyFromParts",
   "isValidAbsenceDate",
   "isMemberUnavailableOnDate",
+  "getAvailableMembersForDate",
   "validateAssignmentsAgainstAbsence",
   "validateEventsAgainstAbsence",
   "validateAutomaticScheduleRules",
