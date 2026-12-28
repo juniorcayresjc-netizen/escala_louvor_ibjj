@@ -71,23 +71,9 @@ using (
   )
 );
 
--- Integrante só cria pedido para o próprio vínculo.
+-- Não existe INSERT direto para authenticated. A criação deve passar pela
+-- RPC SECURITY DEFINER, que valida auth.uid(), vínculo e conteúdo.
 drop policy if exists "members create own absence period" on public.absence_period_requests;
-create policy "members create own absence period"
-on public.absence_period_requests
-for insert to authenticated
-with check (
-  user_id = auth.uid()
-  and status = 'pending'
-  and reviewed_by is null
-  and reviewed_at is null
-  and exists (
-    select 1 from public.user_profiles up
-    where up.id = auth.uid()
-      and up.access_role = 'member'
-      and up.member_id = absence_period_requests.member_id
-  )
-);
 
 -- Somente administradores consultam o arquivo histórico.
 drop policy if exists "admins read absence assignment archive" on public.absence_period_assignment_archive;
@@ -101,8 +87,12 @@ using (
   )
 );
 
-grant select, insert on public.absence_period_requests to authenticated;
+grant select on public.absence_period_requests to authenticated;
+revoke insert, update, delete, truncate, references, trigger
+  on public.absence_period_requests from anon, authenticated;
 grant select on public.absence_period_assignment_archive to authenticated;
+revoke insert, update, delete, truncate, references, trigger
+  on public.absence_period_assignment_archive from anon, authenticated;
 
 -- API de criação: valida o vínculo e mantém a solicitação pendente.
 create or replace function public.create_absence_period_request(
@@ -358,10 +348,23 @@ begin
 end;
 $function$;
 
-revoke all on function public.create_absence_period_request(date,date,text) from public;
-revoke all on function public.review_absence_period_request(uuid,text,text) from public;
-grant execute on function public.create_absence_period_request(date,date,text) to authenticated;
-grant execute on function public.review_absence_period_request(uuid,text,text) to authenticated;
+-- Limpa permissões anteriores também para anon/authenticated antes de conceder
+-- somente o acesso necessário. CREATE OR REPLACE não redefine ACLs existentes.
+revoke all on function public.create_absence_period_request(date,date,text)
+  from public, anon, authenticated;
+revoke all on function public.review_absence_period_request(uuid,text,text)
+  from public, anon, authenticated;
+
+-- Funções de trigger não são endpoints RPC: execução direta não é concedida.
+revoke all on function public.guard_assignment_absence_period()
+  from public, anon, authenticated;
+revoke all on function public.guard_event_date_absence_period()
+  from public, anon, authenticated;
+
+grant execute on function public.create_absence_period_request(date,date,text)
+  to authenticated;
+grant execute on function public.review_absence_period_request(uuid,text,text)
+  to authenticated;
 
 commit;
 
