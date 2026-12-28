@@ -1023,7 +1023,7 @@ async function reviewMemberRequest(requestId,status){
   }
 }
 
-// NAVEGAÇÃO// NAVEGAÇÃO
+// NAVEGAÇÃO
 
 function navigate(page){
   if (currentUserRole === "member" && page !== "my-schedule") {
@@ -1735,7 +1735,7 @@ $("auto-save").addEventListener("click",async()=>{
   }
 });
 
-// EVENTOS E ESCALAS// EVENTOS E ESCALAS
+// EVENTOS E ESCALAS
 
 function eventCard(e,showMembersToggle=false){
   const assignments=(e.assignments||[]).slice().sort((a,b)=>
