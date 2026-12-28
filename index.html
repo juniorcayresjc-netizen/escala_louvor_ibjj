@@ -71,6 +71,19 @@
         <div id="member-requests-list"></div>
       </article>
       <article class="card">
+        <h2>Solicitar ausência prolongada</h2>
+        <p class="muted">Em preparação: em breve você poderá informar a data inicial, a data final e o motivo da ausência. O pedido ficará pendente até a análise de um administrador.</p>
+        <fieldset disabled aria-describedby="absence-period-member-note">
+          <div class="form-grid">
+            <label>Data inicial<input type="date"></label>
+            <label>Data final<input type="date"></label>
+            <label class="full">Motivo<textarea rows="3" placeholder="Informe o motivo (opcional)"></textarea></label>
+          </div>
+          <button class="btn" type="button" disabled>Enviar solicitação</button>
+        </fieldset>
+        <small id="absence-period-member-note" class="muted">Esta opção ainda não está disponível. Nenhum pedido será enviado nesta etapa.</small>
+      </article>
+      <article class="card">
         <h2>Seus próximos compromissos</h2>
         <p class="muted">Aqui você consulta os dias, horários, locais e funções em que está escalado.</p>
         <div id="my-schedule-list"></div>
@@ -81,6 +94,11 @@
       <article class="card">
         <p class="muted">Analise pedidos de ausência e troca. Ao aprovar ou recusar, você poderá registrar uma resposta.</p>
         <div id="admin-requests-list"></div>
+      </article>
+      <article class="card">
+        <h2>Ausências prolongadas</h2>
+        <p class="muted">A análise de períodos de ausência será disponibilizada após a integração e validação do banco de dados.</p>
+        <div class="empty" aria-live="polite">Nenhuma lista de ausência prolongada disponível nesta versão de preparação.</div>
       </article>
     </section>
 
