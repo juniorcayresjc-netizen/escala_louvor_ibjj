@@ -1033,6 +1033,10 @@ async function reviewMemberRequest(requestId,status){
     return;
   }
 
+  if(status==="approved"&&data?.transferred_assignment_id){
+    await loadCloudEvents();
+    saveDB();
+  }
   await renderAdminRequests();
   if(status==="approved"&&data?.transferred_assignment_id){
     alert("Solicitação aprovada. A função foi transferida para o substituto.");
