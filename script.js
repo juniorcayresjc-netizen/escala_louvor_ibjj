@@ -1904,8 +1904,11 @@ function isValidAbsenceDate(value){
   return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
 }
 
-function isMemberUnavailableOnDate(memberId,eventDate,absencePeriods=[]){
-  if(!memberId||!isValidAbsenceDate(eventDate)||!Array.isArray(absencePeriods))return false;
+function isMemberUnavailableOnDate(memberId,eventDate,absencePeriods){
+  if(!Array.isArray(absencePeriods)){
+    throw new Error("A lista de ausências aprovadas não foi carregada.");
+  }
+  if(!memberId||!isValidAbsenceDate(eventDate))return false;
   return absencePeriods.some(period=>
     period&&period.status==="approved"&&
     period.member_id===memberId&&
@@ -1916,13 +1919,31 @@ function isMemberUnavailableOnDate(memberId,eventDate,absencePeriods=[]){
   );
 }
 
-function getAvailableMembersForDate(members,role,eventDate,absencePeriods=[]){
+function getAvailableMembersForDate(members,role,eventDate,absencePeriods){
+  if(!Array.isArray(absencePeriods)){
+    throw new Error("A lista de ausências aprovadas não foi carregada.");
+  }
   if(!Array.isArray(members))return [];
   return members.filter(member=>
     member&&member.status==="Ativo"&&
     Array.isArray(member.roles)&&member.roles.includes(role)&&
     !isMemberUnavailableOnDate(member.id,eventDate,absencePeriods)
   );
+}
+
+function validateAssignmentsAgainstAbsence(assignments,absencePeriods){
+  if(!Array.isArray(assignments)||!Array.isArray(absencePeriods)){
+    return {valid:false,reason:"Não foi possível validar a disponibilidade: dados de ausências ou atribuições ausentes."};
+  }
+  for(const assignment of assignments){
+    if(!assignment||!assignment.memberId||!isValidAbsenceDate(assignment.date)){
+      return {valid:false,reason:"Há uma atribuição com integrante ou data inválida."};
+    }
+    if(isMemberUnavailableOnDate(assignment.memberId,assignment.date,absencePeriods)){
+      return {valid:false,reason:"Integrante indisponível por ausência aprovada em "+assignment.date+".",assignment};
+    }
+  }
+  return {valid:true,reason:""};
 }
 
 function populateAssignmentMembers(){
