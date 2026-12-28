@@ -53,27 +53,34 @@ begin
             p_event_date,p_event_time,nullif(trim(p_location),''),nullif(trim(p_notes),''))
     returning id into v_id;
   else
+    -- O advisory lock torna a criação com UUID fornecido idempotente mesmo
+    -- quando duas tentativas chegam simultaneamente após um timeout.
+    perform pg_advisory_xact_lock(hashtextextended(p_event_id::text,0));
+
     perform 1 from public.events e where e.id=p_event_id for update;
     if not found then
-      raise exception 'A escala não foi encontrada.';
+      insert into public.events(id,name,event_type,event_date,event_time,location,notes)
+      values (p_event_id,trim(p_name),coalesce(nullif(trim(p_event_type),''),'Culto'),
+              p_event_date,p_event_time,nullif(trim(p_location),''),nullif(trim(p_notes),''))
+      returning id into v_id;
+    else
+      perform 1
+      from public.members m
+      join public.assignments a on a.member_id=m.id
+      where a.event_id=p_event_id
+      order by m.id
+      for update of m;
+
+      update public.events
+      set name=trim(p_name),
+          event_type=coalesce(nullif(trim(p_event_type),''),'Culto'),
+          event_date=p_event_date,
+          event_time=p_event_time,
+          location=nullif(trim(p_location),''),
+          notes=nullif(trim(p_notes),'')
+      where id=p_event_id
+      returning id into v_id;
     end if;
-
-    perform 1
-    from public.members m
-    join public.assignments a on a.member_id=m.id
-    where a.event_id=p_event_id
-    order by m.id
-    for update of m;
-
-    update public.events
-    set name=trim(p_name),
-        event_type=coalesce(nullif(trim(p_event_type),''),'Culto'),
-        event_date=p_event_date,
-        event_time=p_event_time,
-        location=nullif(trim(p_location),''),
-        notes=nullif(trim(p_notes),'')
-    where id=p_event_id
-    returning id into v_id;
   end if;
 
   return v_id;
