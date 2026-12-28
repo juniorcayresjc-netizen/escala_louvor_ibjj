@@ -32,14 +32,14 @@ assert_counts() {
   }
 }
 
-# Corrida 1: INSERT obtém o lock do integrante primeiro. A aprovação deve
-# esperar e, depois do commit do INSERT, arquivar e remover a participação.
+# Corrida 1: a RPC de inclusão obtém evento e integrante primeiro. A aprovação
+# deve esperar e, depois do commit, arquivar e remover a participação.
 REQUEST_A="$(new_request 2027-01-10 2027-01-16)"
 (
   psql -X -v ON_ERROR_STOP=1 <<SQL
 begin;
-insert into public.assignments(event_id,member_id,role_id)
-values ('$EVENT_A','$MEMBER_C_ID','$ROLE_ID');
+select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
+select public.admin_add_event_assignment('$EVENT_A','$MEMBER_C_ID','$ROLE_ID');
 select pg_sleep(1.5);
 commit;
 SQL
@@ -53,8 +53,8 @@ SQL
 wait "$INSERT_PID"
 assert_counts "$EVENT_A" 1 0
 
-# Corrida 2: aprovação segura o lock primeiro. O INSERT deve esperar e falhar
-# ao continuar, porque a ausência já estará aprovada.
+# Corrida 2: aprovação segura o lock do integrante primeiro. A RPC de inclusão
+# deve esperar e falhar ao continuar, porque a ausência já estará aprovada.
 REQUEST_B="$(new_request 2027-01-20 2027-01-22)"
 (
   psql -X -v ON_ERROR_STOP=1 <<SQL
@@ -69,15 +69,15 @@ SQL
 APPROVAL_PID=$!
 sleep 0.25
 if psql -X -v ON_ERROR_STOP=1 <<SQL
-insert into public.assignments(event_id,member_id,role_id)
-values ('$EVENT_B','$MEMBER_C_ID','$ROLE_ID');
+select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
+select public.admin_add_event_assignment('$EVENT_B','$MEMBER_C_ID','$ROLE_ID');
 SQL
 then
-  echo "INSERT concorrente foi aceito após a aprovação; esperado bloqueio." >&2
+  echo "RPC de inclusão concorrente foi aceita após a aprovação; esperado bloqueio." >&2
   wait "$APPROVAL_PID"
   exit 1
 else
-  echo "INSERT concorrente bloqueado como esperado."
+  echo "RPC de inclusão concorrente bloqueada como esperado."
 fi
 wait "$APPROVAL_PID"
 assert_counts "$EVENT_B" 0 0
