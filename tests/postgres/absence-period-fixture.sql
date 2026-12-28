@@ -2,6 +2,7 @@
 create extension if not exists pgcrypto;
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin;
 create schema auth;
 create table auth.users (id uuid primary key);
 create or replace function auth.uid()
