@@ -25,7 +25,8 @@ function extractFunction(name) {
 const functions = [
   "isValidAbsenceDate",
   "isMemberUnavailableOnDate",
-  "getAvailableMembersForDate"
+  "getAvailableMembersForDate",
+  "validateAssignmentsAgainstAbsence"
 ].map(extractFunction).join("\n");
 
 const context = {};
@@ -89,7 +90,7 @@ test("aceita ano bissexto e rejeita datas inexistentes", () => {
 
 test("dados ausentes ou malformados não bloqueiam indevidamente", () => {
   assert.equal(context.isMemberUnavailableOnDate("", "2027-01-15", approved), false);
-  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", null), false);
+  assert.throws(() => context.isMemberUnavailableOnDate(memberId, "2027-01-15", null), /não foi carregada/);
   assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", [null, {}]), false);
   assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", [{
     ...approved[0], start_date: "2027-02-30"
@@ -148,4 +149,53 @@ test("períodos pendentes ou recusados não bloqueiam integrantes", () => {
     );
     assert.deepEqual(Array.from(result, member => member.id), [memberId]);
   }
+});
+
+test("falha de forma segura quando a lista de ausências não foi carregada", () => {
+  assert.throws(
+    () => context.getAvailableMembersForDate(
+      [{ id: memberId, status: "Ativo", roles: ["Guitarra"] }],
+      "Guitarra",
+      "2027-01-15",
+      null
+    ),
+    /não foi carregada/
+  );
+  assert.deepEqual(
+    context.getAvailableMembersForDate(
+      [{ id: memberId, status: "Ativo", roles: ["Guitarra"] }],
+      "Guitarra",
+      "2027-01-15",
+      []
+    ).map(member => member.id),
+    [memberId]
+  );
+});
+
+test("valida cada atribuição pela data específica do evento", () => {
+  const assignments = [
+    { memberId, date: "2027-01-09" },
+    { memberId, date: "2027-01-11" }
+  ];
+  assert.equal(context.validateAssignmentsAgainstAbsence(assignments, approved).valid, false);
+
+  const sundayAndThursday = [
+    { memberId, date: "2027-01-10" },
+    { memberId, date: "2027-01-14" }
+  ];
+  const result = context.validateAssignmentsAgainstAbsence(sundayAndThursday, approved);
+  assert.equal(result.valid, false);
+  assert.equal(result.assignment.date, "2027-01-10");
+
+  const outsidePeriod = [
+    { memberId, date: "2027-01-09" },
+    { memberId, date: "2027-01-21" }
+  ];
+  assert.equal(context.validateAssignmentsAgainstAbsence(outsidePeriod, approved).valid, true);
+});
+
+test("não aprova validação quando faltam atribuições ou períodos", () => {
+  assert.equal(context.validateAssignmentsAgainstAbsence(null, []).valid, false);
+  assert.equal(context.validateAssignmentsAgainstAbsence([], null).valid, false);
+  assert.equal(context.validateAssignmentsAgainstAbsence([{}], []).valid, false);
 });
