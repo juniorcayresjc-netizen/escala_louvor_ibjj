@@ -81,6 +81,7 @@ values ('40000000-0000-4000-8000-000000000001',
 -- Períodos aprovados sobrepostos para o mesmo integrante são recusados.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
 select public.create_absence_period_request('2027-01-12','2027-01-18','Sobreposição') as overlap_request_id \gset
+select set_config('test.overlap_request_id', :'overlap_request_id', false);
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
 do $$
 declare blocked boolean := false;
