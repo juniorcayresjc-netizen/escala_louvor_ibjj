@@ -420,6 +420,7 @@ function renderMemberSchedule(){
       '</article>';
   }).join("") : '<div class="empty">Você não tem próximas escalas no momento.</div>';
   renderMemberRequests();
+  renderMemberAbsencePeriodRequests();
 }
 
 async function loadApprovedAbsencePeriods(){
@@ -837,6 +838,22 @@ async function loadMemberRequests(){
   return data || [];
 }
 
+async function renderMemberAbsencePeriodRequests(){
+  const target=$("member-absence-period-requests");
+  if(!target||currentUserRole!=="member")return;
+  const {data,error}=await window.supabaseClient.from("absence_period_requests")
+    .select("id,start_date,end_date,reason,status,admin_response,created_at")
+    .order("created_at",{ascending:false});
+  if(error){target.innerHTML='<p class="muted">Não foi possível carregar seus pedidos de ausência: '+esc(error.message)+'</p>';return;}
+  const labels={pending:"Aguardando administração",approved:"Aprovada",rejected:"Recusada"};
+  target.innerHTML=data?.length?data.map(request=>
+    '<article class="request-item"><div class="request-heading"><strong>'+dateLabel(request.start_date)+' a '+dateLabel(request.end_date)+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"?"red":"")+'">'+esc(labels[request.status]||request.status)+'</span></div>'+
+    (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':'')+
+    (request.admin_response?'<p><strong>Resposta da administração:</strong> '+esc(request.admin_response)+'</p>':'')+
+    '<small>Enviado em '+new Date(request.created_at).toLocaleString("pt-BR")+'</small></article>'
+  ).join(""):'<div class="empty">Você ainda não solicitou ausência prolongada.</div>';
+}
+
 function requestStatusLabel(status){
   return ({
     pending:"Pendente para administração",
@@ -1074,6 +1091,34 @@ async function reviewMemberRequest(requestId,status){
       :"Solicitação aprovada. A função foi transferida para o substituto.");
   }
 }
+
+$("absence-period-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(currentUserRole!=="member"||!currentMemberId){alert("Somente integrantes vinculados podem solicitar ausência prolongada.");return;}
+  const start=$("absence-period-start").value;
+  const end=$("absence-period-end").value;
+  const reason=$("absence-period-reason").value.trim();
+  if(!isValidAbsenceDate(start)||!isValidAbsenceDate(end)||start>end){
+    alert("Informe um período válido, com início até o término.");
+    return;
+  }
+  if(reason.length>1000){alert("O motivo deve ter no máximo 1.000 caracteres.");return;}
+  const button=$("absence-period-submit");
+  button.disabled=true;
+  try{
+    const {error}=await window.supabaseClient.rpc("create_absence_period_request",{
+      p_start_date:start,p_end_date:end,p_reason:reason||null
+    });
+    if(error)throw error;
+    $("absence-period-form").reset();
+    await renderMemberAbsencePeriodRequests();
+    alert("Solicitação de ausência prolongada enviada. Ela ficará pendente até a análise de um administrador.");
+  }catch(error){
+    alert("Não foi possível enviar a solicitação: "+error.message);
+  }finally{
+    button.disabled=false;
+  }
+});
 
 // NAVEGAÇÃO
 
