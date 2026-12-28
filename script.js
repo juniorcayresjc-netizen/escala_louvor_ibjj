@@ -779,7 +779,7 @@ async function refreshMemberScheduleRequests(){
 async function loadMemberRequests(){
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
-    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at")
+    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)")
     .is("deleted_at", null)
     .order("created_at", {ascending:false});
   if(error) throw error;
@@ -863,12 +863,13 @@ function renderMemberRequests(){
       }
       const requesterAssignment = event?.assignments?.find(item => item.memberId === request.member_id);
       const requesterName = requesterAssignment?.memberName || "Nome do solicitante não disponível";
-      const eventDate = event?.date || request.event_snapshot_date;
+      const eventDetails = request.event || null;
+      const eventDate = event?.date || eventDetails?.event_date || request.event_snapshot_date;
       const eventDateLabel = eventDate
         ? new Date(eventDate + "T00:00:00").toLocaleDateString("pt-BR", {weekday:"long",day:"2-digit",month:"long",year:"numeric"})
         : "Data não informada";
-      const eventTime = (event?.time || request.event_snapshot_time || "").slice(0,5);
-      const eventName = event?.name || request.event_snapshot_name || "Evento";
+      const eventTime = (event?.time || eventDetails?.event_time || request.event_snapshot_time || "").slice(0,5);
+      const eventName = event?.name || eventDetails?.name || request.event_snapshot_name || "Evento";
       const approvedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "approved";
       const requestDetails = isReplacement && request.request_type === "swap" && ["awaiting_substitute","pending"].includes(request.status)
         ? '<p><strong>Você foi escolhido como substituto.</strong></p>' +
