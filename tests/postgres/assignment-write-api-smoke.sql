@@ -76,6 +76,129 @@ begin
   if not blocked then raise exception 'Duas funções para o mesmo integrante foram aceitas.'; end if;
 end $$;
 
+-- A montagem manual inclui Jairo e Tiane juntos numa única operação.
+select public.admin_add_event_assignment(
+  '40000000-0000-4000-8000-000000000003',
+  '20000000-0000-4000-8000-000000000005',
+  '30000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000002'
+) as pair_assignment_id \gset
+select set_config('test.pair_assignment_id', :'pair_assignment_id', false);
+
+do $
+begin
+  if (select count(*) from public.assignments
+      where event_id='40000000-0000-4000-8000-000000000003'
+        and member_id in ('20000000-0000-4000-8000-000000000005',
+                          '20000000-0000-4000-8000-000000000006'))<>2 then
+    raise exception 'A inclusão manual não escalou Jairo e Tiane juntos.';
+  end if;
+end $;
+
+-- Uma troca individual não pode separar o par sem ausência aprovada.
+insert into public.absence_swap_requests(
+  user_id,member_id,event_id,request_type,status,replacement_member_id,replacement_response
+) values (
+  '10000000-0000-4000-8000-000000000005',
+  '20000000-0000-4000-8000-000000000005',
+  '40000000-0000-4000-8000-000000000003',
+  'swap','pending','20000000-0000-4000-8000-000000000003','accepted'
+) returning id as pair_swap_id \gset
+select set_config('test.pair_swap_id', :'pair_swap_id', false);
+
+do $
+declare blocked boolean:=false;
+begin
+  begin
+    perform public.admin_review_member_request(
+      current_setting('test.pair_swap_id')::uuid,'approved','Tentativa de separar o par');
+  exception when raise_exception then
+    if sqlerrm like 'Jairo e Tiane devem permanecer juntos%' then blocked:=true;
+    else raise; end if;
+  end;
+  if not blocked then raise exception 'A troca individual do par foi aprovada sem ausência.'; end if;
+  if (select status from public.absence_swap_requests
+      where id=current_setting('test.pair_swap_id')::uuid)<>'pending' then
+    raise exception 'A recusa da troca do par alterou o status do pedido.';
+  end if;
+end $;
+
+-- Remover um dos dois remove o par inteiro enquanto ambos estão disponíveis.
+select public.admin_remove_event_assignment(current_setting('test.pair_assignment_id')::uuid);
+do $
+begin
+  if exists(select 1 from public.assignments
+    where event_id='40000000-0000-4000-8000-000000000003'
+      and member_id in ('20000000-0000-4000-8000-000000000005',
+                        '20000000-0000-4000-8000-000000000006')) then
+    raise exception 'A remoção manual deixou apenas um integrante do par.';
+  end if;
+end $;
+
+-- Com ausência aprovada de Jairo, Tiane pode ser escalada sozinha.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',false);
+select public.create_absence_period_request('2027-01-10','2027-01-30','Teste de ausência aprovada') as jairo_absence_id \gset
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+select public.review_absence_period_request(:'jairo_absence_id'::uuid,'approved','Aprovada para teste');
+
+select public.admin_add_event_assignment(
+  '40000000-0000-4000-8000-000000000003',
+  '20000000-0000-4000-8000-000000000006',
+  '30000000-0000-4000-8000-000000000002',
+  null
+) as tiane_assignment_id \gset
+select set_config('test.tiane_assignment_id', :'tiane_assignment_id', false);
+
+do $
+begin
+  if (select count(*) from public.assignments
+      where event_id='40000000-0000-4000-8000-000000000003')<>1
+     or not exists(select 1 from public.assignments
+       where event_id='40000000-0000-4000-8000-000000000003'
+         and member_id='20000000-0000-4000-8000-000000000006') then
+    raise exception 'Tiane não foi escalada sozinha durante a ausência aprovada de Jairo.';
+  end if;
+end $;
+
+-- A troca do integrante disponível é permitida enquanto o outro está ausente.
+insert into public.absence_swap_requests(
+  user_id,member_id,event_id,request_type,status,replacement_member_id,replacement_response
+) values (
+  '10000000-0000-4000-8000-000000000006',
+  '20000000-0000-4000-8000-000000000006',
+  '40000000-0000-4000-8000-000000000003',
+  'swap','pending','20000000-0000-4000-8000-000000000003','accepted'
+) returning id as tiane_swap_id \gset
+select public.admin_review_member_request(:'tiane_swap_id'::uuid,'approved','Troca durante ausência aprovada');
+select public.admin_remove_event_assignment(current_setting('test.tiane_assignment_id')::uuid);
+
+-- Após o período aprovado, o par volta a ser obrigatório no lote.
+do $
+declare payload jsonb; result jsonb; blocked boolean:=false; event_id uuid;
+begin
+  payload:=jsonb_build_array(jsonb_build_object(
+    'client_ref','pair-missing',
+    'name','Lote sem par',
+    'event_type','Culto',
+    'event_date','2027-02-01',
+    'event_time','19:00',
+    'assignments',jsonb_build_array(
+      jsonb_build_object('member_id','20000000-0000-4000-8000-000000000005','role_id','30000000-0000-4000-8000-000000000001'),
+      jsonb_build_object('member_id','20000000-0000-4000-8000-000000000003','role_id','30000000-0000-4000-8000-000000000001')
+    )
+  ));
+  begin
+    result:=public.admin_create_schedules_batch('50000000-0000-4000-8000-000000000009',payload);
+  exception when raise_exception then
+    if sqlerrm like 'Jairo e Tiane devem estar escalados juntos%' then blocked:=true;
+    else raise; end if;
+  end;
+  if not blocked then raise exception 'O lote permitiu escalar Jairo sem Tiane após o fim da ausência.'; end if;
+  if exists(select 1 from public.events where name='Lote sem par') then
+    raise exception 'O lote inválido não foi revertido.';
+  end if;
+end $;
+
 -- A RPC de atualização também respeita o bloqueio de ausência aprovado.
 do $$
 declare blocked boolean := false;
