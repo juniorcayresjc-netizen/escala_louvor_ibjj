@@ -5,9 +5,9 @@ on:
     branches:
       - desenvolvimento/usuarios-acessos
     paths:
-      - "supabase/migrations/202612280001_absence_periods_draft.sql"
-      - "supabase/migrations/202612280002_assignment_write_api_draft.sql"
-      - "supabase/migrations/202612280003_revoke_direct_event_assignment_writes_draft.sql"
+      - "supabase/drafts/202612280001_absence_periods_draft.sql"
+      - "supabase/drafts/202612280002_assignment_write_api_draft.sql"
+      - "supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql"
       - "tests/postgres/assignment-write-api-privileges.sql"
       - "tests/postgres/assignment-write-api-smoke.sql"
       - "tests/postgres/**"
@@ -48,13 +48,13 @@ jobs:
       - name: Preparar esquema descartável
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-fixture.sql
       - name: Aplicar migration somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612280001_absence_periods_draft.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202612280001_absence_periods_draft.sql
       - name: Testar regras e preservação histórica
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-smoke.sql
       - name: Aplicar API centralizada somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612280002_assignment_write_api_draft.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202612280002_assignment_write_api_draft.sql
       - name: Restringir escrita direta somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612280003_revoke_direct_event_assignment_writes_draft.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql
       - name: Testar privilégios da API centralizada
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/assignment-write-api-privileges.sql
       - name: Testar API centralizada de escrita
