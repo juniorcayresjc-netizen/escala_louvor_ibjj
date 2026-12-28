@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 
 -- Funções privilegiadas devem ter owner conhecido e search_path vazio.
-do $
+do $block$
 begin
   if exists (
     select 1
@@ -24,7 +24,7 @@ begin
   ) then
     raise exception 'Uma RPC central não está SECURITY DEFINER, com owner postgres e search_path vazio.';
   end if;
-end $;
+end $block$;
 
 -- O papel authenticated mantém leitura, mas não escrita direta.
 do $$
