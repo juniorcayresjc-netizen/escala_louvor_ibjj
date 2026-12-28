@@ -658,14 +658,28 @@ async function deleteEventFromCloud(id){
 }
 
 async function saveAssignmentToCloud(event,member,role){
-  const roleResult=await window.supabaseClient.from("roles")
-    .select("id").eq("name",role).single();
+  const client=window.supabaseClient;
+  const roleResult=await client.from("roles").select("id").eq("name",role).single();
   if(roleResult.error)throw roleResult.error;
 
-  const {data,error}=await window.supabaseClient.rpc("admin_add_event_assignment",{
+  let partnerRoleId=null;
+  const memberName=String(member.name||"").trim().toLocaleLowerCase("pt-BR");
+  if(memberName==="jairo"||memberName==="tiane"){
+    const partnerName=memberName==="jairo"?"tiane":"jairo";
+    const partner=db.members.find(item=>String(item.name||"").trim().toLocaleLowerCase("pt-BR")===partnerName);
+    const partnerRole=partner?.roles?.[0];
+    if(partnerRole){
+      const partnerRoleResult=await client.from("roles").select("id").eq("name",partnerRole).single();
+      if(partnerRoleResult.error)throw partnerRoleResult.error;
+      partnerRoleId=partnerRoleResult.data.id;
+    }
+  }
+
+  const {data,error}=await client.rpc("admin_add_event_assignment",{
     p_event_id:event.id,
     p_member_id:member.id,
-    p_role_id:roleResult.data.id
+    p_role_id:roleResult.data.id,
+    p_partner_role_id:partnerRoleId
   });
   if(error)throw error;
   if(!isCloudUuid(data))throw new Error("O banco não retornou o identificador da participação.");
@@ -2027,8 +2041,8 @@ $("assign-form").addEventListener("submit",async event=>{
   if(conflict&&!confirm(member.name+" já está escalado em "+conflict.name+" no mesmo horário. Deseja continuar?"))return;
   try{
     if(!cloudDirectoryReady||!isCloudUuid(item.id)) throw new Error("A conexão com o banco ainda não está pronta.");
-    const assignmentId=await saveAssignmentToCloud(item,member,role);
-    item.assignments.push({id:assignmentId,memberId:member.id,memberName:member.name,role});
+    await saveAssignmentToCloud(item,member,role);
+    await loadCloudEvents();
     saveDB();
     renderAssignments();
     populateAssignmentMembers();
@@ -2057,9 +2071,10 @@ async function removeAssignment(id){
   if(!item)return;
   try{
     await deleteAssignmentFromCloud(id);
-    item.assignments=item.assignments.filter(a=>a.id!==id);
+    await loadCloudEvents();
     saveDB();
     renderAssignments();
+    populateAssignmentMembers();
   }catch(error){
     console.error("Erro ao remover designação:",error);
     alert("Não foi possível remover a designação do banco: "+error.message);
