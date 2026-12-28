@@ -1547,6 +1547,83 @@ function generateAutomaticSchedules(event){
   }
   return result;
 }
+
+function validateAutomaticScheduleRules(events,absencePeriods,members){
+  if(!Array.isArray(events)||!Array.isArray(absencePeriods)||!Array.isArray(members)){
+    return {valid:false,reason:"Não foi possível validar as regras da escala: dados ausentes."};
+  }
+  const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase();
+  const jairo=members.find(member=>normalizeName(member.name)==="jairo");
+  const tiane=members.find(member=>normalizeName(member.name)==="tiane");
+  if(!jairo||!tiane)return {valid:false,reason:"Não foi possível localizar Jairo e Tiane para validar a regra de escala conjunta."};
+  const absenceCheck=validateEventsAgainstAbsence(events,absencePeriods);
+  if(!absenceCheck.valid)return absenceCheck;
+  const byDate=new Map();
+  for(const event of events){
+    if(!event||!isValidAbsenceDate(event.date)||!Array.isArray(event.assignments)){
+      return {valid:false,reason:"Há uma escala com data ou participações inválidas."};
+    }
+    if(byDate.has(event.date))return {valid:false,reason:"Há mais de uma escala para a data "+event.date+"."};
+    byDate.set(event.date,event);
+    const assignedIds=new Set(event.assignments.map(item=>item.memberId));
+    const jairoAbsent=isMemberUnavailableOnDate(jairo.id,event.date,absencePeriods);
+    const tianeAbsent=isMemberUnavailableOnDate(tiane.id,event.date,absencePeriods);
+    if(jairoAbsent&&assignedIds.has(jairo.id))return {valid:false,reason:"Jairo está em ausência aprovada em "+event.date+" e não pode ser escalado."};
+    if(tianeAbsent&&assignedIds.has(tiane.id))return {valid:false,reason:"Tiane está em ausência aprovada em "+event.date+" e não pode ser escalada."};
+    if(!jairoAbsent&&!tianeAbsent&&assignedIds.has(jairo.id)!==assignedIds.has(tiane.id)){
+      return {valid:false,reason:"Jairo e Tiane devem permanecer juntos na escala de "+event.date+"."};
+    }
+    if(jairoAbsent&&!tianeAbsent&&!assignedIds.has(tiane.id)){
+      return {valid:false,reason:"Tiane deve permanecer escalada durante a ausência aprovada de Jairo em "+event.date+"."};
+    }
+    if(tianeAbsent&&!jairoAbsent&&!assignedIds.has(jairo.id)){
+      return {valid:false,reason:"Jairo deve permanecer escalado durante a ausência aprovada de Tiane em "+event.date+"."};
+    }
+    if(jairoAbsent&&tianeAbsent&&(assignedIds.has(jairo.id)||assignedIds.has(tiane.id))){
+      return {valid:false,reason:"Jairo e Tiane estão indisponíveis em "+event.date+"."};
+    }
+  }
+  for(const event of events){
+    const date=new Date(event.date+"T00:00:00Z");
+    if(date.getUTCDay()!==4)continue;
+    date.setUTCDate(date.getUTCDate()-4);
+    const sundayDate=date.toISOString().slice(0,10);
+    const sunday=byDate.get(sundayDate);
+    if(!sunday)continue;
+    const signature=item=>(item.assignments||[]).map(a=>String(a.memberId)+"|"+String(a.role)).sort();
+    if(JSON.stringify(signature(event))!==JSON.stringify(signature(sunday))){
+      return {valid:false,reason:"A equipe de quinta-feira deve ser idêntica à equipe de domingo da mesma semana ("+sundayDate+")."};
+    }
+  }
+  return {valid:true,reason:""};
+}
+
+function syncPairedThursdayAssignments(events,changedEventIndex){
+  if(!Array.isArray(events)||!Number.isInteger(changedEventIndex))return false;
+  const changed=events[changedEventIndex];
+  if(!changed||!isValidAbsenceDate(changed.date))return false;
+  const date=new Date(changed.date+"T00:00:00Z");
+  const weekday=date.getUTCDay();
+  let sundayDate;
+  let thursdayDate;
+  if(weekday===0){
+    sundayDate=changed.date;
+    date.setUTCDate(date.getUTCDate()+4);
+    thursdayDate=date.toISOString().slice(0,10);
+  }else if(weekday===4){
+    thursdayDate=changed.date;
+    date.setUTCDate(date.getUTCDate()-4);
+    sundayDate=date.toISOString().slice(0,10);
+  }else{
+    return false;
+  }
+  const sunday=events.find(item=>item.date===sundayDate);
+  const thursday=events.find(item=>item.date===thursdayDate);
+  if(!sunday||!thursday)return false;
+  thursday.assignments=(sunday.assignments||[]).map(assignment=>({...assignment,id:""}));
+  return true;
+}
+
 function renderAutomaticPreview(){
   $("auto-preview-summary").textContent=automaticPreview.length+" escala(s) gerada(s). Confira e, se necessário, altere os integrantes antes de salvar.";
   $("auto-preview-list").innerHTML=automaticPreview.map((item,eventIndex)=>`
@@ -1605,10 +1682,25 @@ $("auto-schedule-form").addEventListener("submit",async event=>{
 $("auto-preview-list").addEventListener("change",event=>{
   const select=event.target.closest("[data-auto-event]");
   if(!select)return;
-  const item=automaticPreview[Number(select.dataset.autoEvent)];
+  const eventIndex=Number(select.dataset.autoEvent);
+  const item=automaticPreview[eventIndex];
   const assignment=item?.assignments[Number(select.dataset.autoAssignment)];
   const member=db.members.find(m=>m.id===select.value);
-  if(assignment&&member){assignment.memberId=member.id;assignment.memberName=member.name;}
+  if(!assignment||!member)return;
+  const previous=automaticPreview.map(schedule=>({
+    ...schedule,assignments:(schedule.assignments||[]).map(row=>({...row}))
+  }));
+  assignment.memberId=member.id;
+  assignment.memberName=member.name;
+  syncPairedThursdayAssignments(automaticPreview,eventIndex);
+  const validation=validateAutomaticScheduleRules(automaticPreview,[],db.members);
+  if(!validation.valid){
+    automaticPreview=previous;
+    renderAutomaticPreview();
+    alert(validation.reason);
+    return;
+  }
+  renderAutomaticPreview();
 });
 $("auto-save").addEventListener("click",async()=>{
   if(!automaticPreview.length)return;
@@ -1621,6 +1713,8 @@ $("auto-save").addEventListener("click",async()=>{
   const client=window.supabaseClient;
   let createdEventIds=[];
   try{
+    const scheduleValidation=validateAutomaticScheduleRules(automaticPreview,[],db.members);
+    if(!scheduleValidation.valid)throw new Error(scheduleValidation.reason);
     // Valida integrantes e funções localmente para evitar consultas repetidas
     // a cada participação da escala.
     const roleResult=await client.from("roles").select("id,name");
