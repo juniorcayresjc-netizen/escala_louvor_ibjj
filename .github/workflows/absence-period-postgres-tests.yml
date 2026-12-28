@@ -1,0 +1,45 @@
+name: Testes PostgreSQL de ausência prolongada
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "supabase/migrations/202612280001_absence_periods_draft.sql"
+      - "tests/postgres/**"
+      - ".github/workflows/absence-period-postgres-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-absence-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Instalar cliente PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Preparar esquema descartável
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-fixture.sql
+      - name: Aplicar migration somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612280001_absence_periods_draft.sql
+      - name: Testar regras e preservação histórica
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-smoke.sql
+      - name: Testar concorrência entre aprovação e atribuição
+        run: bash tests/postgres/absence-period-concurrency.sh
