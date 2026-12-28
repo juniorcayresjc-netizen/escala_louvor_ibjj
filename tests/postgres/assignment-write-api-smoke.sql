@@ -17,6 +17,7 @@ end $$;
 select public.admin_upsert_event(
   null,'Evento criado por RPC','Culto','2027-01-26','19:30','Salão','Criado no teste'
 ) as rpc_event_id \gset
+select set_config('test.rpc_event_id', :'rpc_event_id', false);
 select public.admin_upsert_event(
   :'rpc_event_id'::uuid,'Evento atualizado por RPC','Culto especial',
   '2027-01-27','20:00','Salão principal','Atualizado no teste'
@@ -38,6 +39,7 @@ select public.admin_add_event_assignment(
   '20000000-0000-4000-8000-000000000001',
   '30000000-0000-4000-8000-000000000001'
 ) as assignment_id \gset
+select set_config('test.assignment_id', :'assignment_id', false);
 
 -- A mesma inclusão é idempotente e devolve o mesmo ID.
 do $$
@@ -95,13 +97,14 @@ insert into public.absence_swap_requests(
   '40000000-0000-4000-8000-000000000002',
   'swap','pending','20000000-0000-4000-8000-000000000004','accepted'
 ) returning id as failed_swap_id \gset
+select set_config('test.failed_swap_id', :'failed_swap_id', false);
 
 do $$
 declare blocked boolean := false;
 begin
   begin
     perform public.admin_review_member_request(
-      :'failed_swap_id'::uuid,'approved','Tentativa com função incompatível');
+      current_setting('test.failed_swap_id')::uuid,'approved','Tentativa com função incompatível');
   exception when raise_exception then
     if sqlerrm like 'O substituto não possui vínculo%' then blocked:=true;
     else raise; end if;
@@ -126,6 +129,7 @@ insert into public.absence_swap_requests(
   '40000000-0000-4000-8000-000000000002',
   'swap','pending','20000000-0000-4000-8000-000000000002','accepted'
 ) returning id as valid_swap_id \gset
+select set_config('test.valid_swap_id', :'valid_swap_id', false);
 
 select public.admin_review_member_request(
   :'valid_swap_id'::uuid,'approved','Troca aprovada pelo teste'
