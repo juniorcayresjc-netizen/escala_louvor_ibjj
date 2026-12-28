@@ -348,6 +348,10 @@ declare
   v_role_id uuid;
   v_member_status text;
   v_assignment_count integer;
+  v_original_name text;
+  v_replacement_name text;
+  v_original_partner_id uuid;
+  v_replacement_partner_id uuid;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -390,8 +394,45 @@ begin
     raise exception 'Esta solicitação não pode ser aprovada neste estado.';
   end if;
 
+  select m.name into v_original_name
+  from public.members m where m.id=v_request.member_id;
+  if lower(trim(v_original_name))='jairo' then
+    select m.id into v_original_partner_id from public.members m
+    where lower(trim(m.name))='tiane' order by m.id limit 1;
+    if v_original_partner_id is null then
+      raise exception 'Não foi possível localizar Tiane para validar a regra conjunta.';
+    end if;
+  elsif lower(trim(v_original_name))='tiane' then
+    select m.id into v_original_partner_id from public.members m
+    where lower(trim(m.name))='jairo' order by m.id limit 1;
+    if v_original_partner_id is null then
+      raise exception 'Não foi possível localizar Jairo para validar a regra conjunta.';
+    end if;
+  end if;
+
+  if v_request.replacement_member_id is not null then
+    select m.name into v_replacement_name
+    from public.members m where m.id=v_request.replacement_member_id;
+    if lower(trim(v_replacement_name))='jairo' then
+      select m.id into v_replacement_partner_id from public.members m
+      where lower(trim(m.name))='tiane' order by m.id limit 1;
+      if v_replacement_partner_id is null then
+        raise exception 'Não foi possível localizar Tiane para validar a regra conjunta.';
+      end if;
+    elsif lower(trim(v_replacement_name))='tiane' then
+      select m.id into v_replacement_partner_id from public.members m
+      where lower(trim(m.name))='jairo' order by m.id limit 1;
+      if v_replacement_partner_id is null then
+        raise exception 'Não foi possível localizar Jairo para validar a regra conjunta.';
+      end if;
+    end if;
+  end if;
+
   perform 1 from public.members m
-  where m.id in (v_request.member_id,v_request.replacement_member_id)
+  where m.id in (
+    v_request.member_id,v_request.replacement_member_id,
+    v_original_partner_id,v_replacement_partner_id
+  )
   order by m.id
   for update;
 
@@ -401,6 +442,22 @@ begin
        or v_request.event_id is null
        or v_request.replacement_member_id is null then
       raise exception 'A troca ainda não foi aceita pelo substituto.';
+    end if;
+
+    if v_original_partner_id is not null and not exists (
+      select 1 from public.absence_period_requests apr
+      where apr.member_id=v_original_partner_id and apr.status='approved'
+        and v_event_date between apr.start_date and apr.end_date
+    ) then
+      raise exception 'Jairo e Tiane devem permanecer juntos; a troca individual só pode ser aprovada durante ausência aprovada do outro.';
+    end if;
+
+    if v_replacement_partner_id is not null and not exists (
+      select 1 from public.absence_period_requests apr
+      where apr.member_id=v_replacement_partner_id and apr.status='approved'
+        and v_event_date between apr.start_date and apr.end_date
+    ) then
+      raise exception 'O substituto é Jairo ou Tiane; a troca individual só pode ser aprovada durante ausência aprovada do outro.';
     end if;
 
     select count(*) into v_assignment_count
