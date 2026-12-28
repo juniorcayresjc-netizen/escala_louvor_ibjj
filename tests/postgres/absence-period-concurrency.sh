@@ -39,7 +39,7 @@ REQUEST_A="$(new_request 2027-01-10 2027-01-16)"
   psql -X -v ON_ERROR_STOP=1 <<SQL
 begin;
 select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
-select public.admin_add_event_assignment('$EVENT_A','$MEMBER_C_ID','$ROLE_ID');
+select public.admin_add_event_assignment('$EVENT_A','$MEMBER_C_ID','$ROLE_ID',null);
 select pg_sleep(1.5);
 commit;
 SQL
@@ -70,7 +70,7 @@ APPROVAL_PID=$!
 sleep 0.25
 if psql -X -v ON_ERROR_STOP=1 <<SQL
 select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
-select public.admin_add_event_assignment('$EVENT_B','$MEMBER_C_ID','$ROLE_ID');
+select public.admin_add_event_assignment('$EVENT_B','$MEMBER_C_ID','$ROLE_ID',null);
 SQL
 then
   echo "RPC de inclusão concorrente foi aceita após a aprovação; esperado bloqueio." >&2
