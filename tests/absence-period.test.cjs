@@ -111,3 +111,41 @@ test("não inclui membro sem lista válida de funções", () => {
   assert.deepEqual(Array.from(result, member => member.id), ["member-3"]);
 });
 
+test("reconhece períodos sobrepostos e mantém os limites inclusivos", () => {
+  const periods = [{
+    member_id: memberId,
+    start_date: "2027-01-12",
+    end_date: "2027-01-18",
+    status: "approved"
+  }];
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-11", periods), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-12", periods), true);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-15", periods), true);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-18", periods), true);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-01-19", periods), false);
+});
+
+test("não altera os dados recebidos ao calcular disponibilidade", () => {
+  const members = [
+    { id: "member-1", status: "Ativo", roles: ["Guitarra"] },
+    { id: "member-2", status: "Ativo", roles: ["Guitarra"] }
+  ];
+  const original = JSON.stringify(members);
+  context.getAvailableMembersForDate(members, "Guitarra", "2027-01-15", approved);
+  assert.equal(JSON.stringify(members), original);
+});
+
+test("períodos pendentes ou recusados não bloqueiam integrantes", () => {
+  const members = [
+    { id: memberId, status: "Ativo", roles: ["Guitarra"] }
+  ];
+  for (const status of ["pending", "rejected", "cancelled"]) {
+    const result = context.getAvailableMembersForDate(
+      members,
+      "Guitarra",
+      "2027-01-15",
+      [{ ...approved[0], status }]
+    );
+    assert.deepEqual(Array.from(result, member => member.id), [memberId]);
+  }
+});
