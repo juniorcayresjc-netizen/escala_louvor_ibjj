@@ -868,7 +868,7 @@ function renderMemberRequests(){
         ? new Date(eventDate + "T00:00:00").toLocaleDateString("pt-BR", {weekday:"long",day:"2-digit",month:"long",year:"numeric"})
         : "Data não informada";
       const eventTime = (event?.time || request.event_snapshot_time || "").slice(0,5);
-      const requestDetails = isReplacement && request.request_type === "swap"
+      const requestDetails = isReplacement && request.request_type === "swap" && ["awaiting_substitute","pending"].includes(request.status)
         ? '<p><strong>Você foi escolhido como substituto.</strong></p>' +
           '<p><strong>Solicitante:</strong> ' + esc(requesterName) + '</p>' +
           '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
