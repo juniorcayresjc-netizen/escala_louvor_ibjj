@@ -228,3 +228,28 @@ test("aceita escala sem participações quando os dados estão completos", () =>
   ], []);
   assert.equal(result.valid, true);
 });
+
+
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+
+test("integrante envia ausência prolongada pela RPC autenticada, sem gravar member_id no cliente", () => {
+  assert.match(html, /id="absence-period-form"/);
+  assert.match(html, /id="absence-period-start"/);
+  assert.match(html, /id="absence-period-end"/);
+  assert.match(source, /rpc\(["']create_absence_period_request["']/);
+  assert.doesNotMatch(source, /from\(["']absence_period_requests["']\)\s*\.(?:insert|upsert|update|delete)\b/);
+});
+
+test("admin analisa ausência somente pela RPC transacional", () => {
+  assert.match(html, /id="admin-absence-period-list"/);
+  assert.match(source, /rpc\(["']review_absence_period_request["']/);
+  assert.match(source, /data-action="approve-absence-period"/);
+  assert.match(source, /data-action="reject-absence-period"/);
+  assert.doesNotMatch(source, /from\(["']absence_period_requests["']\)\s*\.(?:insert|upsert|update|delete)\b/);
+});
+
+test("histórico mostra snapshots arquivados com identificação de vaga liberada", () => {
+  assert.match(source, /from\(["']absence_period_assignment_archive["']\)/);
+  assert.match(source, /event_name,event_type,event_date,event_time,event_location,member_name,role_name/);
+  assert.match(source, /Vaga liberada por ausência prolongada/);
+});
