@@ -380,6 +380,7 @@ begin
     raise exception 'Somente um administrador pode excluir escalas.';
   end if;
 
+  perform pg_advisory_xact_lock(hashtextextended(p_event_id::text,0));
   perform 1 from public.events e where e.id=p_event_id for update;
   if not found then return false; end if;
 
