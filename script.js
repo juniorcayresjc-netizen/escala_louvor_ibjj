@@ -635,8 +635,10 @@ async function loadCloudEvents(){
 }
 
 async function saveEventToCloud(event){
+  if(!isCloudUuid(event.id))event.id=createWriteOperationId();
+  if($("event-id"))$("event-id").value=event.id;
   const {data,error}=await window.supabaseClient.rpc("admin_upsert_event",{
-    p_event_id:isCloudUuid(event.id)?event.id:null,
+    p_event_id:event.id,
     p_name:event.name,
     p_event_type:event.type||"Culto",
     p_event_date:event.date,
@@ -1798,7 +1800,8 @@ function openEvent(id=null){
 $("event-form").addEventListener("submit",async event=>{
   event.preventDefault();
   const id=$("event-id").value;
-  const old=db.events.find(e=>e.id===id);
+  const existingIndex=db.events.findIndex(e=>e.id===id);
+  const old=existingIndex>=0?db.events[existingIndex]:null;
   const item={
     id:id||"",
     name:$("event-name").value.trim(),
@@ -1815,11 +1818,11 @@ $("event-form").addEventListener("submit",async event=>{
   try{
     if(!cloudDirectoryReady) throw new Error(cloudDirectoryError||"A conexão com o banco ainda não está pronta.");
     item.id=await saveEventToCloud(item);
-    if(id)db.events=db.events.map(e=>e.id===id?item:e);
+    if(existingIndex>=0)db.events[existingIndex]=item;
     else db.events.push(item);
     closeDialogs();
     saveDB();
-    if(!id)openAssignments(item.id);
+    if(existingIndex<0)openAssignments(item.id);
   }catch(error){
     console.error("Erro ao salvar escala:",error);
     alert("Não foi possível salvar a escala no banco: "+error.message);
