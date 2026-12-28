@@ -136,3 +136,27 @@ Foi ajustado `script.js` para que as funções auxiliares não interpretem uma c
 Os testes em `tests/absence-period.test.cjs` foram ampliados para cobrir lista não carregada, lista vazia carregada, atribuições em datas distintas, e dados incompletos.
 
 **Importante:** esses helpers ainda não estão ligados às telas nem à geração automática. O frontend continua desabilitado para ausência prolongada; o helper não substitui a proteção do banco. A tentativa de executar os testes nesta sessão não foi possível porque o ambiente não conseguiu acessar GitHub pela rede. Não declarar os novos testes aprovados até uma execução real do workflow ou local.
+
+
+## Integração inicial com períodos aprovados — 28/12/2026
+
+Preparada na branch `desenvolvimento/usuarios-acessos`, sem escrita no Supabase:
+
+- O carregamento administrativo consulta `absence_period_requests` e seleciona apenas `member_id`, `start_date`, `end_date` e `status` dos pedidos aprovados.
+- A leitura usa paginação ordenada, evitando o limite padrão de 1.000 linhas do Data API.
+- O carregamento é fail-closed: se a consulta falhar, a lista fica indisponível e o diretório administrativo não é marcado como pronto.
+- A geração automática remove da prévia participantes com ausência aprovada na data exata; as funções removidas são registradas como vagas abertas e informadas na prévia.
+- A edição da prévia e o salvamento validam contra a mesma lista carregada, sem usar array vazio artificial.
+- A montagem manual filtra integrantes indisponíveis pela data do evento e revalida a seleção antes da chamada de gravação.
+- A regra de quinta-feira considera a exceção do par Jairo/Tiane quando uma ausência aprovada cobre uma das duas datas da mesma semana.
+
+Testes adicionais preparados para geração com ausência, ausência somente na quinta, filtro de opções e falha fechada. A execução dos workflows ainda precisa ser conferida para o commit mais recente.
+
+### Ainda pendente
+
+- Abrir/gerenciar pedidos de ausência prolongada na área do integrante e na administração; os formulários continuam desabilitados.
+- Mostrar participações arquivadas no histórico administrativo, com snapshot e marcação de vaga liberada.
+- Validar se consultas e tela de agenda ativa apresentam corretamente eventos sem assignments ativos.
+- Revisar vagas abertas para que o administrador possa preenchê-las diretamente na prévia, se essa interação for desejada.
+- Testar no navegador em ambiente de preview, sem gravar dados reais.
+- Não habilitar o recurso nem publicar até concluir as etapas acima e obter autorização específica para deploy.
