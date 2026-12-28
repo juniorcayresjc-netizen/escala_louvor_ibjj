@@ -968,7 +968,7 @@ async function renderAdminRequests(){
     } else if(request.status === "declined_by_substitute"){
       controls.push('<div class="request-actions"><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Registrar tratativa e encerrar</button></div>');
     }
-    if(["approved","rejected"].includes(request.status) && request.admin_response && !request.deleted_at){
+    if(["approved","rejected"].includes(request.status) && !request.deleted_at){
       controls.push('<button class="btn danger small" data-action="delete-request" data-role="admin" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
     }
     const deletedInfo = request.deleted_at
