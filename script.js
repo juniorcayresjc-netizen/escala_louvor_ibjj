@@ -1552,7 +1552,7 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
   if(!Array.isArray(events)||!Array.isArray(absencePeriods)||!Array.isArray(members)){
     return {valid:false,reason:"Não foi possível validar as regras da escala: dados ausentes."};
   }
-  const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase();
+  const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
   const jairo=members.find(member=>normalizeName(member.name)==="jairo");
   const tiane=members.find(member=>normalizeName(member.name)==="tiane");
   if(!jairo||!tiane)return {valid:false,reason:"Não foi possível localizar Jairo e Tiane para validar a regra de escala conjunta."};
