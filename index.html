@@ -62,24 +62,25 @@
       <div class="user-area"><span class="user" id="user-email">♪ Ministério de Louvor</span><button class="btn secondary small" id="logout-button" type="button">Sair</button></div>
     </header>
 
-    <section id="requests" class="page admin-only">
-      <div class="section-head"><h2>Solicitações de integrantes</h2></div>
-      <article class="card">
-        <p class="muted">Analise pedidos de ausência e troca. Ao aprovar ou recusar, você poderá registrar uma resposta.</p>
-        <div id="admin-requests-list"></div>
-      </article>
-    </section>
+
 
     <section id="my-schedule" class="page" hidden>
+      <article class="card space-top">
+        <h2>Minhas solicitações e respostas</h2>
+        <p class="muted">Acompanhe seus pedidos, responda quando for escolhido como substituto e consulte as tratativas.</p>
+        <div id="member-requests-list"></div>
+      </article>
       <article class="card">
         <h2>Seus próximos compromissos</h2>
         <p class="muted">Aqui você consulta os dias, horários, locais e funções em que está escalado.</p>
         <div id="my-schedule-list"></div>
       </article>
-      <article class="card space-top">
-        <h2>Minhas solicitações e respostas</h2>
-        <p class="muted">Acompanhe seus pedidos, responda quando for escolhido como substituto e consulte as tratativas.</p>
-        <div id="member-requests-list"></div>
+    </section>
+    <section id="requests" class="page admin-only">
+      <div class="section-head"><h2>Solicitações de integrantes</h2></div>
+      <article class="card">
+        <p class="muted">Analise pedidos de ausência e troca. Ao aprovar ou recusar, você poderá registrar uma resposta.</p>
+        <div id="admin-requests-list"></div>
       </article>
     </section>
 
