@@ -1392,7 +1392,7 @@ $("member-form").addEventListener("submit",async event=>{
         alert("Integrante salvo e acesso criado para "+email+". Para definir a senha inicial, o integrante deverá abrir o login, informar esse e-mail e clicar em “Esqueci minha senha”.");
       }catch(accountError){
         console.error("Integrante salvo, mas a criação do acesso falhou:",accountError);
-        alert("O integrante foi salvo, mas a conta de acesso não foi criada. Motivo: "+(accountError.message||String(accountError))+". Você pode editar o integrante e tentar novamente.");
+        alert("O integrante foi salvo, mas a criação do acesso não foi confirmada. Antes de tentar novamente, confira se já existe uma conta para esse e-mail. Se houver dúvida ou a conta não aparecer vinculada, contate o administrador.");
       }
     }
   }catch(error){

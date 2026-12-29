@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
 let validation;
 test("valida e normaliza o payload sem coerções implícitas", async () => {
   validation = await import("../supabase/functions/create-member-user/validation.mjs");
@@ -28,4 +30,12 @@ test("reconhece a restrição única do vínculo do integrante", async () => {
   assert.equal(validation.isDuplicateMemberLinkError({code:"23505",message:'duplicate key violates "user_profiles_pkey"'}),false);
   assert.equal(validation.isDuplicateMemberLinkError({code:"42501",message:"permission denied"}),false);
   assert.equal(validation.isDuplicateMemberLinkError(null),false);
+});
+
+test("a interface não revela erros internos nem recomenda repetir sem verificar", () => {
+  const script = readFileSync(resolve(__dirname, "../script.js"), "utf8");
+  assert.match(script, /a criação do acesso não foi confirmada/);
+  assert.match(script, /Antes de tentar novamente, confira se já existe uma conta/);
+  assert.doesNotMatch(script, /accountError\.message\|\|String\(accountError\)/);
+  assert.doesNotMatch(script, /Você pode editar o integrante e tentar novamente/);
 });
