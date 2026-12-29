@@ -133,7 +133,9 @@ test("histórico administrativo preserva solicitações concluídas e excluídas
 assert.doesNotMatch(source, /Boolean\(request\.deleted_at\)\|\|\["approved","rejected","declined_by_substitute"\]/);
   assert.match(source, /if\(\$\("requests"\)\?\.classList\.contains\("active"\)\)await renderAdminRequestHistory\(\)/);
   assert.match(source, /admin-request-history-list/);
-  assert.match(source, /const assignment=event\?\.assignments\?\.find\(item=>item\.memberId===request\.member_id\)[\s\S]*?request\.replacement_member_id/);
+  assert.match(source, /const roleName=request\.request_type===["']swap["'][\s\S]*?request\.role_snapshot_name\|\|["']Função não registrada["']/);
+  assert.doesNotMatch(source, /event\?\.assignments\?\.find\(item=>item\.memberId===request\.member_id\)/);
+  assert.match(source, /request\.replacement_member_id/);
   assert.match(source, /roleName\?'<p><strong>Função:<\/strong> '\+esc\(roleName\)/);
 });
 
