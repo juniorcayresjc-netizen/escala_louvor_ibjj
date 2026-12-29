@@ -193,7 +193,7 @@ test("desfaz usuário Auth quando a criação do perfil falha", async () => {
   const { handler, calls } = await harness({ admin: { createMemberProfile: async () => ({ error: { code: "XX000", message: "db detail" } }) } });
   const response = await result(handler);
   assert.equal(response.status, 500);
-  assert.match(response.body.error, /criação foi desfeita/);
+  assert.match(response.body.error, /conta recém-criada foi desfeita/);
   assert.ok(calls.some(call => call[0] === "deleteAuthUser" && call[1] === USER_ID));
 });
 test("avisa para não repetir quando rollback também falha", async () => {
