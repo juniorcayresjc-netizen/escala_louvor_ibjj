@@ -12,7 +12,7 @@ grant usage on schema auth to authenticated;
 grant execute on function auth.uid() to authenticated;
 
 create table public.members (
-  id uuid primary key,
+  id uuid primary key default gen_random_uuid(),
   name text not null,
   phone text,
   status text not null default 'Ativo',
