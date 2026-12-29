@@ -10,7 +10,8 @@ function createAdminClient(url: string, secretKey: string) {
     getCallerProfile: (userId: string) => client.from("user_profiles").select("access_role").eq("id", userId).maybeSingle(),
     getMember: (memberId: string) => client.from("members").select("id,name,status").eq("id", memberId).maybeSingle(),
     getMemberProfile: (memberId: string) => client.from("user_profiles").select("id").eq("member_id", memberId).maybeSingle(),
-    createAuthUser: (input: { email: string; email_confirm: boolean; user_metadata: { full_name: string } }) => client.auth.admin.createUser(input),
+    createAuthUser: (input: { email: string; email_confirm: boolean; user_metadata: { full_name: string } }) =>
+      client.auth.admin.inviteUserByEmail(input.email, { data: input.user_metadata }),
     createMemberProfile: (input: { id: string; full_name: string; access_role: string; member_id: string }) => client.from("user_profiles").insert(input),
     deleteAuthUser: (userId: string) => client.auth.admin.deleteUser(userId),
   };
