@@ -41,9 +41,13 @@ function showAuthenticatedApp(user){
     element.hidden = !isAdmin;
   });
   const memberNav = document.querySelector('[data-page="my-schedule"]');
+  const memberRequestsNav = document.querySelector('[data-page="member-requests"]');
   if (memberNav) memberNav.hidden = isAdmin;
+  if (memberRequestsNav) memberRequestsNav.hidden = isAdmin;
   const memberPage = $("my-schedule");
+  const memberRequestsPage = $("member-requests");
   if (memberPage) memberPage.hidden = isAdmin;
+  if (memberRequestsPage) memberRequestsPage.hidden = isAdmin;
 }
 
 function showLogin(){
@@ -388,42 +392,39 @@ function renderMemberSchedule(){
     const dateLabel = new Date(event.date + "T00:00:00").toLocaleDateString("pt-BR", {
       weekday:"long", day:"2-digit", month:"long", year:"numeric"
     });
-    const eventRequests = memberScheduleRequests.filter(request => request.event_id === event.id);
-    const requestNotice = eventRequests.map(request => {
-      const statusText = request.status === "awaiting_substitute" ? "Troca solicitada — aguardando resposta do substituto"
-        : request.status === "pending" && request.replacement_response === "accepted" ? "Substituto aceitou — aguardando administração"
-        : request.status === "pending" ? "Solicitação enviada — aguardando administração"
-        : request.status === "approved" ? "Solicitação aprovada pela administração"
-        : request.status === "rejected" ? "Solicitação recusada pela administração"
-        : request.status === "declined_by_substitute" ? "Substituto recusou a troca"
-        : request.status === "cancelled" ? "Solicitação cancelada" : requestStatusLabel(request.status);
-      const responseText = [
-        request.replacement_response ? "Resposta do substituto: " + (request.replacement_response === "accepted" ? "aceitou" : "recusou") : "",
-        request.admin_response ? "Resposta da administração: " + request.admin_response : ""
-      ].filter(Boolean).join(" · ");
-      const creatorCanWithdraw = ["pending","awaiting_substitute","declined_by_substitute"].includes(request.status);
-      const withdrawButton = creatorCanWithdraw
-        ? '<button class="btn danger small" type="button" data-action="delete-request" data-role="creator" data-id="' + esc(request.id) + '">Excluir minha solicitação</button>'
-        : '';
-      return '<div class="member-schedule-request-notice"><span class="tag ' + (request.status === "approved" ? "green" : ["rejected","declined_by_substitute"].includes(request.status) ? "red" : "") + '">' + esc(statusText) + '</span>' +
-        (responseText ? '<p><small>' + esc(responseText) + '</small></p>' : '') + withdrawButton + '</div>';
-    }).join("");
-    const requestOptions = event.assignments.some(item => item.isMine)
-      ? '<div class="member-request-actions"><button class="btn small" type="button" data-action="new-absence" data-id="' + esc(event.id) + '">Solicitar ausência</button><button class="btn secondary small" type="button" data-action="new-swap" data-id="' + esc(event.id) + '">Solicitar troca</button></div>'
-      : '';
     return '<article class="event-card member-event-card">' +
       '<div class="event-date">' + esc(dateLabel) + '</div>' +
       '<h3>' + esc(event.name) + '</h3>' +
       '<p><strong>Horário:</strong> ' + esc(event.time || "Não informado") + '</p>' +
       '<p><strong>Local:</strong> ' + esc(event.location || "Não informado") + '</p>' +
       '<p><strong>Suas funções:</strong> ' + esc(ownRoles.join(", ") || "Não identificadas") + '</p>' +
-      requestNotice + requestOptions +
       '<details><summary>Ver equipe e funções dos participantes</summary>' +
       '<div class="member-team-list">' + team + '</div></details>' +
       '</article>';
   }).join("") : '<div class="empty">Você não tem próximas escalas no momento.</div>';
-  renderMemberRequests();
-  renderMemberAbsencePeriodRequests();
+}
+
+function renderMemberRequestableEvents(){
+  const target=$("member-requestable-events");
+  if(!target||currentUserRole!=="member")return;
+  const events=db.events
+    .filter(event=>event.date>=today()&&event.assignments.some(item=>item.isMine))
+    .sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
+  target.innerHTML=events.length?events.map(event=>{
+    const dateLabel=new Date(event.date+"T00:00:00").toLocaleDateString("pt-BR",{
+      weekday:"long",day:"2-digit",month:"long",year:"numeric"
+    });
+    const ownRoles=event.assignments.filter(item=>item.isMine).map(item=>item.role);
+    return '<article class="event-card member-request-event">'+
+      '<div class="event-date">'+esc(dateLabel)+'</div>'+
+      '<h3>'+esc(event.name)+'</h3>'+
+      '<p><strong>Horário:</strong> '+esc(event.time||"Não informado")+'</p>'+
+      '<p><strong>Função(ões):</strong> '+esc(ownRoles.join(", "))+'</p>'+
+      '<div class="member-request-actions">'+
+      '<button class="btn small" type="button" data-action="new-absence" data-id="'+esc(event.id)+'">Solicitar ausência</button>'+
+      '<button class="btn secondary small" type="button" data-action="new-swap" data-id="'+esc(event.id)+'">Solicitar troca</button>'+
+      '</div></article>';
+  }).join(""):'<div class="empty">Você não tem próximas escalas disponíveis para solicitar troca ou ausência.</div>';
 }
 
 async function loadApprovedAbsencePeriods(){
@@ -1344,10 +1345,10 @@ $("absence-period-form").addEventListener("submit",async event=>{
 // NAVEGAÇÃO
 
 function navigate(page){
-  if (currentUserRole === "member" && page !== "my-schedule") {
+  if (currentUserRole === "member" && !["my-schedule","member-requests"].includes(page)) {
     page = "my-schedule";
   }
-  if (currentUserRole === "admin" && page === "my-schedule") {
+  if (currentUserRole === "admin" && ["my-schedule","member-requests"].includes(page)) {
     page = "dashboard";
   }
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
@@ -1365,7 +1366,8 @@ function navigate(page){
     "auto-schedules":"Escalas automáticas",
     roles:"Funções",
     backup:"Backup e segurança",
-    "my-schedule":"Minha agenda" ,
+    "my-schedule":"Minha agenda",
+    "member-requests":"Solicitações",
     "requests":"Solicitações"
   };
 
@@ -2671,6 +2673,9 @@ $("export-backup").addEventListener("click",exportBackup);
 function renderAll(){
   if (currentUserRole === "member") {
     renderMemberSchedule();
+    renderMemberRequestableEvents();
+    renderMemberRequests();
+    renderMemberAbsencePeriodRequests();
     return;
   }
   updateFilters();
