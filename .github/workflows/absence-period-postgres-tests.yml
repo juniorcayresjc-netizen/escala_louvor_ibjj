@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: absence-postgres-\${{ github.ref }}
+  group: absence-postgres-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -71,3 +71,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/admin-delete-member-smoke.sql
       - name: Testar concorrência entre aprovação e atribuição
         run: bash tests/postgres/absence-period-concurrency.sh
+      - name: Testar concorrência da exclusão transacional
+        run: bash tests/postgres/admin-delete-member-concurrency.sh
