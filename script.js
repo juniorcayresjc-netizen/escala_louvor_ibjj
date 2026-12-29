@@ -446,6 +446,37 @@ async function loadApprovedAbsencePeriods(){
     allPeriods.push(...data);
     if(data.length<pageSize)break;
   }
+  const eventAbsences=[];
+  for(let offset=0;;offset+=pageSize){
+    const {data,error}=await window.supabaseClient
+      .from("absence_swap_requests")
+      .select("member_id,event_id,status")
+      .eq("request_type","absence")
+      .eq("status","approved")
+      .is("deleted_at",null)
+      .order("event_id")
+      .range(offset,offset+pageSize-1);
+    if(error)throw error;
+    if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida de ausências por evento.");
+    eventAbsences.push(...data);
+    if(data.length<pageSize)break;
+  }
+  const eventIds=[...new Set(eventAbsences.map(row=>row.event_id).filter(Boolean))];
+  const eventDates=new Map();
+  for(let index=0;index<eventIds.length;index+=200){
+    const ids=eventIds.slice(index,index+200);
+    const {data,error}=await window.supabaseClient.from("events").select("id,event_date").in("id",ids);
+    if(error)throw error;
+    if(!Array.isArray(data))throw new Error("Não foi possível confirmar as datas das escalas com ausência aprovada.");
+    data.forEach(event=>eventDates.set(event.id,event.event_date));
+  }
+  eventAbsences.forEach(row=>{
+    const eventDate=eventDates.get(row.event_id);
+    if(eventDate)allPeriods.push({
+      member_id:row.member_id,event_id:row.event_id,
+      start_date:eventDate,end_date:eventDate,status:row.status,absence_type:"event"
+    });
+  });
   approvedAbsencePeriods=allPeriods;
 }
 
@@ -2251,7 +2282,7 @@ function renderHistory(){
 async function loadAbsenceArchiveHistory(month){
   const target=$("history-list");
   if(!target||currentUserRole!=="admin")return;
-  const pageSize=1000,rows=[];
+  const pageSize=1000,periodRows=[],eventRows=[];
   try{
     for(let offset=0;;offset+=pageSize){
       let query=window.supabaseClient.from("absence_period_assignment_archive")
@@ -2264,27 +2295,43 @@ async function loadAbsenceArchiveHistory(month){
       }
       const {data,error}=await query.order("event_date",{ascending:false}).order("event_name").range(offset,offset+pageSize-1);
       if(error)throw error;
-      if(!Array.isArray(data))throw new Error("O banco não retornou o arquivo histórico em formato válido.");
-      rows.push(...data);
+      if(!Array.isArray(data))throw new Error("O banco não retornou o arquivo de ausências prolongadas em formato válido.");
+      periodRows.push(...data);
+      if(data.length<pageSize)break;
+    }
+    for(let offset=0;;offset+=pageSize){
+      let query=window.supabaseClient.from("absence_event_assignment_archive")
+        .select("id,event_id,event_name,event_type,event_date,event_time,event_location,member_name,role_name,archived_at");
+      if(month){
+        const [year,monthNumber]=month.split("-").map(Number);
+        const start=month+"-01";
+        const next=new Date(Date.UTC(year,monthNumber,1)).toISOString().slice(0,10);
+        query=query.gte("event_date",start).lt("event_date",next);
+      }
+      const {data,error}=await query.order("event_date",{ascending:false}).order("event_name").range(offset,offset+pageSize-1);
+      if(error)throw error;
+      if(!Array.isArray(data))throw new Error("O banco não retornou o arquivo de ausências pontuais em formato válido.");
+      eventRows.push(...data);
       if(data.length<pageSize)break;
     }
     if($("history-month").value!==month)return;
-    if(rows.length){
-      target.insertAdjacentHTML("beforeend",rows.map(row=>
-        '<article class="event-card history-event"><div class="event-date">'+weekdayLabel(row.event_date)+' · '+dateLabel(row.event_date)+' · '+esc(row.event_time||"")+'</div>'+
-        '<h3>'+esc(row.event_name)+'</h3><p>'+esc(row.event_type||"")+(row.event_location?' · '+esc(row.event_location):'')+'</p>'+
-        '<div class="history-assignments"><div class="assignment"><strong>'+esc(row.member_name)+'</strong><span class="tag">'+esc(row.role_name)+'</span></div></div>'+
-        '<p><span class="tag red">Vaga liberada por ausência prolongada</span></p></article>'
-      ).join(""));
-    }
+    const renderArchiveRow=(row,label)=>
+      '<article class="event-card history-event"><div class="event-date">'+weekdayLabel(row.event_date)+' · '+dateLabel(row.event_date)+' · '+esc(row.event_time||"")+'</div>'+
+      '<h3>'+esc(row.event_name)+'</h3><p>'+esc(row.event_type||"")+(row.event_location?' · '+esc(row.event_location):'')+'</p>'+
+      '<div class="history-assignments"><div class="assignment"><strong>'+esc(row.member_name)+'</strong><span class="tag">'+esc(row.role_name)+'</span></div></div>'+
+      '<p><span class="tag red">Vaga liberada por '+label+'</span></p></article>';
+    const markup=[
+      ...periodRows.map(row=>renderArchiveRow(row,"ausência prolongada")),
+      ...eventRows.map(row=>renderArchiveRow(row,"ausência pontual"))
+    ];
+    if(markup.length)target.insertAdjacentHTML("beforeend",markup.join(""));
     const activeEvents=sortedEvents().filter(e=>e.date<today()&&(!month||e.date.startsWith(month))).length;
-    $("history-summary").textContent=activeEvents+" escala(s) cadastrada(s) e "+rows.length+" participação(ões) preservada(s) por ausência prolongada.";
+    $("history-summary").textContent=activeEvents+" escala(s) cadastrada(s) e "+(periodRows.length+eventRows.length)+" participação(ões) preservada(s) por ausência aprovada.";
   }catch(error){
-    console.error("Falha ao carregar arquivo de ausência no histórico:",error);
+    console.error("Falha ao carregar arquivos de ausência no histórico:",error);
     if($("history-month").value===month)target.insertAdjacentHTML("beforeend",'<p class="muted">Não foi possível carregar as participações arquivadas: '+esc(error.message)+'</p>');
   }
 }
-
 async function deleteEvent(id){
   if(!confirm("Excluir esta escala e todas as designações?"))return;
   try{
@@ -2383,30 +2430,27 @@ function isValidAbsenceDate(value){
   return date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
 }
 
-function isMemberUnavailableOnDate(memberId,eventDate,absencePeriods){
+function isMemberUnavailableOnDate(memberId,eventDate,absencePeriods,eventId=null){
   if(!Array.isArray(absencePeriods)){
     throw new Error("A lista de ausências aprovadas não foi carregada.");
   }
   if(!memberId||!isValidAbsenceDate(eventDate))return false;
   return absencePeriods.some(period=>
-    period&&period.status==="approved"&&
-    period.member_id===memberId&&
-    isValidAbsenceDate(period.start_date)&&
-    isValidAbsenceDate(period.end_date)&&
-    period.start_date<=period.end_date&&
-    eventDate>=period.start_date&&eventDate<=period.end_date
+    period&&period.status==="approved"&&period.member_id===memberId&&
+    isValidAbsenceDate(period.start_date)&&isValidAbsenceDate(period.end_date)&&
+    period.start_date<=period.end_date&&eventDate>=period.start_date&&eventDate<=period.end_date&&
+    (!period.event_id||period.event_id===eventId)
   );
 }
 
-function getAvailableMembersForDate(members,role,eventDate,absencePeriods){
+function getAvailableMembersForDate(members,role,eventDate,absencePeriods,eventId=null){
   if(!Array.isArray(absencePeriods)){
     throw new Error("A lista de ausências aprovadas não foi carregada.");
   }
   if(!Array.isArray(members))return [];
   return members.filter(member=>
-    member&&member.status==="Ativo"&&
-    Array.isArray(member.roles)&&member.roles.includes(role)&&
-    !isMemberUnavailableOnDate(member.id,eventDate,absencePeriods)
+    member&&member.status==="Ativo"&&Array.isArray(member.roles)&&member.roles.includes(role)&&
+    !isMemberUnavailableOnDate(member.id,eventDate,absencePeriods,eventId)
   );
 }
 
@@ -2418,7 +2462,7 @@ function validateAssignmentsAgainstAbsence(assignments,absencePeriods){
     if(!assignment||!assignment.memberId||!isValidAbsenceDate(assignment.date)){
       return {valid:false,reason:"Há uma atribuição com integrante ou data inválida."};
     }
-    if(isMemberUnavailableOnDate(assignment.memberId,assignment.date,absencePeriods)){
+    if(isMemberUnavailableOnDate(assignment.memberId,assignment.date,absencePeriods,assignment.eventId||null)){
       return {valid:false,reason:"Integrante indisponível por ausência aprovada em "+assignment.date+".",assignment};
     }
   }
@@ -2438,7 +2482,7 @@ function validateEventsAgainstAbsence(events,absencePeriods){
       if(!assignment||!assignment.memberId){
         return {valid:false,reason:"Há uma participação sem integrante identificado."};
       }
-      assignments.push({memberId:assignment.memberId,date:event.date});
+      assignments.push({memberId:assignment.memberId,date:event.date,eventId:event.id||null});
     }
   }
   return validateAssignmentsAgainstAbsence(assignments,absencePeriods);
@@ -2451,7 +2495,7 @@ function populateAssignmentMembers(){
     $("assign-member").innerHTML='<option value="">Disponibilidade não carregada</option>';
     return;
   }
-  const members=getAvailableMembersForDate(db.members,role,item.date,approvedAbsencePeriods);
+  const members=getAvailableMembersForDate(db.members,role,item.date,approvedAbsencePeriods,item.id);
 
   $("assign-member").innerHTML=members.length
     ?members.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")
@@ -2472,7 +2516,7 @@ $("assign-form").addEventListener("submit",async event=>{
     populateAssignmentMembers();
     return;
   }
-  if(!Array.isArray(approvedAbsencePeriods)||isMemberUnavailableOnDate(member.id,item.date,approvedAbsencePeriods)){
+  if(!Array.isArray(approvedAbsencePeriods)||isMemberUnavailableOnDate(member.id,item.date,approvedAbsencePeriods,item.id)){
     alert("Não é possível escalar este integrante: a disponibilidade por ausência aprovada não foi confirmada para a data.");
     populateAssignmentMembers();
     return;

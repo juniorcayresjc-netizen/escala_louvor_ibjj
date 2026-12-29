@@ -41,6 +41,49 @@ const approved = [{
   status: "approved"
 }];
 
+test("ausência pontual aprovada bloqueia somente a escala vinculada", () => {
+  const eventAbsence = [{
+    member_id: memberId, event_id: "event-1",
+    start_date: "2027-02-04", end_date: "2027-02-04", status: "approved"
+  }];
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-02-04", eventAbsence, "event-1"), true);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-02-04", eventAbsence, "event-2"), false);
+  assert.equal(context.isMemberUnavailableOnDate(memberId, "2027-02-05", eventAbsence, "event-1"), false);
+});
+
+test("lista de montagem exclui ausência pontual apenas do evento solicitado", () => {
+  const members = [
+    { id: memberId, status: "Ativo", roles: ["Guitarra"] },
+    { id: "member-2", status: "Ativo", roles: ["Guitarra"] }
+  ];
+  const eventAbsence = [{
+    member_id: memberId, event_id: "event-1",
+    start_date: "2027-02-04", end_date: "2027-02-04", status: "approved"
+  }];
+  assert.deepEqual(
+    Array.from(context.getAvailableMembersForDate(members, "Guitarra", "2027-02-04", eventAbsence, "event-1"), member => member.id),
+    ["member-2"]
+  );
+  assert.deepEqual(
+    Array.from(context.getAvailableMembersForDate(members, "Guitarra", "2027-02-04", eventAbsence, "event-2"), member => member.id),
+    [memberId, "member-2"]
+  );
+});
+
+test("validação de equipes considera o identificador do evento para ausência pontual", () => {
+  const eventAbsence = [{
+    member_id: memberId, event_id: "event-1",
+    start_date: "2027-02-04", end_date: "2027-02-04", status: "approved"
+  }];
+  const events = [
+    { id: "event-1", date: "2027-02-04", assignments: [{ memberId }] },
+    { id: "event-2", date: "2027-02-04", assignments: [{ memberId }] }
+  ];
+  const result = context.validateEventsAgainstAbsence(events, eventAbsence);
+  assert.equal(result.valid, false);
+  assert.equal(result.assignment.eventId, "event-1");
+});
+
 test("valida datas reais no formato AAAA-MM-DD", () => {
   assert.equal(context.isValidAbsenceDate("2027-02-28"), true);
   assert.equal(context.isValidAbsenceDate("2027-02-29"), false);
@@ -265,6 +308,8 @@ test("agenda do integrante é recarregada após mudanças de ausência", () => {
 
 test("histórico mostra snapshots arquivados com identificação de vaga liberada", () => {
   assert.match(source, /from\(["']absence_period_assignment_archive["']\)/);
+  assert.match(source, /from\(["']absence_event_assignment_archive["']\)/);
   assert.match(source, /event_name,event_type,event_date,event_time,event_location,member_name,role_name/);
   assert.match(source, /Vaga liberada por ausência prolongada/);
+  assert.match(source, /Vaga liberada por ausência pontual/);
 });
