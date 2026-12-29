@@ -111,3 +111,8 @@ Sequência obrigatória para ativação futura:
 3. Alterar a constante para `true` em branch de desenvolvimento.
 4. Rodar testes automatizados e validar o fluxo em ambiente controlado.
 5. Só depois avaliar publicação, sempre com autorização explícita.
+
+
+### Concorrência com revogação de privilégios administrativos
+
+A RPC `admin_delete_member` valida `auth.uid()` e adquire `FOR SHARE` sobre a linha correspondente em `user_profiles`, exigindo `access_role = 'admin'`. Esse bloqueio permanece até o fim da transação: uma atualização concorrente que rebaixe ou remova o perfil aguarda a operação já autorizada; se a revogação confirmar primeiro, a RPC reavalia a condição após aguardar o lock e nega a exclusão. Os dois sentidos dessa corrida são cobertos pelo teste PostgreSQL descartável `admin-delete-member-concurrency.sh`. Isso protege especificamente a autorização desta RPC; não implica que todas as outras RPCs administrativas já tenham a mesma serialização.
