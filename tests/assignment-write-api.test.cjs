@@ -5,6 +5,7 @@ const path = require("node:path");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+const memberDeleteDraft = fs.readFileSync(path.join(__dirname, "..", "supabase", "drafts", "admin_delete_member_atomic_draft.sql"), "utf8");
 
 test("toda escrita de eventos usa a API transacional", () => {
   assert.doesNotMatch(
@@ -137,4 +138,26 @@ assert.doesNotMatch(source, /Boolean\(request\.deleted_at\)\|\|\["approved","rej
 test("montagem manual sincroniza o par Jairo/Tiane pelo backend", () => {
   assert.match(source, /p_partner_role_id:partnerRoleId/);
   assert.match(source, /await loadCloudEvents\(\);\s*saveDB\(\);\s*renderAssignments\(\);/);
+});
+
+
+test("rascunho de exclusão transacional bloqueia referências antes do DELETE", () => {
+  assert.match(memberDeleteDraft,/create or replace function public\\.admin_delete_member\\(p_member_id uuid\\)/i);
+  assert.match(memberDeleteDraft,/security definer[\\s\\S]*?set search_path = ''/i);
+  assert.match(memberDeleteDraft,/auth\\.uid\\(\\) is null[\\s\\S]*?access_role = 'admin'/i);
+  assert.match(memberDeleteDraft,/from public\\.members m[\\s\\S]*?where m\\.id = p_member_id[\\s\\S]*?for update/i);
+  for (const table of [
+    "assignments",
+    "user_profiles",
+    "absence_period_requests",
+    "absence_period_assignment_archive",
+    "absence_swap_requests"
+  ]) {
+    assert.match(memberDeleteDraft,new RegExp("from public\\\\."+table+"\\\\s+","i"));
+  }
+  assert.match(memberDeleteDraft,/if v_assignments > 0[\\s\\S]*?or v_swap_requests > 0 then/i);
+  assert.ok(memberDeleteDraft.indexOf("if v_assignments > 0") < memberDeleteDraft.indexOf("delete from public.members"));
+  assert.match(memberDeleteDraft,/revoke all on function public\\.admin_delete_member\\(uuid\\)[\\s\\S]*?from public, anon, authenticated/i);
+  assert.match(memberDeleteDraft,/grant execute on function public\\.admin_delete_member\\(uuid\\)[\\s\\S]*?to authenticated/i);
+  assert.match(memberDeleteDraft,/NÃO EXECUTAR no Supabase compartilhado/i);
 });
