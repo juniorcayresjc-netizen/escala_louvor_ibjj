@@ -600,14 +600,15 @@ async function deleteMemberFromCloud(id){
     client.from("assignments").select("id",{count:"exact",head:true}).eq("member_id",id),
     client.from("user_profiles").select("id",{count:"exact",head:true}).eq("member_id",id),
     client.from("absence_period_requests").select("id",{count:"exact",head:true}).eq("member_id",id),
+    client.from("absence_period_assignment_archive").select("id",{count:"exact",head:true}).eq("member_id",id),
     client.from("absence_swap_requests").select("id",{count:"exact",head:true})
       .or("member_id.eq."+id+",replacement_member_id.eq."+id)
   ]);
   const failed=checks.find(result=>result.error);
   if(failed) throw new Error("Não foi possível verificar o histórico e os vínculos do integrante. Nenhuma exclusão foi solicitada ao banco.");
-  const [assignments,profiles,periodRequests,swapRequests]=checks.map(result=>result.count||0);
-  if(assignments||profiles||periodRequests||swapRequests){
-    throw new Error("Este integrante possui histórico ou vínculos (escalas: "+assignments+", contas vinculadas: "+profiles+", ausências: "+periodRequests+", solicitações de troca: "+swapRequests+"). A exclusão definitiva foi bloqueada para preservar os registros. Altere o status para Inativo, se necessário.");
+  const [assignments,profiles,periodRequests,archivedAssignments,swapRequests]=checks.map(result=>result.count||0);
+  if(assignments||profiles||periodRequests||archivedAssignments||swapRequests){
+    throw new Error("Este integrante possui histórico ou vínculos (escalas: "+assignments+", contas vinculadas: "+profiles+", ausências: "+periodRequests+", escalas arquivadas: "+archivedAssignments+", solicitações de troca: "+swapRequests+"). A exclusão definitiva foi bloqueada para preservar os registros. Altere o status para Inativo, se necessário.");
   }
   const {error}=await client.from("members").delete().eq("id",id);
   if(error) throw error;
