@@ -1076,6 +1076,7 @@ async function renderAdminRequests(){
   if(error){
     target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';
     await renderAdminAbsencePeriodRequests();
+    await renderAdminRequestHistory();
     return;
   }
   target.innerHTML = data?.length ? data.map(request => {
@@ -1109,6 +1110,45 @@ async function renderAdminRequests(){
       deletedInfo+'<small>'+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls.join("")+'</article>';
   }).join("") : '<div class="empty">Não há solicitações registradas.</div>';
   await renderAdminAbsencePeriodRequests();
+  await renderAdminRequestHistory();
+}
+
+async function renderAdminRequestHistory(){
+  const target=$("admin-request-history-list");
+  if(!target||currentUserRole!=="admin")return;
+  target.innerHTML='<div class="empty">Carregando histórico...</div>';
+  const records=[];
+  try{
+    for(let offset=0;;offset+=1000){
+      const {data,error}=await window.supabaseClient.from("absence_swap_requests")
+        .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at")
+        .order("created_at",{ascending:false}).range(offset,offset+999);
+      if(error)throw error;
+      if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida.");
+      records.push(...data);
+      if(data.length<1000)break;
+    }
+  }catch(error){
+    target.innerHTML='<div class="empty">Não foi possível carregar o histórico: '+esc(error.message)+'</div>';
+    return;
+  }
+  const history=records.filter(request=>
+    Boolean(request.deleted_at)||["approved","rejected","declined_by_substitute"].includes(request.status)
+  );
+  target.innerHTML=history.length?history.map(request=>{
+    const member=db.members.find(item=>item.id===request.member_id);
+    const event=db.events.find(item=>item.id===request.event_id);
+    const replacement=db.members.find(item=>item.id===request.replacement_member_id);
+    const status=request.deleted_at?"Excluída · "+requestStatusLabel(request.status):requestStatusLabel(request.status);
+    return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name||"Integrante")+'</strong><span class="tag '+(request.deleted_at||request.status==="rejected"||request.status==="declined_by_substitute"?"red":request.status==="approved"?"green":"")+'">'+esc(status)+'</span></div>'+
+      '<p><strong>Evento:</strong> '+esc(event?.name||request.event_snapshot_name||"Evento não localizado")+' · '+esc(event?.date?dateLabel(event.date):request.event_snapshot_date?dateLabel(request.event_snapshot_date):"")+'</p>'+
+      '<p><strong>Tipo:</strong> '+(request.request_type==="absence"?"Ausência":"Troca")+(replacement?' · <strong>Substituto:</strong> '+esc(replacement.name):"")+'</p>'+
+      (request.replacement_response?'<p><strong>Resposta do substituto:</strong> '+(request.replacement_response==="accepted"?"Aceitou":"Recusou")+'</p>':"")+
+      (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':"")+
+      (request.admin_response?'<p><strong>Resposta administrativa:</strong> '+esc(request.admin_response)+'</p>':"")+
+      (request.deleted_at?'<p><strong>Excluída por:</strong> '+esc(request.deleted_by_role||"participante")+' · '+new Date(request.deleted_at).toLocaleString("pt-BR")+(request.deletion_reason?" · "+esc(request.deletion_reason):"")+'</p>':"")+
+      '<small>Solicitada em '+new Date(request.created_at).toLocaleString("pt-BR")+'</small></article>';
+  }).join(""):'<div class="empty">Ainda não há solicitações tratadas ou excluídas.</div>';
 }
 
 async function reviewAbsencePeriodRequest(requestId,decision){
