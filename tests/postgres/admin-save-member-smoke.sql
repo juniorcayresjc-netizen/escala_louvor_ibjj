@@ -85,19 +85,19 @@ end $$;
 -- Falha forçada no INSERT de member_roles deve reverter também o UPDATE
 -- de members e o DELETE dos vínculos anteriores.
 create or replace function public.test_fail_member_role_insert()
-returns trigger language plpgsql as $
+returns trigger language plpgsql as $body$
 begin
   if current_setting('test.fail_member_role_insert',true)='on' then
     raise exception 'Falha simulada ao inserir função.';
   end if;
   return new;
-end $;
+end $body$;
 create trigger test_fail_member_role_insert
 before insert on public.member_roles
 for each row execute function public.test_fail_member_role_insert();
 
 select set_config('test.fail_member_role_insert','on',false);
-do $
+do $test$
 declare blocked boolean := false;
 begin
   begin
@@ -121,13 +121,13 @@ begin
      ) then
     raise exception 'A transação não restaurou os vínculos anteriores.';
   end if;
-end $;
+end $test$;
 select set_config('test.fail_member_role_insert','off',false);
 drop trigger test_fail_member_role_insert on public.member_roles;
 drop function public.test_fail_member_role_insert();
 
 -- IDs repetidos também são rejeitados antes de qualquer mutação.
-do $
+do $test$
 declare blocked boolean := false;
 begin
   begin
@@ -144,7 +144,7 @@ begin
   if (select name from public.members where id=current_setting('test.created_member_id')::uuid) <> 'Cadastro editado' then
     raise exception 'Validação de duplicidade alterou os dados.';
   end if;
-end $;
+end $test$;
 
 -- Perfil sem privilégio administrativo não pode chamar a RPC.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
