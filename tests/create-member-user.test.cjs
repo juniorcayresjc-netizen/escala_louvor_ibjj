@@ -76,6 +76,40 @@ test("classifica duplicidade Auth e vínculo", async () => {
   assert.equal(validation.isDuplicateMemberLinkError({ code: "23505", message: 'duplicate key violates "user_profiles_member_id_unique"' }), true);
   assert.equal(validation.isDuplicateMemberLinkError({ code: "23505", message: 'duplicate key violates "user_profiles_pkey"' }), false);
 });
+test("usa somente a chave secreta nomeada default, sem escolher outra chave", async () => {
+  await loadModules();
+  let usedKey;
+  const { admin } = makeAdmin();
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "legacy-fallback-secret",
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_default", billing: "sb_secret_billing" }),
+  };
+  const handler = createCreateMemberUserHandler({
+    createAdminClient: (_url, key) => { usedKey = key; return admin; },
+    getEnv: name => env[name],
+    logger: { error() {} },
+  });
+  assert.equal((await result(handler)).status, 201);
+  assert.equal(usedKey, "sb_secret_default");
+});
+test("falha fechada se SUPABASE_SECRET_KEYS não tiver a chave default", async () => {
+  await loadModules();
+  let clientCreated = false;
+  const env = {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "legacy-fallback-secret",
+    SUPABASE_SECRET_KEYS: JSON.stringify({ billing: "sb_secret_billing" }),
+  };
+  const handler = createCreateMemberUserHandler({
+    createAdminClient: () => { clientCreated = true; return makeAdmin().admin; },
+    getEnv: name => env[name],
+    logger: { error() {} },
+  });
+  const response = await result(handler);
+  assert.equal(response.status, 500);
+  assert.equal(clientCreated, false);
+});
 test("responde OPTIONS sem inicializar cliente administrativo", async () => {
   const { handler, calls } = await harness();
   const response = await handler(request({ method: "OPTIONS" }));

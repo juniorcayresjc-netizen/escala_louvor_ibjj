@@ -19,7 +19,13 @@ function getSecretKey(getEnv, logger) {
   if (secretKeysJson) {
     try {
       const secretKeys = JSON.parse(secretKeysJson);
-      secretKey = secretKeys.default || Object.values(secretKeys)[0] || secretKey;
+      if (!secretKeys || typeof secretKeys !== "object" || Array.isArray(secretKeys)) {
+        throw new Error("Formato de SUPABASE_SECRET_KEYS inválido");
+      }
+      if (typeof secretKeys.default !== "string" || !secretKeys.default.trim()) {
+        throw new Error("Chave secreta padrão do Supabase ausente");
+      }
+      secretKey = secretKeys.default;
     } catch (error) {
       logger.error("Configuração SUPABASE_SECRET_KEYS inválida:", error);
       throw new Error("Configuração administrativa inválida");

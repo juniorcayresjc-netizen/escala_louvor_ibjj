@@ -22,6 +22,12 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - name: Testar criação de contas com dependências simuladas
         run: node --test tests/create-member-user.test.cjs
+      - name: Configurar Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Verificar tipos e imports da Edge Function
+        run: deno check supabase/functions/create-member-user/index.ts
