@@ -115,8 +115,10 @@ test("exclusão de integrante bloqueia perda de escalas, contas e histórico", (
   assert.match(block,/from\(["']assignments["']\)[\s\S]*?count:"exact"[\s\S]*?member_id/);
   assert.match(block,/from\(["']user_profiles["']\)[\s\S]*?count:"exact"[\s\S]*?member_id/);
   assert.match(block,/from\(["']absence_period_requests["']\)/);
+  assert.match(block,/from\(["']absence_period_assignment_archive["']\)[\s\S]*?member_id/);
+  assert.match(block,/archivedAssignments/);
   assert.match(block,/from\(["']absence_swap_requests["']\)[\s\S]*?replacement_member_id/);
-  assert.match(block,/if\(assignments\|\|profiles\|\|periodRequests\|\|swapRequests\)/);
+  assert.match(block,/if\(assignments\|\|profiles\|\|periodRequests\|\|archivedAssignments\|\|swapRequests\)/);
   assert.match(block,/A exclusão definitiva foi bloqueada para preservar os registros/);
   assert.ok(block.indexOf("if(assignments||profiles||periodRequests||swapRequests)")<block.indexOf('.from("members").delete()'));
 });
