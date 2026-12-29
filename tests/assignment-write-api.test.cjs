@@ -177,3 +177,9 @@ test("integração da exclusão atômica fica preparada, mas desativada até a R
   assert.ok(block.includes('from("members").delete()'));
   assert.ok(block.indexOf("if(USE_ATOMIC_MEMBER_DELETE)") < block.indexOf('from("assignments")'));
 });
+
+ 
+test("RPC de exclusão mantém autorização admin bloqueada durante a transação", () => {
+  assert.match(memberDeleteDraft, /from public\.user_profiles up[\s\S]*?up\.access_role = 'admin'[\s\S]*?for share/i);
+  assert.match(memberDeleteDraft, /if not found then[\s\S]*?Somente um administrador pode excluir integrantes/i);
+});

@@ -98,4 +98,82 @@ begin
 end \$\$;
 SQL
 
+
+# Corrida C: a exclusão adquire FOR SHARE no perfil admin primeiro. A
+# revogação de access_role deve aguardar o commit da exclusão autorizada.
+(
+  psql -X -v ON_ERROR_STOP=1 <<SQL
+begin;
+select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
+select public.admin_delete_member('20000000-0000-4000-8000-000000000012');
+select pg_sleep(1.2);
+commit;
+SQL
+) &
+DELETE_AUTH_PID=$!
+sleep 0.2
+
+(
+  psql -X -v ON_ERROR_STOP=1 <<SQL
+update public.user_profiles set access_role='member' where id='$ADMIN_ID';
+SQL
+) &
+REVOKE_PID=$!
+wait "$DELETE_AUTH_PID"
+wait "$REVOKE_PID"
+
+psql -X -v ON_ERROR_STOP=1 <<SQL
+do \$\$
+begin
+  if exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000012') then
+    raise exception 'A exclusão autorizada não foi concluída antes da revogação.';
+  end if;
+  if (select access_role from public.user_profiles where id='$ADMIN_ID') <> 'member' then
+    raise exception 'A revogação de permissão não foi concluída após a exclusão.';
+  end if;
+end \$\$;
+update public.user_profiles set access_role='admin' where id='$ADMIN_ID';
+SQL
+
+# Corrida D: a revogação vence primeiro. A função deve observar o perfil
+# atualizado e negar a exclusão, sem remover o integrante.
+(
+  psql -X -v ON_ERROR_STOP=1 <<SQL
+begin;
+update public.user_profiles set access_role='member' where id='$ADMIN_ID';
+select pg_sleep(1.2);
+commit;
+SQL
+) &
+REVOKE_FIRST_PID=$!
+sleep 0.2
+
+if psql -X -v ON_ERROR_STOP=1 <<SQL >"$OUTPUT_FILE" 2>&1
+select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
+select public.admin_delete_member('20000000-0000-4000-8000-000000000016');
+SQL
+then
+  echo "A exclusão foi permitida após revogação do perfil admin." >&2
+  wait "$REVOKE_FIRST_PID"
+  exit 1
+fi
+grep -F "Somente um administrador" "$OUTPUT_FILE" >/dev/null || {
+  cat "$OUTPUT_FILE" >&2
+  echo "A função falhou por motivo diferente da autorização revogada." >&2
+  wait "$REVOKE_FIRST_PID"
+  exit 1
+}
+wait "$REVOKE_FIRST_PID"
+
+psql -X -v ON_ERROR_STOP=1 <<SQL
+do \$\$
+begin
+  if not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000016') then
+    raise exception 'O integrante foi apagado após revogação de permissão.';
+  end if;
+end \$\$;
+update public.user_profiles set access_role='admin' where id='$ADMIN_ID';
+SQL
+
+
 echo "admin-delete-member-concurrency: PASS"

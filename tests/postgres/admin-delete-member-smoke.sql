@@ -21,7 +21,8 @@ insert into public.members(id,name) values
 ('20000000-0000-4000-8000-000000000012','Teste exclusão livre'),
 ('20000000-0000-4000-8000-000000000013','Teste autorização integrante'),
 ('20000000-0000-4000-8000-000000000014','Teste corrida assignment'),
-('20000000-0000-4000-8000-000000000015','Teste corrida delete');
+('20000000-0000-4000-8000-000000000015','Teste corrida delete'),
+('20000000-0000-4000-8000-000000000016','Teste corrida revogação admin');
 
 insert into public.user_profiles(id,member_id,access_role) values
 ('10000000-0000-4000-8000-000000000008','20000000-0000-4000-8000-000000000008','member'),

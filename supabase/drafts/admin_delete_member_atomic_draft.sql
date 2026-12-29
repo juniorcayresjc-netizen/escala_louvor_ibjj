@@ -6,12 +6,13 @@
 --   transação no banco, eliminando a janela entre verificar vínculos e excluir.
 --
 -- Concorrência:
---   1. Bloqueia a linha de members com FOR UPDATE antes de contar referências.
---   2. As rotinas centrais de assignments e ausência também bloqueiam a mesma
+--   1. Bloqueia o perfil do administrador com FOR SHARE para impedir revogação concorrente.
+--   2. Bloqueia a linha de members com FOR UPDATE antes de contar referências.
+--   3. As rotinas centrais de assignments e ausência também bloqueiam a mesma
 --      linha de members antes de gravar/arquivar participações.
---   3. As FKs de requests e profiles impedem novas referências durante o DELETE;
+--   4. As FKs de requests e profiles impedem novas referências durante o DELETE;
 --      a linha bloqueada também serializa inserts que dependem da FK.
---   4. Se qualquer histórico/vínculo protegido existir, aborta sem excluir.
+--   5. Se qualquer histórico/vínculo protegido existir, aborta sem excluir.
 --
 -- Dependências revisadas:
 --   assignments.member_id -> members.id ON DELETE CASCADE
@@ -49,12 +50,19 @@ declare
   v_archived_assignments integer;
   v_swap_requests integer;
 begin
-  if auth.uid() is null or not exists (
-    select 1
-    from public.user_profiles up
-    where up.id = auth.uid()
-      and up.access_role = 'admin'
-  ) then
+  -- Mantém a autorização estável até o fim da transação. Uma revogação
+  -- concorrente de access_role ou a remoção do perfil aguardará este lock.
+  if auth.uid() is null then
+    raise exception 'Somente um administrador pode excluir integrantes.';
+  end if;
+
+  perform 1
+  from public.user_profiles up
+  where up.id = auth.uid()
+    and up.access_role = 'admin'
+  for share;
+
+  if not found then
     raise exception 'Somente um administrador pode excluir integrantes.';
   end if;
 
