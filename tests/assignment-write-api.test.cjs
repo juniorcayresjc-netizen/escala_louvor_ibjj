@@ -183,3 +183,10 @@ test("RPC de exclusão mantém autorização admin bloqueada durante a transaç�
   assert.match(memberDeleteDraft, /from public\.user_profiles up[\s\S]*?up\.access_role = 'admin'[\s\S]*?for share/i);
   assert.match(memberDeleteDraft, /if not found then[\s\S]*?Somente um administrador pode excluir integrantes/i);
 });
+
+ 
+test("RPC de exclusão fixa owner postgres e restringe EXECUTE ao authenticated", () => {
+  assert.match(memberDeleteDraft, /alter function public\.admin_delete_member\(uuid\) owner to postgres/i);
+  assert.match(memberDeleteDraft, /revoke all on function public\.admin_delete_member\(uuid\)[\s\S]*?public, anon, authenticated, service_role/i);
+  assert.match(memberDeleteDraft, /grant execute on function public\.admin_delete_member\(uuid\)[\s\S]*?to authenticated/i);
+});

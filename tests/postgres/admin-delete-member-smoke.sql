@@ -84,6 +84,13 @@ begin
   if not has_function_privilege('authenticated','public.admin_delete_member(uuid)','EXECUTE') then
     raise exception 'authenticated não recebeu EXECUTE em admin_delete_member.';
   end if;
+  if has_function_privilege('service_role','public.admin_delete_member(uuid)','EXECUTE') then
+    raise exception 'service_role recebeu EXECUTE desnecessário em admin_delete_member.';
+  end if;
+  if (select pg_get_userbyid(proowner) from pg_proc
+      where oid='public.admin_delete_member(uuid)'::regprocedure) <> 'postgres' then
+    raise exception 'admin_delete_member não pertence explicitamente a postgres.';
+  end if;
 end $$;
 
 -- Cada uma das cinco categorias de referência bloqueia a exclusão isoladamente.

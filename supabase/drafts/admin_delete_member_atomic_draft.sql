@@ -124,8 +124,11 @@ begin
 end;
 $function$;
 
+-- Owner explícito e privilégios mínimos. service_role não precisa chamar esta RPC.
+alter function public.admin_delete_member(uuid) owner to postgres;
+
 revoke all on function public.admin_delete_member(uuid)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 
 grant execute on function public.admin_delete_member(uuid)
   to authenticated;
