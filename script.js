@@ -1796,9 +1796,9 @@ function generateAutomaticSchedules(event,absencePeriods){
         continue;
       }
       if(role==="Backing vocal"&&jairoRole===role&&isSunday){
+        // Jairo e Tiane formam a dupla fixa: o rodízio semanal exclui
+        // os demais backing vocals repetidos, mas nunca pode excluir esta dupla.
         const pairCanJoin=[jairo,tiane].every(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods))&&
-          !excludedFromPreviousSunday.has(jairo.id)&&
-          !excludedFromPreviousSunday.has(tiane.id)&&
           !alreadyAssigned.has(jairo.id)&&!alreadyAssigned.has(tiane.id);
         if(pairCanJoin){
           item.assignments.push(
