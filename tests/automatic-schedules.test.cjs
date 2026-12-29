@@ -186,7 +186,7 @@ test("ausência aprovada permite gerar Tiane sozinha quando Jairo está inativo"
   const ids = new Set(events[0].assignments.map(item => item.memberId));
   assert.equal(ids.has("jairo-id"), false);
   assert.equal(ids.has("tiane-id"), true);
-  assert.equal(validateAutomaticScheduleRules(events, absences, inactiveMembers).valid, true);
+  assert.equal(context.validateAutomaticScheduleRules(events, absences, inactiveMembers).valid, true);
 });
 
 test("ausência aprovada permite gerar Jairo sozinho quando Tiane está inativa", () => {
@@ -200,6 +200,21 @@ test("ausência aprovada permite gerar Jairo sozinho quando Tiane está inativa"
   assert.equal(ids.has("tiane-id"), false);
   assert.equal(ids.has("jairo-id"), true);
   assert.equal(validateAutomaticScheduleRules(events, absences, inactiveMembers).valid, true);
+});
+
+
+test("integrante inativo sem ausência aprovada não pode passar na validação", () => {
+  const inactiveMembers = members.map(member =>
+    member.id === "jairo-id" ? { ...member, status: "Inativo" } : member
+  );
+  const context = buildContext({ members: inactiveMembers });
+  const events = [event("2027-01-03", [
+    assignment("jairo-id", "Jairo"),
+    assignment("tiane-id", "Tiane")
+  ])];
+  const result = context.validateAutomaticScheduleRules(events, [], inactiveMembers);
+  assert.equal(result.valid, false);
+  assert.match(result.reason, /Jairo está inativo/);
 });
 
 test("ausência pendente ou recusada não suspende a regra de escala conjunta", () => {

@@ -1691,6 +1691,8 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
     const assignedIds=new Set(event.assignments.map(item=>item.memberId));
     const jairoAbsent=isMemberUnavailableOnDate(jairo.id,event.date,absencePeriods);
     const tianeAbsent=isMemberUnavailableOnDate(tiane.id,event.date,absencePeriods);
+    if(!jairoAbsent&&jairo.status!=="Ativo")return {valid:false,reason:"Jairo está inativo e não possui ausência aprovada em "+event.date+"."};
+    if(!tianeAbsent&&tiane.status!=="Ativo")return {valid:false,reason:"Tiane está inativa e não possui ausência aprovada em "+event.date+"."};
     if(jairoAbsent&&assignedIds.has(jairo.id))return {valid:false,reason:"Jairo está em ausência aprovada em "+event.date+" e não pode ser escalado."};
     if(tianeAbsent&&assignedIds.has(tiane.id))return {valid:false,reason:"Tiane está em ausência aprovada em "+event.date+" e não pode ser escalada."};
     if(!jairoAbsent&&!tianeAbsent&&assignedIds.has(jairo.id)!==assignedIds.has(tiane.id)){
