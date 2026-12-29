@@ -1111,6 +1111,11 @@ async function reviewAbsencePeriodRequest(requestId,decision){
     alert("É necessário registrar uma resposta administrativa.");
     return;
   }
+  if(response.trim().length>2000){
+    alert("A resposta administrativa deve ter no máximo 2.000 caracteres.");
+    return;
+  }
+  if(decision==="approved"&&!confirm("Aprovar esta ausência removerá das escalas ativas as participações do integrante dentro do período. Os registros originais serão preservados no histórico. Deseja continuar?"))return;
   const {error}=await window.supabaseClient.rpc("review_absence_period_request",{
     p_request_id:requestId,p_decision:decision,p_admin_response:response.trim()
   });
