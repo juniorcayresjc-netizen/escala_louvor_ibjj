@@ -202,8 +202,8 @@ test("revisão de integridade identifica as FKs e o bloqueio do trigger de assig
 });
 
 
-test("salvamento atômico de integrante permanece preparado e desativado", () => {
-  assert.match(source,/const USE_ATOMIC_MEMBER_SAVE = false/);
+test("salvamento atômico de integrante permanece ativado", () => {
+  assert.match(source,/const USE_ATOMIC_MEMBER_SAVE = true/);
   const save=source.slice(source.indexOf("async function saveMemberToCloud"),source.indexOf("async function deleteMemberFromCloud"));
   assert.match(save,/if\(USE_ATOMIC_MEMBER_SAVE\)[\s\S]*?rpc\(["']admin_save_member["']/);
   assert.match(save,/p_role_ids:roles\.map\(role=>role\.id\)/);

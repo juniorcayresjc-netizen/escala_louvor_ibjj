@@ -90,8 +90,10 @@ test("frontend carrega todos os períodos aprovados e não valida a prévia com 
 });
 
 test("montagem manual usa disponibilidade aprovada por data do evento", () => {
-  assert.match(source, /function populateAssignmentMembers\(\)[\s\S]*?getAvailableMembersForDate\(db\.members,role,item\.date,approvedAbsencePeriods\)/);
-  assert.match(source, /await loadApprovedAbsencePeriods\(\);[\s\S]*?isMemberUnavailableOnDate\(member\.id,item\.date,approvedAbsencePeriods\)/);
+  assert.match(source, /function populateAssignmentMembers\(\)[\s\S]*?getAvailableMembersForDate\(db\.members,role,item\.date,approvedAbsencePeriods,item\.id\)/);
+  assert.match(source, /await loadApprovedAbsencePeriods\(\);[\s\S]*?isMemberUnavailableOnDate\(member\.id,item\.date,approvedAbsencePeriods,item\.id\)/);
+  assert.match(source, /\.from\(["']absence_swap_requests["']\)/);
+  assert.match(source, /\.eq\(["']request_type["'],["']absence["']\)/);
 });
 
 test("repete na quinta a equipe e as funções do domingo da mesma semana", () => {

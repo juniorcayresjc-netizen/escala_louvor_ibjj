@@ -2319,10 +2319,10 @@ async function loadAbsenceArchiveHistory(month){
       '<article class="event-card history-event"><div class="event-date">'+weekdayLabel(row.event_date)+' · '+dateLabel(row.event_date)+' · '+esc(row.event_time||"")+'</div>'+
       '<h3>'+esc(row.event_name)+'</h3><p>'+esc(row.event_type||"")+(row.event_location?' · '+esc(row.event_location):'')+'</p>'+
       '<div class="history-assignments"><div class="assignment"><strong>'+esc(row.member_name)+'</strong><span class="tag">'+esc(row.role_name)+'</span></div></div>'+
-      '<p><span class="tag red">Vaga liberada por '+label+'</span></p></article>';
+      '<p><span class="tag red">'+label+'</span></p></article>';
     const markup=[
-      ...periodRows.map(row=>renderArchiveRow(row,"ausência prolongada")),
-      ...eventRows.map(row=>renderArchiveRow(row,"ausência pontual"))
+      ...periodRows.map(row=>renderArchiveRow(row,"Vaga liberada por ausência prolongada")),
+      ...eventRows.map(row=>renderArchiveRow(row,"Vaga liberada por ausência pontual"))
     ];
     if(markup.length)target.insertAdjacentHTML("beforeend",markup.join(""));
     const activeEvents=sortedEvents().filter(e=>e.date<today()&&(!month||e.date.startsWith(month))).length;
