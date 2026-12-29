@@ -516,13 +516,21 @@ async function saveMemberToCloud(member,isNew){
     }
 
     let previousLinks=[];
+    let previousMember=null;
     if(!isNew){
-      stage="preservar funções anteriores";
-      const {data,error}=await client.from("member_roles")
-        .select("role_id").eq("member_id",member.id);
+      stage="preservar dados anteriores do integrante";
+      const {data,error}=await client.from("members")
+        .select("id,name,phone,status,notes").eq("id",member.id).single();
       if(error) throw error;
-      if(!Array.isArray(data)) throw new Error("Não foi possível confirmar as funções atuais do integrante.");
-      previousLinks=data;
+      if(!data || data.id!==member.id) throw new Error("Não foi possível confirmar os dados atuais do integrante.");
+      previousMember=data;
+
+      stage="preservar funções anteriores";
+      const {data:links,error:linksError}=await client.from("member_roles")
+        .select("role_id").eq("member_id",member.id);
+      if(linksError) throw linksError;
+      if(!Array.isArray(links)) throw new Error("Não foi possível confirmar as funções atuais do integrante.");
+      previousLinks=links;
     }
 
     if(isNew){
@@ -557,19 +565,25 @@ async function saveMemberToCloud(member,isNew){
       );
       if(linkError){
         const rollbackRows=previousLinks.map(link=>({member_id:savedMember.id,role_id:link.role_id}));
-        let rollbackError=null;
+        const rollbackErrors=[];
         if(rollbackRows.length){
           const {error}=await client.from("member_roles").insert(rollbackRows);
-          rollbackError=error;
+          if(error) rollbackErrors.push("funções: "+error.message);
         }
         if(isNew){
           const {error}=await client.from("members").delete().eq("id",savedMember.id);
-          if(error) rollbackError=rollbackError||error;
+          if(error) rollbackErrors.push("remoção do novo integrante: "+error.message);
+        }else if(previousMember){
+          const {error}=await client.from("members").update({
+            name:previousMember.name,phone:previousMember.phone,
+            status:previousMember.status,notes:previousMember.notes
+          }).eq("id",savedMember.id);
+          if(error) rollbackErrors.push("restauração dos dados do integrante: "+error.message);
         }
-        if(rollbackError){
-          throw new Error("A atualização das funções falhou e a recuperação automática também não foi confirmada. Não tente repetir imediatamente; confira o cadastro no painel administrativo. Detalhe: "+linkError.message+"; recuperação: "+rollbackError.message);
+        if(rollbackErrors.length){
+          throw new Error("A atualização das funções falhou e a recuperação automática ficou incompleta. Não tente repetir imediatamente; confira o cadastro no painel administrativo. Detalhe: "+linkError.message+"; recuperação: "+rollbackErrors.join("; "));
         }
-        throw new Error("A atualização das funções falhou. As funções anteriores foram restauradas"+(isNew?"; o novo cadastro foi removido":"")+". Detalhe: "+linkError.message);
+        throw new Error("A atualização das funções falhou. Os dados e as funções anteriores foram restaurados"+(isNew?"; o novo cadastro foi removido":"")+". Detalhe: "+linkError.message);
       }
     }
 
