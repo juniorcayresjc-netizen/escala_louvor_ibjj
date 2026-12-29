@@ -1076,7 +1076,7 @@ async function renderAdminRequests(){
   if(error){
     target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';
     await renderAdminAbsencePeriodRequests();
-    await renderAdminRequestHistory();
+    if($("requests")?.classList.contains("active"))await renderAdminRequestHistory();
     return;
   }
   target.innerHTML = data?.length ? data.map(request => {
@@ -1110,7 +1110,7 @@ async function renderAdminRequests(){
       deletedInfo+'<small>'+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls.join("")+'</article>';
   }).join("") : '<div class="empty">Não há solicitações registradas.</div>';
   await renderAdminAbsencePeriodRequests();
-  await renderAdminRequestHistory();
+  if($("requests")?.classList.contains("active"))await renderAdminRequestHistory();
 }
 
 async function renderAdminRequestHistory(){
