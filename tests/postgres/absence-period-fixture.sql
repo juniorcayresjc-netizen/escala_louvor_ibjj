@@ -14,7 +14,9 @@ grant execute on function auth.uid() to authenticated;
 create table public.members (
   id uuid primary key,
   name text not null,
-  status text not null default 'Ativo'
+  phone text,
+  status text not null default 'Ativo',
+  notes text
 );
 create table public.roles (
   id uuid primary key,

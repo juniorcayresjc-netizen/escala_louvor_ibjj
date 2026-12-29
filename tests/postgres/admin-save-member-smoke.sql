@@ -10,13 +10,6 @@ select public.admin_save_member(
 
 select (:'created_member'::jsonb->>'id')::uuid as created_id \gset
 
-do $$
-begin
-  if (select count(*) from public.members where id=current_setting('test.created_member_id',true)::uuid) <> 0 then
-    raise exception 'Fixture inesperada.';
-  end if;
-end $$;
-
 select set_config('test.created_member_id', :'created_id', false);
 
 do $$
