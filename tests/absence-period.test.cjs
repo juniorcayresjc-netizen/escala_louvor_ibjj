@@ -258,6 +258,11 @@ test("listagens de pedidos e ausências são paginadas", () => {
   assert.match(source, /renderAdminAbsencePeriodRequests\(\)[\s\S]*?\.range\(offset,offset\+999\)/);
 });
 
+test("agenda do integrante é recarregada após mudanças de ausência", () => {
+  assert.match(source, /window\.addEventListener\("focus"[\s\S]*?await loadMemberSchedule\(\)/);
+  assert.match(source, /window\.setInterval\(async \(\) => \{[\s\S]*?await loadMemberSchedule\(\)/);
+});
+
 test("histórico mostra snapshots arquivados com identificação de vaga liberada", () => {
   assert.match(source, /from\(["']absence_period_assignment_archive["']\)/);
   assert.match(source, /event_name,event_type,event_date,event_time,event_location,member_name,role_name/);
