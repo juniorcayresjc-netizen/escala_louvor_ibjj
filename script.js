@@ -1133,7 +1133,7 @@ async function renderAdminRequestHistory(){
     return;
   }
   const history=records.filter(request=>
-    Boolean(request.deleted_at)||["approved","rejected","declined_by_substitute"].includes(request.status)
+    Boolean(request.deleted_at)||["approved","rejected"].includes(request.status)
   );
   target.innerHTML=history.length?history.map(request=>{
     const member=db.members.find(item=>item.id===request.member_id);

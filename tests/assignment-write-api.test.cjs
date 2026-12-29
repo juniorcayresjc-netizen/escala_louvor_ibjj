@@ -48,7 +48,8 @@ test("seleciona automaticamente o único substituto elegível com confirmação"
 test("histórico administrativo preserva solicitações concluídas e excluídas", () => {
   assert.match(source, /async function renderAdminRequestHistory\(\)/);
   assert.match(source, /\.from\(["']absence_swap_requests["']\)[\s\S]*?\.range\(offset,offset\+999\)/);
-  assert.match(source, /Boolean\(request\.deleted_at\)\|\|\["approved","rejected","declined_by_substitute"\]/);
+  assert.match(source, /Boolean\(request\.deleted_at\)\|\|\["approved","rejected"\]/);
+assert.doesNotMatch(source, /Boolean\(request\.deleted_at\)\|\|\["approved","rejected","declined_by_substitute"\]/);
   assert.match(source, /if\(\$\("requests"\)\?\.classList\.contains\("active"\)\)await renderAdminRequestHistory\(\)/);
   assert.match(source, /admin-request-history-list/);
 });
