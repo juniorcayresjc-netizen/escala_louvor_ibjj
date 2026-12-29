@@ -110,6 +110,17 @@ test("cadastro preserva funções anteriores se a atualização dos vínculos fa
   assert.match(save,/restauração dos dados do integrante/);
 });
 
+test("exclusão de integrante bloqueia perda de escalas, contas e histórico", () => {
+  const block=source.slice(source.indexOf("async function deleteMemberFromCloud"),source.indexOf("function createWriteOperationId"));
+  assert.match(block,/from\(["']assignments["']\)[\s\S]*?count:"exact"[\s\S]*?member_id/);
+  assert.match(block,/from\(["']user_profiles["']\)[\s\S]*?count:"exact"[\s\S]*?member_id/);
+  assert.match(block,/from\(["']absence_period_requests["']\)/);
+  assert.match(block,/from\(["']absence_swap_requests["']\)[\s\S]*?replacement_member_id/);
+  assert.match(block,/if\(assignments\|\|profiles\|\|periodRequests\|\|swapRequests\)/);
+  assert.match(block,/A exclusão definitiva foi bloqueada para preservar os registros/);
+  assert.ok(block.indexOf("if(assignments||profiles||periodRequests||swapRequests)")<block.indexOf('.from("members").delete()'));
+});
+
 test("histórico administrativo preserva solicitações concluídas e excluídas", () => {
   assert.match(source, /async function renderAdminRequestHistory\(\)/);
   assert.match(source, /\.from\(["']absence_swap_requests["']\)[\s\S]*?\.range\(offset,offset\+999\)/);
