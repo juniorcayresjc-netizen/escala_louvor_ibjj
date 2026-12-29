@@ -1582,6 +1582,7 @@ function generateAutomaticSchedules(event,absencePeriods){
         // Prioriza o rodízio, mas repete alguém da semana anterior se for
         // necessário para não deixar a banda incompleta.
         if(selectedBacking.length<backingNeeded&&
+           [jairo,tiane].every(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods))&&
            !item.assignments.some(a=>a.memberId===jairo.id||a.memberId===tiane.id)){
           item.assignments.push(
             {id:"",memberId:jairo.id,memberName:jairo.name,role:jairoRole},
