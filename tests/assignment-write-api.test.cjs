@@ -120,7 +120,7 @@ test("exclusão de integrante bloqueia perda de escalas, contas e histórico", (
   assert.match(block,/from\(["']absence_swap_requests["']\)[\s\S]*?replacement_member_id/);
   assert.match(block,/if\(assignments\|\|profiles\|\|periodRequests\|\|archivedAssignments\|\|swapRequests\)/);
   assert.match(block,/A exclusão definitiva foi bloqueada para preservar os registros/);
-  assert.ok(block.indexOf("if(assignments||profiles||periodRequests||swapRequests)")<block.indexOf('.from("members").delete()'));
+  assert.ok(block.indexOf("if(assignments||profiles||periodRequests||archivedAssignments||swapRequests)")>=0 && block.indexOf("if(assignments||profiles||periodRequests||archivedAssignments||swapRequests)")<block.indexOf('.from("members").delete()'));
 });
 
 test("histórico administrativo preserva solicitações concluídas e excluídas", () => {
