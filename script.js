@@ -778,10 +778,10 @@ window.addEventListener("focus", async () => {
   }
   if(currentUserRole !== "member" || !memberScheduleReady) return;
   try {
-    await refreshMemberScheduleRequests();
-    renderMemberSchedule();
+    await loadMemberSchedule();
+    if(memberScheduleReady)renderMemberSchedule();
   } catch(error) {
-    console.error("Não foi possível atualizar os avisos das solicitações:", error);
+    console.error("Não foi possível atualizar a agenda e as solicitações:", error);
   }
 });
 
@@ -793,10 +793,10 @@ window.setInterval(async () => {
   }
   if(currentUserRole !== "member" || !memberScheduleReady) return;
   try {
-    await refreshMemberScheduleRequests();
-    renderMemberSchedule();
+    await loadMemberSchedule();
+    if(memberScheduleReady)renderMemberSchedule();
   } catch(error) {
-    console.error("Não foi possível atualizar os avisos das solicitações:", error);
+    console.error("Não foi possível atualizar a agenda e as solicitações:", error);
   }
 }, 30000);
 
