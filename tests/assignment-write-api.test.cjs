@@ -84,6 +84,18 @@ test("seleciona automaticamente o único substituto elegível com confirmação"
   assert.match(source, /const choice = prompt\([\s\S]*?selected = memberSwapOptions\[Number\(choice\)-1\]/);
 });
 
+test("cadastro valida funções e vínculos atuais antes de alterar o integrante", () => {
+  const save=source.slice(source.indexOf("async function saveMemberToCloud"),source.indexOf("async function deleteMemberFromCloud"));
+  const roleLookup=save.indexOf('stage="buscar funções selecionadas"');
+  const memberMutation=Math.min(
+    ...["stage=\"cadastrar integrante\"","stage=\"atualizar integrante\""].map(marker=>save.indexOf(marker))
+  );
+  const previousLinks=save.indexOf('stage="preservar funções anteriores"');
+  assert.ok(roleLookup>=0 && roleLookup<memberMutation);
+  assert.ok(previousLinks>=0 && previousLinks<memberMutation);
+  assert.match(save,/!Array\.isArray\(member\.roles\) \|\| !member\.roles\.length/);
+});
+
 test("cadastro preserva funções anteriores se a atualização dos vínculos falhar", () => {
   const save=source.slice(source.indexOf("async function saveMemberToCloud"),source.indexOf("async function deleteMemberFromCloud"));
   assert.match(save,/stage="preservar funções anteriores"[\s\S]*?\.from\(["']member_roles["']\)[\s\S]*?\.select\(["']role_id["']\)/);
