@@ -8,8 +8,10 @@ on:
       - "supabase/drafts/202612280001_absence_periods_draft.sql"
       - "supabase/drafts/202612280002_assignment_write_api_draft.sql"
       - "supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql"
+      - "supabase/drafts/admin_delete_member_atomic_draft.sql"
       - "tests/postgres/assignment-write-api-privileges.sql"
       - "tests/postgres/assignment-write-api-smoke.sql"
+      - "tests/postgres/admin-delete-member-smoke.sql"
       - "tests/postgres/**"
       - ".github/workflows/absence-period-postgres-tests.yml"
 
@@ -17,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: absence-postgres-${{ github.ref }}
+  group: absence-postgres-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -63,5 +65,9 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/assignment-write-api-privileges.sql
       - name: Testar API centralizada de escrita
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/assignment-write-api-smoke.sql
+      - name: Aplicar rascunho de exclusão transacional somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/admin_delete_member_atomic_draft.sql
+      - name: Testar bloqueios e autorização da exclusão transacional
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/admin-delete-member-smoke.sql
       - name: Testar concorrência entre aprovação e atribuição
         run: bash tests/postgres/absence-period-concurrency.sh
