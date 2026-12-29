@@ -488,7 +488,9 @@ async function loadCloudDirectory({allowLegacySync=true}={}){
   }
 }
 
-const USE_ATOMIC_MEMBER_SAVE = false;\n\nasync function saveMemberToCloud(member,isNew){
+const USE_ATOMIC_MEMBER_SAVE = false;
+
+async function saveMemberToCloud(member,isNew){
   const client=window.supabaseClient;
   let savedMember;
   let stage="validar dados";
