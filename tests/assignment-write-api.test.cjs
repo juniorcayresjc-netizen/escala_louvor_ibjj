@@ -194,6 +194,6 @@ test("RPC de exclusão fixa owner postgres e restringe EXECUTE ao authenticated"
 
 
 test("revisão de integridade identifica as FKs e o bloqueio do trigger de assignments", () => {
-  assert.match(absenceDraft, /perform 1 from public\\.members m where m\\.id = new\\.member_id for update/i);
+  assert.ok(absenceDraft.includes("perform 1 from public.members m where m.id = new.member_id for update"));
   assert.match(memberDeleteDraft, /absence_period_assignment_archive/i);
 });
