@@ -199,7 +199,7 @@ test("ausência aprovada permite gerar Jairo sozinho quando Tiane está inativa"
   const ids = new Set(events[0].assignments.map(item => item.memberId));
   assert.equal(ids.has("tiane-id"), false);
   assert.equal(ids.has("jairo-id"), true);
-  assert.equal(validateAutomaticScheduleRules(events, absences, inactiveMembers).valid, true);
+  assert.equal(context.validateAutomaticScheduleRules(events, absences, inactiveMembers).valid, true);
 });
 
 
