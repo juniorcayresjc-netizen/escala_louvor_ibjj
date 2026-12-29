@@ -248,6 +248,16 @@ test("admin analisa ausência somente pela RPC transacional", () => {
   assert.doesNotMatch(source, /from\(["']absence_period_requests["']\)\s*\.(?:insert|upsert|update|delete)\b/);
 });
 
+test("aprovação exige confirmação e respeita o limite da resposta administrativa", () => {
+  assert.match(source, /decision==="approved"&&!confirm\(/);
+  assert.match(source, /response\.trim\(\)\.length>2000/);
+});
+
+test("listagens de pedidos e ausências são paginadas", () => {
+  assert.match(source, /renderMemberAbsencePeriodRequests\(\)[\s\S]*?\.range\(offset,offset\+999\)/);
+  assert.match(source, /renderAdminAbsencePeriodRequests\(\)[\s\S]*?\.range\(offset,offset\+999\)/);
+});
+
 test("histórico mostra snapshots arquivados com identificação de vaga liberada", () => {
   assert.match(source, /from\(["']absence_period_assignment_archive["']\)/);
   assert.match(source, /event_name,event_type,event_date,event_time,event_location,member_name,role_name/);
