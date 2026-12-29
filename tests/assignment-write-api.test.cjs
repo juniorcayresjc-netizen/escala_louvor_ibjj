@@ -39,6 +39,12 @@ test("criação de evento usa UUID do cliente para permitir repetição segura",
   assert.match(source, /p_event_id:event\.id/);
 });
 
+test("seleciona automaticamente o único substituto elegível com confirmação", () => {
+  assert.match(source, /if\(memberSwapOptions\.length===1\)\{[\s\S]*?selected=memberSwapOptions\[0\][\s\S]*?confirm\([\s\S]*?selected\.name/);
+  assert.match(source, /replacementId = selected\.id/);
+  assert.match(source, /const choice = prompt\([\s\S]*?selected = memberSwapOptions\[Number\(choice\)-1\]/);
+});
+
 test("montagem manual sincroniza o par Jairo/Tiane pelo backend", () => {
   assert.match(source, /p_partner_role_id:partnerRoleId/);
   assert.match(source, /await loadCloudEvents\(\);\s*saveDB\(\);\s*renderAssignments\(\);/);
