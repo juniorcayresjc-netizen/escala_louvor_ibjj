@@ -49,7 +49,7 @@ test("histórico administrativo preserva solicitações concluídas e excluídas
   assert.match(source, /async function renderAdminRequestHistory\(\)/);
   assert.match(source, /\.from\(["']absence_swap_requests["']\)[\s\S]*?\.range\(offset,offset\+999\)/);
   assert.match(source, /Boolean\(request\.deleted_at\)\|\|\["approved","rejected","declined_by_substitute"\]/);
-  assert.match(source, /admin-request-history-list/);
+  assert.match(source, /if\(\$\("requests"\)\?\.classList\.contains\("active"\)\)await renderAdminRequestHistory\(\)/);\n  assert.match(source, /admin-request-history-list/);
 });
 
 test("montagem manual sincroniza o par Jairo/Tiane pelo backend", () => {
