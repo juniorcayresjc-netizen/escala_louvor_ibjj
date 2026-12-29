@@ -8,6 +8,9 @@ const DEFAULT_ROLES = [
 
 const STORAGE_KEY = "escala_louvor_v2";
 
+// Desativado até a RPC ser aplicada e validada no Supabase.
+const USE_ATOMIC_MEMBER_DELETE = false;
+
 const $ = id => document.getElementById(id);
 
 let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
@@ -596,6 +599,12 @@ async function saveMemberToCloud(member,isNew){
 
 async function deleteMemberFromCloud(id){
   const client=window.supabaseClient;
+  if(USE_ATOMIC_MEMBER_DELETE){
+    const {data,error}=await client.rpc("admin_delete_member",{p_member_id:id});
+    if(error)throw error;
+    if(data!==true)throw new Error("O integrante não foi encontrado ou não pôde ser excluído.");
+    return;
+  }
   const checks=await Promise.all([
     client.from("assignments").select("id",{count:"exact",head:true}).eq("member_id",id),
     client.from("user_profiles").select("id",{count:"exact",head:true}).eq("member_id",id),

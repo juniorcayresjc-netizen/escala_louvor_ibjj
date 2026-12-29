@@ -167,3 +167,13 @@ test("rascunho de exclusão transacional bloqueia referências antes do DELETE",
   assert.ok(memberDeleteDraft.includes("to authenticated"));
   assert.ok(memberDeleteDraft.includes("NÃO EXECUTAR no Supabase compartilhado"));
 });
+
+
+test("integração da exclusão atômica fica preparada, mas desativada até a RPC existir", () => {
+  assert.match(source, /const USE_ATOMIC_MEMBER_DELETE = false/);
+  const block=source.slice(source.indexOf("async function deleteMemberFromCloud"),source.indexOf("function createWriteOperationId"));
+  assert.ok(block.includes('rpc("admin_delete_member",{p_member_id:id})'));
+  assert.ok(block.includes("if(USE_ATOMIC_MEMBER_DELETE)"));
+  assert.ok(block.includes('from("members").delete()'));
+  assert.ok(block.indexOf("if(USE_ATOMIC_MEMBER_DELETE)") < block.indexOf('from("assignments")'));
+});

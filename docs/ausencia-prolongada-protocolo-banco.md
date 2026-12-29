@@ -97,3 +97,17 @@ O arquivo deve ser imutável para usuários comuns. Não criar política de UPDA
 ## 8. Limites de escopo
 
 Este protocolo não autoriza execução no Supabase, alteração de dados, testes com contas reais, merge, deploy ou publicação. A regra de custo zero permanece: não usar cron externo, serviços pagos ou add-ons. Qualquer aplicação da migration exige apresentação prévia do SQL final, verificação do plano gratuito e autorização explícita separada.
+
+
+## 8. Exclusão transacional de integrante
+
+A função `public.admin_delete_member(uuid)` está preparada em `supabase/drafts/admin_delete_member_atomic_draft.sql` e foi exercitada em PostgreSQL 16 descartável pelo workflow de integração. Os testes cobrem as cinco categorias de vínculos, autorização, exclusão sem referências e duas ordens concorrentes entre exclusão e montagem manual de escala.
+
+No frontend, a chamada RPC está preparada em `deleteMemberFromCloud`, mas `USE_ATOMIC_MEMBER_DELETE` permanece explicitamente `false`. O aplicativo continua usando o preflight atual seguido de DELETE direto. Não ativar a constante antes de aplicar e validar a função no Supabase compartilhado.
+
+Sequência obrigatória para ativação futura:
+1. Revisar e autorizar separadamente a aplicação do SQL no Supabase compartilhado.
+2. Aplicar a função e confirmar owner, SECURITY DEFINER, `search_path`, ACL, comportamento com perfil admin/member e advisors.
+3. Alterar a constante para `true` em branch de desenvolvimento.
+4. Rodar testes automatizados e validar o fluxo em ambiente controlado.
+5. Só depois avaliar publicação, sempre com autorização explícita.
