@@ -494,6 +494,7 @@ async function loadCloudDirectory({allowLegacySync=true}={}){
     const {data:links,error:linksError}=await client.from("member_roles").select("member_id,role_id");
     if(linksError) throw linksError;
     const roleNames=new Map((roles||[]).map(role=>[role.id,role.name]));
+    roleIdByName=new Map((roles||[]).map(role=>[role.name,role.id]));
     db.roles=(roles||[]).map(role=>role.name);
     db.members=(members||[]).map(member=>({
       id:member.id,name:member.name,phone:member.phone||"",
@@ -753,7 +754,7 @@ async function syncLocalEventsToCloud(){
 async function loadCloudEvents(){
   const client=window.supabaseClient;
   const [eventsResult,assignmentsResult,rolesResult]=await Promise.all([
-    client.from("events").select("id,name,event_type,event_date,event_time,location,notes").order("event_date"),
+    client.from("events").select("id,name,event_type,event_date,event_time,location,notes,required_role_ids").order("event_date"),
     client.from("assignments").select("id,event_id,member_id,role_id,member_name_snapshot,role_name_snapshot"),
     client.from("roles").select("id,name")
   ]);
@@ -763,6 +764,7 @@ async function loadCloudEvents(){
 
   const memberNames=new Map(db.members.map(member=>[member.id,member.name]));
   const roleNames=new Map((rolesResult.data||[]).map(role=>[role.id,role.name]));
+  const defaultRequiredIds=(rolesResult.data||[]).filter(role=>DEFAULT_REQUIRED_ROLE_NAMES.includes(role.name)).map(role=>role.id);
   db.events=(eventsResult.data||[]).map(event=>({
     id:event.id,
     name:event.name,
@@ -771,6 +773,7 @@ async function loadCloudEvents(){
     time:event.event_time||"",
     location:event.location||"",
     notes:event.notes||"",
+    requiredRoleIds:Array.isArray(event.required_role_ids)?event.required_role_ids:defaultRequiredIds,
     assignments:(assignmentsResult.data||[])
       .filter(a=>a.event_id===event.id)
       .map(a=>({
@@ -796,6 +799,9 @@ async function saveEventToCloud(event){
   });
   if(error)throw error;
   if(!isCloudUuid(data))throw new Error("O banco não retornou um identificador válido para a escala.");
+  const requiredRoleIds=Array.isArray(event.requiredRoleIds)?event.requiredRoleIds:[];
+  const {error:requiredRolesError}=await window.supabaseClient.from("events").update({required_role_ids:requiredRoleIds}).eq("id",data);
+  if(requiredRolesError)throw new Error("A escala foi salva, mas as funções obrigatórias não foram salvas: "+requiredRolesError.message);
   return data;
 }
 
@@ -1470,10 +1476,25 @@ $("sidebar-toggle")?.addEventListener("click",()=>{
 
 // PAINEL
 
+function getIncompleteRequiredRoles(event){
+  const requiredIds=Array.isArray(event.requiredRoleIds)?event.requiredRoleIds:defaultRequiredRoleIds();
+  const assignedIds=new Set((event.assignments||[]).map(item=>roleIdByName.get(item.role)).filter(Boolean));
+  return requiredIds.map(id=>[...roleIdByName.entries()].find(entry=>entry[1]===id)?.[0]).filter(name=>name&&!assignedIds.has(roleIdByName.get(name)));
+}
+function renderIncompleteSchedules(){
+  const target=$("incomplete-schedules-alert");
+  if(!target)return;
+  const pending=sortedEvents().filter(event=>event.date>=today()).map(event=>({event,roles:getIncompleteRequiredRoles(event)})).filter(item=>item.roles.length);
+  target.hidden=!pending.length;
+  if(!pending.length){target.innerHTML="";return;}
+  target.innerHTML='<h2>Escalas incompletas</h2><p>Complete as funções obrigatórias. Toque em uma pendência para abrir a montagem da equipe.</p><div class="incomplete-alert-list">' + pending.map(({event,roles})=>'<button type="button" class="incomplete-alert-item" data-action="assign" data-id="'+esc(event.id)+'"><span><strong>'+dateLabel(event.date)+' · '+esc(event.name)+'</strong>'+roles.map(esc).join(" · ") +'</span><span>Montar equipe →</span></button>').join("")+'</div>';
+}
+
 function renderDashboard(){
   $("stat-members").textContent=db.members.length;
   $("stat-events").textContent=db.events.length;
   refreshDashboardRequestCount();
+  renderIncompleteSchedules();
 
   const events=sortedEvents().filter(e=>e.date>=today()).slice(0,5);
 
@@ -2200,10 +2221,24 @@ function eventCard(e,showMembersToggle=false){
   `;
 }
 
+const DEFAULT_REQUIRED_ROLE_NAMES=["Ministro de louvor","Bateria","Guitarra","Teclado","Violão","Baixo"];
+let roleIdByName=new Map();
+function defaultRequiredRoleIds(){return db.roles.filter(role=>DEFAULT_REQUIRED_ROLE_NAMES.includes(role)).map(name=>roleIdByName.get(name)).filter(Boolean);}
+function renderRequiredRoleOptions(selectedIds){
+  const target=$("event-required-roles");
+  if(!target)return;
+  target.innerHTML=db.roles.map(role=>{
+    const id=roleIdByName.get(role);
+    return '<label><input type="checkbox" name="event-required-role" value="'+esc(id||"")+'"'+(id&&selectedIds.includes(id)?" checked":"")+(id?"":" disabled")+"> "+esc(role)+"</label>";
+  }).join("");
+}
+
 function openEvent(id=null){
   $("event-form").reset();
   $("event-id").value=id||"";
   $("event-dialog-title").textContent=id?"Editar evento":"Nova escala";
+  const existing=id?db.events.find(item=>item.id===id):null;
+  renderRequiredRoleOptions(existing&&Array.isArray(existing.requiredRoleIds)?existing.requiredRoleIds:defaultRequiredRoleIds());
 
   if(id){
     const e=db.events.find(x=>x.id===id);
@@ -2238,6 +2273,7 @@ $("event-form").addEventListener("submit",async event=>{
     time:$("event-time").value,
     location:composeFullLocation($("event-location").value,$("event-location-number").value),
     notes:$("event-notes").value.trim(),
+    requiredRoleIds:[...document.querySelectorAll('[name="event-required-role"]:checked')].map(input=>input.value).filter(Boolean),
     assignments:old?old.assignments:[]
   };
   if(!item.name)return;
