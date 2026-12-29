@@ -337,7 +337,7 @@ async function loadMemberSchedule(){
   memberScheduleReady = false;
   cloudDirectoryError = "";
   try {
-    const { data, error } = await window.supabaseClient.rpc("get_my_schedule_details");
+    const { data, error } = await window.supabaseClient.rpc("get_my_schedule_details_v2");
     if (error) throw error;
 
     const grouped = new Map();
@@ -357,6 +357,8 @@ async function loadMemberSchedule(){
         memberId: row.assigned_member_id,
         memberName: row.member_name || "Integrante",
         role: row.role_name || "Função",
+        assignmentId: row.assignment_id || null,
+        roleId: row.role_id || null,
         isMine: row.is_my_assignment === true
       });
     });
@@ -414,7 +416,8 @@ function renderMemberRequestableEvents(){
     const dateLabel=new Date(event.date+"T00:00:00").toLocaleDateString("pt-BR",{
       weekday:"long",day:"2-digit",month:"long",year:"numeric"
     });
-    const ownRoles=event.assignments.filter(item=>item.isMine).map(item=>item.role);
+    const ownAssignments=event.assignments.filter(item=>item.isMine);
+    const ownRoles=ownAssignments.map(item=>item.role);
     return '<article class="event-card member-request-event">'+
       '<div class="event-date">'+esc(dateLabel)+'</div>'+
       '<h3>'+esc(event.name)+'</h3>'+
@@ -908,7 +911,7 @@ async function refreshMemberScheduleRequests(){
   }
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
-    .select("id,event_id,request_type,status,replacement_response,admin_response,created_at,updated_at")
+    .select("id,event_id,request_type,status,role_id,role_snapshot_name,replacement_response,admin_response,created_at,updated_at")
     .eq("member_id", currentMemberId)
     .in("event_id", eventIds)
     .is("deleted_at", null)
@@ -920,7 +923,7 @@ async function refreshMemberScheduleRequests(){
 async function loadMemberRequests(){
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
-    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)")
+    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)")
     .is("deleted_at", null)
     .order("created_at", {ascending:false});
   if(error) throw error;
@@ -1030,8 +1033,11 @@ function renderMemberRequests(){
       if(requestIsTreated && isReplacement){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="replacement" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
       }
-      const requesterAssignment = event?.assignments?.find(item => item.memberId === request.member_id);
+      const requesterAssignment = event?.assignments?.find(item =>
+        item.memberId === request.member_id && (!request.role_id || item.roleId === request.role_id)
+      );
       const requesterName = requesterAssignment?.memberName || "Nome do solicitante não disponível";
+      const requestRoleName = request.role_snapshot_name || "Função não registrada";
       const eventDetails = request.event || null;
       const eventDate = event?.date || eventDetails?.event_date || request.event_snapshot_date;
       const eventDateLabel = eventDate
@@ -1045,7 +1051,7 @@ function renderMemberRequests(){
           '<p><strong>Solicitante:</strong> ' + esc(requesterName) + '</p>' +
           '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
           '<p><strong>Horário:</strong> ' + esc(eventTime || "Não informado") + '</p>' +
-          '<p><strong>Função:</strong> ' + esc(requesterAssignment?.role || "Função da escala") + '</p>'
+          '<p><strong>Função:</strong> ' + esc(requestRoleName) + '</p>'
         : approvedSwapByCreator
           ? '<p><strong>Evento:</strong> ' + esc(eventName) + '</p>' +
             '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
@@ -1069,57 +1075,93 @@ function renderMemberRequests(){
 
 async function createMemberRequest(eventId, type){
   const event = db.events.find(item => item.id === eventId);
-  if(!event || !event.assignments.some(item => item.isMine)){
+  const ownAssignments = event?.assignments?.filter(item => item.isMine) || [];
+  if(!event || !ownAssignments.length){
     alert("Você só pode solicitar ausência ou troca em uma escala na qual esteja designado.");
     return;
   }
+
+  let selectedAssignment = null;
+  if(type === "swap"){
+    if(ownAssignments.length === 1){
+      selectedAssignment = ownAssignments[0];
+    }else{
+      const options = ownAssignments.map((item,index) =>
+        (index+1) + " - " + item.role
+      ).join("\n");
+      const choice = prompt("Qual função deseja trocar? Digite o número:\n" + options);
+      if(choice === null) return;
+      selectedAssignment = ownAssignments[Number(choice)-1];
+      if(!selectedAssignment){
+        alert("Seleção inválida. Tente novamente.");
+        return;
+      }
+    }
+    if(!selectedAssignment.roleId){
+      alert("Não foi possível identificar o código da função nesta escala. Atualize a página e tente novamente.");
+      return;
+    }
+  }
+
   let replacementId = null;
   if(type === "swap"){
     const { data: swapMembers, error: swapError } = await window.supabaseClient
-      .rpc("get_active_members_for_swap", { p_event_id: eventId });
+      .rpc("get_active_members_for_swap_role", {
+        p_event_id: eventId,
+        p_role_id: selectedAssignment.roleId
+      });
     if(swapError){
-      alert("Não foi possível carregar os substitutos da mesma função: " + swapError.message);
+      alert("Não foi possível carregar os substitutos desta função: " + swapError.message);
       return;
     }
     memberSwapOptions = swapMembers || [];
     if(!memberSwapOptions.length){
-      alert("Não há outros integrantes ativos cadastrados para exercer essa mesma função.");
+      alert("Não há outros integrantes ativos cadastrados para exercer esta função.");
       return;
     }
     let selected;
     if(memberSwapOptions.length===1){
       selected=memberSwapOptions[0];
-      if(!confirm("Há apenas um substituto elegível para esta função: "+selected.name+". Deseja enviar a solicitação para ele?"))return;
+      if(!confirm("Há apenas um substituto elegível para "+selectedAssignment.role+": "+selected.name+". Deseja enviar a solicitação para ele?"))return;
     }else{
-      const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\\n");
-      const choice = prompt("Digite o número do integrante que será seu substituto:\\n" + options);
+      const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\n");
+      const choice = prompt("Digite o número do integrante que será seu substituto:\n" + options);
       if(choice === null) return;
       selected = memberSwapOptions[Number(choice)-1];
       if(!selected){alert("Seleção inválida. Tente novamente.");return;}
     }
     replacementId = selected.id;
   }
+
   const reason = prompt("Motivo ou observação (opcional):") || "";
-  const user = (await window.supabaseClient.auth.getUser()).data.user;
-  const { error } = await window.supabaseClient.from("absence_swap_requests").insert({
-    user_id:user.id,
+  const { data: userData, error: userError } = await window.supabaseClient.auth.getUser();
+  if(userError || !userData?.user){
+    alert("Não foi possível confirmar sua sessão. Entre novamente e tente.");
+    return;
+  }
+  const requestPayload = {
+    user_id:userData.user.id,
     member_id:currentMemberId,
     event_id:eventId,
     request_type:type,
+    role_id:type === "swap" ? selectedAssignment.roleId : null,
     replacement_member_id:replacementId,
     reason:reason.trim() || null,
     status:type === "swap" ? "awaiting_substitute" : "pending",
     admin_response:null
-  });
-  if(error){alert("Não foi possível enviar a solicitação: " + error.message);return;}
+  };
+  const { error } = await window.supabaseClient.from("absence_swap_requests").insert(requestPayload);
+  if(error){
+    alert("Não foi possível enviar a solicitação: " + error.message);
+    return;
+  }
   alert(type === "swap"
-    ? "Solicitação enviada ao substituto escolhido. A escala só seguirá para aprovação administrativa se ele aceitar."
+    ? "Solicitação enviada ao substituto escolhido para a função "+selectedAssignment.role+". A escala só seguirá para aprovação administrativa se ele aceitar."
     : "Solicitação enviada. Ela ficará pendente até a análise de um administrador.");
   await refreshMemberScheduleRequests();
   renderMemberSchedule();
   renderMemberRequests();
 }
-
 async function renderAdminAbsencePeriodRequests(){
   const target=$("admin-absence-period-list");
   if(!target||currentUserRole!=="admin")return;
@@ -1159,7 +1201,7 @@ async function renderAdminRequests(){
   target.innerHTML = '<div class="empty">Carregando solicitações...</div>';
   const { data, error } = await window.supabaseClient
     .from("absence_swap_requests")
-    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at")
+    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at")
     .is("deleted_at", null)
     .order("created_at", {ascending:false});
   if(error){
@@ -1171,8 +1213,9 @@ async function renderAdminRequests(){
   target.innerHTML = data?.length ? data.map(request => {
     const member = db.members.find(item => item.id === request.member_id);
     const event = db.events.find(item => item.id === request.event_id);
-    const assignment = event?.assignments?.find(item => item.memberId === request.member_id);
-    const roleName = assignment?.role || "";
+    const roleName = request.request_type === "swap"
+      ? (request.role_snapshot_name || "Função não registrada")
+      : "";
     const replacement = db.members.find(item => item.id === request.replacement_member_id);
     const controls = [];
     if(request.status === "pending"){
@@ -1210,7 +1253,7 @@ async function renderAdminRequestHistory(){
   try{
     for(let offset=0;;offset+=1000){
       const {data,error}=await window.supabaseClient.from("absence_swap_requests")
-        .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at")
+        .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at")
         .order("created_at",{ascending:false}).range(offset,offset+999);
       if(error)throw error;
       if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida.");
@@ -1228,9 +1271,9 @@ async function renderAdminRequestHistory(){
     const member=db.members.find(item=>item.id===request.member_id);
     const event=db.events.find(item=>item.id===request.event_id);
     const replacement=db.members.find(item=>item.id===request.replacement_member_id);
-    const assignment=event?.assignments?.find(item=>item.memberId===request.member_id)
-      ||event?.assignments?.find(item=>item.memberId===request.replacement_member_id);
-    const roleName=assignment?.role||"";
+    const roleName=request.request_type==="swap"
+      ?(request.role_snapshot_name||"Função não registrada")
+      :"";
     const status=request.deleted_at?"Excluída · "+requestStatusLabel(request.status):requestStatusLabel(request.status);
     return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name||"Integrante")+'</strong><span class="tag '+(request.deleted_at||request.status==="rejected"||request.status==="declined_by_substitute"?"red":request.status==="approved"?"green":"")+'">'+esc(status)+'</span></div>'+
       '<p><strong>Evento:</strong> '+esc(event?.name||request.event_snapshot_name||"Evento não localizado")+' · '+esc(event?.date?dateLabel(event.date):request.event_snapshot_date?dateLabel(request.event_snapshot_date):"")+'</p>'+
