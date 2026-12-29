@@ -442,7 +442,7 @@ async function loadApprovedAbsencePeriods(){
   approvedAbsencePeriods=allPeriods;
 }
 
-async function loadCloudDirectory(){
+async function loadCloudDirectory({allowLegacySync=true}={}){
   cloudDirectoryReady=false;
   cloudDirectoryError="";
   approvedAbsencePeriods=null;
@@ -470,7 +470,7 @@ async function loadCloudDirectory(){
     const {data:existingEvents,error:existingEventsError}=await client
       .from("events").select("id").limit(1);
     if(existingEventsError) throw existingEventsError;
-    if(!(existingEvents||[]).length && db.events.length && currentUserRole==="admin"){
+    if(allowLegacySync && !(existingEvents||[]).length && db.events.length && currentUserRole==="admin"){
       await syncLocalEventsToCloud();
     }
     await loadCloudEvents();
@@ -2513,7 +2513,7 @@ async function exportBackup(){
     return;
   }
   try{
-    await loadCloudDirectory();
+    await loadCloudDirectory({allowLegacySync:false});
     if(!cloudDirectoryReady)throw new Error(cloudDirectoryError||"Não foi possível atualizar os dados do banco.");
     const blob=new Blob(
       [JSON.stringify(db,null,2)],

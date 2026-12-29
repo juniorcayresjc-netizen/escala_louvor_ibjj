@@ -41,6 +41,13 @@ test("frontend não conecta botões desabilitados a ações de importação ou l
   assert.doesNotMatch(source,/\$\("clear-data"\)\.addEventListener/);
 });
 
+test("exportação de backup desativa sincronização legada que grava no banco", () => {
+  assert.match(source,/async function loadCloudDirectory\(\{allowLegacySync=true\}=\{\}\)/);
+  assert.match(source,/if\(allowLegacySync && !\(existingEvents\|\|\[\]\)\.length && db\.events\.length/);
+  const block=source.slice(source.indexOf("async function exportBackup"),source.indexOf("function importBackup"));
+  assert.match(block,/loadCloudDirectory\(\{allowLegacySync:false\}\)/);
+});
+
 test("backup exporta somente após atualizar os dados do Supabase", () => {
   const block=source.slice(source.indexOf("// BACKUP"),source.indexOf("// AÇÕES DA INTERFACE"));
   assert.match(block,/async function exportBackup\(\)/);
