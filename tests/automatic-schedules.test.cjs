@@ -72,6 +72,13 @@ function validate(context, events, absences = []) {
 }
 
 
+test("botão apagar prévia limpa somente a montagem temporária e invalida a operação", () => {
+  assert.match(source,/id="auto-clear-preview"[^>]*>Apagar prévia/);
+  assert.match(source,/\$\("auto-clear-preview"\)\.addEventListener\("click",\(\)=>\{[\s\S]*?automaticPreview=\[\];[\s\S]*?automaticPreviewOperationId=null;[\s\S]*?auto-preview-card["']\)\.hidden=true/);
+  assert.match(source,/\$\("auto-save"\)\.disabled=false/);
+  assert.doesNotMatch(source,/\$\("auto-clear-preview"\)[\s\S]{0,500}\.from\(["']events["']\)/);
+});
+
 test("frontend carrega todos os períodos aprovados e não valida a prévia com lista vazia", () => {
   assert.match(source, /async function loadApprovedAbsencePeriods\(\)/);
   assert.match(source, /\.from\(["']absence_period_requests["']\)/);

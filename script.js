@@ -1913,6 +1913,16 @@ $("auto-preview-list").addEventListener("change",event=>{
   automaticPreviewOperationId=createWriteOperationId();
   renderAutomaticPreview();
 });
+$("auto-clear-preview").addEventListener("click",()=>{
+  automaticPreview=[];
+  automaticPreviewOperationId=null;
+  $("auto-preview-list").innerHTML="";
+  $("auto-preview-summary").textContent="";
+  $("auto-save").disabled=false;
+  $("auto-save").textContent="Aprovar e salvar";
+  $("auto-preview-card").hidden=true;
+});
+
 $("auto-save").addEventListener("click",async()=>{
   if(!automaticPreview.length)return;
   const button=$("auto-save");
