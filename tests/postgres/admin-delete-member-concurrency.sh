@@ -105,7 +105,7 @@ SQL
   psql -X -v ON_ERROR_STOP=1 <<SQL
 begin;
 select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
-select public.admin_delete_member('20000000-0000-4000-8000-000000000012');
+select public.admin_delete_member('20000000-0000-4000-8000-000000000017');
 select pg_sleep(1.2);
 commit;
 SQL
@@ -125,7 +125,7 @@ wait "$REVOKE_PID"
 psql -X -v ON_ERROR_STOP=1 <<SQL
 do \$\$
 begin
-  if exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000012') then
+  if exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000017') then
     raise exception 'A exclusão autorizada não foi concluída antes da revogação.';
   end if;
   if (select access_role from public.user_profiles where id='$ADMIN_ID') <> 'member' then
