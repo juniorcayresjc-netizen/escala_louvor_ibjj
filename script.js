@@ -1479,7 +1479,6 @@ function generateAutomaticSchedules(event,absencePeriods){
   const pairMembers=["jairo","tiane"].map(name=>db.members.find(m=>normalizeName(m.name)===name));
   const pairExists=pairMembers.every(Boolean);
   if(!pairExists)throw new Error("Não foi possível localizar Jairo e Tiane no cadastro. Confira os nomes dos dois integrantes.");
-  if(pairMembers.some(m=>m.status!=="Ativo"))throw new Error("Jairo e Tiane precisam estar ativos para serem escalados sempre juntos.");
   const [jairo,tiane]=pairMembers;
   const jairoRole=jairo.roles[0];
   const tianeRole=tiane.roles[0];
@@ -1541,14 +1540,17 @@ function generateAutomaticSchedules(event,absencePeriods){
     return priority(a)-priority(b);
   });
   for(const role of roleOrder){
-    const eligible=db.members.filter(m=>m.status==="Ativo"&&m.roles.includes(role)&&m.id!==tiane.id);
+    const eligibleMembers=db.members.filter(m=>m.roles.includes(role)&&m.id!==tiane.id);
     const wanted=role==="Backing vocal"?3:1;
-    const roleCounts=new Map(eligible.map(m=>[m.id,0]));
+    const roleCounts=new Map(eligibleMembers.map(m=>[m.id,0]));
     const roleLastEvent=new Map();
     let previousSundayMemberIds=new Set();
     for(let eventIndex=0;eventIndex<result.length;eventIndex++){
       const item=result[eventIndex];
       if(pairedThursdayDates.has(item.date))continue;
+      // Um integrante inativo só pode entrar no cálculo como placeholder quando
+      // existe ausência aprovada na data; ele será removido antes da prévia final.
+      const eligible=eligibleMembers.filter(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods));
       const itemWeekday=((toDayNumber(parseDateParts(item.date))+3)%7+7)%7;
       const isSunday=itemWeekday===0;
       const alreadyAssigned=new Set(item.assignments.map(a=>a.memberId));
@@ -1559,7 +1561,8 @@ function generateAutomaticSchedules(event,absencePeriods){
         continue;
       }
       if(role==="Backing vocal"&&jairoRole===role&&isSunday){
-        const pairCanJoin=!excludedFromPreviousSunday.has(jairo.id)&&
+        const pairCanJoin=[jairo,tiane].every(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods))&&
+          !excludedFromPreviousSunday.has(jairo.id)&&
           !excludedFromPreviousSunday.has(tiane.id)&&
           !alreadyAssigned.has(jairo.id)&&!alreadyAssigned.has(tiane.id);
         if(pairCanJoin){
