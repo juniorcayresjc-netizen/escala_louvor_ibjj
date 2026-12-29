@@ -2598,9 +2598,6 @@ $("history-month").addEventListener("change",renderHistory);
 $("print-schedules").addEventListener("click",()=>window.print());
 
 $("export-backup").addEventListener("click",exportBackup);
-$("import-button").addEventListener("click",()=>$("import-file").click());
-$("import-file").addEventListener("change",e=>importBackup(e.target.files[0]));
-$("clear-data").addEventListener("click",clearData);
 
 // RENDERIZAÇÃO
 

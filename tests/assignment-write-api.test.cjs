@@ -27,6 +27,20 @@ test("toda escrita de participações usa a API transacional", () => {
   assert.match(source, /rpc\(["']admin_review_member_request["']/);
 });
 
+test("UI informa claramente quais operações de backup estão indisponíveis", () => {
+  const section=html.slice(html.indexOf('<section id="backup"'),html.indexOf("</section>",html.indexOf('<section id="backup"')));
+  assert.match(section,/id="import-button"[^>]*disabled/);
+  assert.match(section,/id="clear-data"[^>]*disabled/);
+  assert.match(section,/não inclui contas de acesso, solicitações nem o arquivo histórico de ausências/i);
+  assert.match(section,/restauração ainda não está disponível/i);
+});
+
+test("frontend não conecta botões desabilitados a ações de importação ou limpeza", () => {
+  assert.match(source,/\$\("export-backup"\)\.addEventListener\("click",exportBackup\)/);
+  assert.doesNotMatch(source,/\$\("import-button"\)\.addEventListener/);
+  assert.doesNotMatch(source,/\$\("clear-data"\)\.addEventListener/);
+});
+
 test("backup exporta somente após atualizar os dados do Supabase", () => {
   const block=source.slice(source.indexOf("// BACKUP"),source.indexOf("// AÇÕES DA INTERFACE"));
   assert.match(block,/async function exportBackup\(\)/);
