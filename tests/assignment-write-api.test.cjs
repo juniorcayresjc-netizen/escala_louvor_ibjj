@@ -45,6 +45,13 @@ test("seleciona automaticamente o único substituto elegível com confirmação"
   assert.match(source, /const choice = prompt\([\s\S]*?selected = memberSwapOptions\[Number\(choice\)-1\]/);
 });
 
+test("histórico administrativo preserva solicitações concluídas e excluídas", () => {
+  assert.match(source, /async function renderAdminRequestHistory\(\)/);
+  assert.match(source, /\.from\(["']absence_swap_requests["']\)[\s\S]*?\.range\(offset,offset\+999\)/);
+  assert.match(source, /Boolean\(request\.deleted_at\)\|\|\["approved","rejected","declined_by_substitute"\]/);
+  assert.match(source, /admin-request-history-list/);
+});
+
 test("montagem manual sincroniza o par Jairo/Tiane pelo backend", () => {
   assert.match(source, /p_partner_role_id:partnerRoleId/);
   assert.match(source, /await loadCloudEvents\(\);\s*saveDB\(\);\s*renderAssignments\(\);/);
