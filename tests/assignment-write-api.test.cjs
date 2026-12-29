@@ -103,7 +103,11 @@ test("cadastro preserva funções anteriores se a atualização dos vínculos fa
   assert.match(save,/const rollbackRows=previousLinks\.map\(link=>\(\{member_id:savedMember\.id,role_id:link\.role_id\}\)\)/);
   assert.match(save,/if\(rollbackRows\.length\)[\s\S]*?\.insert\(rollbackRows\)/);
   assert.match(save,/if\(isNew\)[\s\S]*?\.from\(["']members["']\)\.delete\(\)/);
-  assert.match(save,/recuperação automática também não foi confirmada/);
+  assert.match(save,/recuperação automática ficou incompleta/);
+  assert.match(save,/let previousMember=null/);
+  assert.match(save,/select\(["']id,name,phone,status,notes["']\)[\s\S]*?previousMember=data/);
+  assert.match(save,/name:previousMember\.name,phone:previousMember\.phone,[\s\S]*?\.update\(/);
+  assert.match(save,/restauração dos dados do integrante/);
 });
 
 test("histórico administrativo preserva solicitações concluídas e excluídas", () => {
