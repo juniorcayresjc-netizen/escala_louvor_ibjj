@@ -997,11 +997,17 @@ async function createMemberRequest(eventId, type){
       alert("Não há outros integrantes ativos cadastrados para exercer essa mesma função.");
       return;
     }
-    const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\\n");
-    const choice = prompt("Digite o número do integrante que será seu substituto:\\n" + options);
-    if(choice === null) return;
-    const selected = memberSwapOptions[Number(choice)-1];
-    if(!selected){alert("Seleção inválida. Tente novamente.");return;}
+    let selected;
+    if(memberSwapOptions.length===1){
+      selected=memberSwapOptions[0];
+      if(!confirm("Há apenas um substituto elegível para esta função: "+selected.name+". Deseja enviar a solicitação para ele?"))return;
+    }else{
+      const options = memberSwapOptions.map((item,index) => (index+1) + " - " + item.name).join("\\n");
+      const choice = prompt("Digite o número do integrante que será seu substituto:\\n" + options);
+      if(choice === null) return;
+      selected = memberSwapOptions[Number(choice)-1];
+      if(!selected){alert("Seleção inválida. Tente novamente.");return;}
+    }
     replacementId = selected.id;
   }
   const reason = prompt("Motivo ou observação (opcional):") || "";
