@@ -495,29 +495,15 @@ async function saveMemberToCloud(member,isNew){
 
   try{
     if(!member.name) throw new Error("O nome do integrante está vazio.");
-
-    if(isNew){
-      stage="cadastrar integrante";
-      const {data,error}=await client.from("members").insert({
-        name:member.name,phone:member.phone,status:member.status,notes:member.notes
-      }).select("id,name,phone,status,notes").single();
-      if(error) throw error;
-      savedMember=data;
-    }else{
+    if(!Array.isArray(member.roles) || !member.roles.length){
+      throw new Error("Selecione pelo menos uma função válida para o integrante.");
+    }
+    if(!isNew && !isUuid(member.id)){
       stage="validar identificador do integrante";
-      if(!isUuid(member.id)) throw new Error("O identificador do integrante não é um UUID válido.");
-      stage="atualizar integrante";
-      const {data,error}=await client.from("members").update({
-        name:member.name,phone:member.phone,status:member.status,notes:member.notes
-      }).eq("id",member.id).select("id,name,phone,status,notes").single();
-      if(error) throw error;
-      savedMember=data;
+      throw new Error("O identificador do integrante não é um UUID válido.");
     }
 
-    if(!savedMember || !isUuid(savedMember.id)){
-      throw new Error("O banco não retornou um identificador UUID válido para o integrante.");
-    }
-
+    // Validar funções e vínculos atuais antes de alterar os dados do integrante.
     stage="buscar funções selecionadas";
     const {data:roles,error:rolesError}=await client.from("roles")
       .select("id,name").in("name",member.roles);
@@ -529,11 +515,35 @@ async function saveMemberToCloud(member,isNew){
       throw new Error("O banco retornou uma função com identificador UUID inválido.");
     }
 
-    stage="preservar funções anteriores";
-    const {data:previousLinks,error:previousLinksError}=await client.from("member_roles")
-      .select("role_id").eq("member_id",savedMember.id);
-    if(previousLinksError) throw previousLinksError;
-    if(!Array.isArray(previousLinks)) throw new Error("Não foi possível confirmar as funções atuais do integrante.");
+    let previousLinks=[];
+    if(!isNew){
+      stage="preservar funções anteriores";
+      const {data,error}=await client.from("member_roles")
+        .select("role_id").eq("member_id",member.id);
+      if(error) throw error;
+      if(!Array.isArray(data)) throw new Error("Não foi possível confirmar as funções atuais do integrante.");
+      previousLinks=data;
+    }
+
+    if(isNew){
+      stage="cadastrar integrante";
+      const {data,error}=await client.from("members").insert({
+        name:member.name,phone:member.phone,status:member.status,notes:member.notes
+      }).select("id,name,phone,status,notes").single();
+      if(error) throw error;
+      savedMember=data;
+    }else{
+      stage="atualizar integrante";
+      const {data,error}=await client.from("members").update({
+        name:member.name,phone:member.phone,status:member.status,notes:member.notes
+      }).eq("id",member.id).select("id,name,phone,status,notes").single();
+      if(error) throw error;
+      savedMember=data;
+    }
+
+    if(!savedMember || !isUuid(savedMember.id)){
+      throw new Error("O banco não retornou um identificador UUID válido para o integrante.");
+    }
 
     stage="limpar funções anteriores";
     const {error:clearError}=await client.from("member_roles").delete()
