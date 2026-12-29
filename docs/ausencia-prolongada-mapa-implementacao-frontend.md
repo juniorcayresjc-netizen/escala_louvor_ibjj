@@ -175,3 +175,24 @@ Workflows concluídos com sucesso:
 O teste de integração de frontend é automatizado e estático; não substitui validação visual no navegador. Nenhum pedido, evento, integrante ou assignment foi criado ou alterado no Supabase durante esta etapa. O total de solicitações na tabela de ausência foi consultado apenas de forma agregada e retornou zero.
 
 **Status desta etapa:** leitura real dos períodos aprovados conectada ao frontend administrativo; geração, prévia, validação, montagem manual e salvamento protegidos com fail-closed. O módulo de solicitação/decisão, histórico de participações arquivadas e revisão completa da agenda ainda não estão prontos. A interface continua desabilitada e nada foi publicado.
+
+
+## Fluxos de solicitação, análise e histórico preparados — 28/12/2026
+
+Na branch `desenvolvimento/usuarios-acessos`, foram conectados os componentes de interface às RPCs já instaladas:
+
+- Área do integrante: formulário de período/motivo chama `create_absence_period_request`; a lista própria consulta os pedidos e mostra status e resposta. O navegador não envia `member_id` nem `user_id` como autoridade.
+- Área administrativa: lista pedidos, mostra integrante/período/motivo e permite aprovar ou recusar com resposta obrigatória por meio de `review_absence_period_request`. Não há UPDATE direto da tabela de pedidos.
+- Após uma decisão, o frontend atualiza períodos aprovados, recarrega eventos/participações e atualiza o histórico.
+- Histórico administrativo: consulta `absence_period_assignment_archive` em páginas, usa os snapshots originais e marca cada participação como “Vaga liberada por ausência prolongada”.
+- Painel: o contador de solicitações pendentes soma pedidos de troca/ausência por evento e pedidos de ausência prolongada.
+- As listagens de pedidos e períodos usam paginação para não depender do limite padrão de 1.000 linhas.
+
+Validação automatizada para o código da interface:
+
+- Run `52412981125`, SHA `ad1f3730e242685a1f9d88ca44c692819849a4e0`: 21 testes de ausência/UI aprovados, 0 falhas.
+- Run `52413056012`, SHA `05a2c17275dc786150ea559d4067c9582b2ba739`: 21 testes de ausência/UI aprovados, 0 falhas.
+- Run `52413056041`, mesmo SHA: sintaxe JavaScript e testes da API centralizada aprovados.
+- Run `52413056236`, mesmo SHA: testes do gerador automático aprovados.
+
+**Limite importante:** estes são testes automatizados e inspeção estática. Não foram criados pedidos reais nem aprovadas ausências no banco compartilhado; a tabela continua sem registros. Ainda falta um teste ponta a ponta controlado no preview, que gravaria dados reais e por isso exigirá autorização específica. Não houve deploy, merge ou alteração em `main`; a interface preparada existe somente na branch de desenvolvimento.
