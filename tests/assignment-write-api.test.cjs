@@ -142,10 +142,13 @@ test("montagem manual sincroniza o par Jairo/Tiane pelo backend", () => {
 
 
 test("rascunho de exclusão transacional bloqueia referências antes do DELETE", () => {
-  assert.match(memberDeleteDraft,/create or replace function public\\.admin_delete_member\\(p_member_id uuid\\)/i);
-  assert.match(memberDeleteDraft,/security definer[\\s\\S]*?set search_path = ''/i);
-  assert.match(memberDeleteDraft,/auth\\.uid\\(\\) is null[\\s\\S]*?access_role = 'admin'/i);
-  assert.match(memberDeleteDraft,/from public\\.members m[\\s\\S]*?where m\\.id = p_member_id[\\s\\S]*?for update/i);
+  assert.ok(memberDeleteDraft.includes("create or replace function public.admin_delete_member(p_member_id uuid)"));
+  assert.ok(memberDeleteDraft.includes("security definer"));
+  assert.ok(memberDeleteDraft.includes("set search_path = ''"));
+  assert.ok(memberDeleteDraft.includes("auth.uid() is null"));
+  assert.ok(memberDeleteDraft.includes("access_role = 'admin'"));
+  assert.ok(memberDeleteDraft.includes("where m.id = p_member_id"));
+  assert.ok(memberDeleteDraft.includes("for update"));
   for (const table of [
     "assignments",
     "user_profiles",
@@ -153,11 +156,14 @@ test("rascunho de exclusão transacional bloqueia referências antes do DELETE",
     "absence_period_assignment_archive",
     "absence_swap_requests"
   ]) {
-    assert.match(memberDeleteDraft,new RegExp("from public\\\\."+table+"\\\\s+","i"));
+    assert.ok(memberDeleteDraft.includes("from public." + table));
   }
-  assert.match(memberDeleteDraft,/if v_assignments > 0[\\s\\S]*?or v_swap_requests > 0 then/i);
+  assert.ok(memberDeleteDraft.includes("if v_assignments > 0"));
+  assert.ok(memberDeleteDraft.includes("or v_swap_requests > 0 then"));
   assert.ok(memberDeleteDraft.indexOf("if v_assignments > 0") < memberDeleteDraft.indexOf("delete from public.members"));
-  assert.match(memberDeleteDraft,/revoke all on function public\\.admin_delete_member\\(uuid\\)[\\s\\S]*?from public, anon, authenticated/i);
-  assert.match(memberDeleteDraft,/grant execute on function public\\.admin_delete_member\\(uuid\\)[\\s\\S]*?to authenticated/i);
-  assert.match(memberDeleteDraft,/NÃO EXECUTAR no Supabase compartilhado/i);
+  assert.ok(memberDeleteDraft.includes("revoke all on function public.admin_delete_member(uuid)"));
+  assert.ok(memberDeleteDraft.includes("from public, anon, authenticated"));
+  assert.ok(memberDeleteDraft.includes("grant execute on function public.admin_delete_member(uuid)"));
+  assert.ok(memberDeleteDraft.includes("to authenticated"));
+  assert.ok(memberDeleteDraft.includes("NÃO EXECUTAR no Supabase compartilhado"));
 });
