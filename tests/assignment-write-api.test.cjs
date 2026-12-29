@@ -51,7 +51,7 @@ test("exportação de backup desativa sincronização legada que grava no banco"
 test("backup exporta somente após atualizar os dados do Supabase", () => {
   const block=source.slice(source.indexOf("// BACKUP"),source.indexOf("// AÇÕES DA INTERFACE"));
   assert.match(block,/async function exportBackup\(\)/);
-  assert.match(block,/await loadCloudDirectory\(\)/);
+  assert.match(block,/await loadCloudDirectory\(\{allowLegacySync:false\}\)/);
   assert.match(block,/if\(!cloudDirectoryReady\)throw new Error/);
   assert.match(block,/JSON\.stringify\(db,null,2\)/);
 });
