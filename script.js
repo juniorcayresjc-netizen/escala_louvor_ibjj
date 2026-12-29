@@ -529,6 +529,12 @@ async function saveMemberToCloud(member,isNew){
       throw new Error("O banco retornou uma função com identificador UUID inválido.");
     }
 
+    stage="preservar funções anteriores";
+    const {data:previousLinks,error:previousLinksError}=await client.from("member_roles")
+      .select("role_id").eq("member_id",savedMember.id);
+    if(previousLinksError) throw previousLinksError;
+    if(!Array.isArray(previousLinks)) throw new Error("Não foi possível confirmar as funções atuais do integrante.");
+
     stage="limpar funções anteriores";
     const {error:clearError}=await client.from("member_roles").delete()
       .eq("member_id",savedMember.id);
@@ -539,7 +545,22 @@ async function saveMemberToCloud(member,isNew){
       const {error:linkError}=await client.from("member_roles").insert(
         roles.map(role=>({member_id:savedMember.id,role_id:role.id}))
       );
-      if(linkError) throw linkError;
+      if(linkError){
+        const rollbackRows=previousLinks.map(link=>({member_id:savedMember.id,role_id:link.role_id}));
+        let rollbackError=null;
+        if(rollbackRows.length){
+          const {error}=await client.from("member_roles").insert(rollbackRows);
+          rollbackError=error;
+        }
+        if(isNew){
+          const {error}=await client.from("members").delete().eq("id",savedMember.id);
+          if(error) rollbackError=rollbackError||error;
+        }
+        if(rollbackError){
+          throw new Error("A atualização das funções falhou e a recuperação automática também não foi confirmada. Não tente repetir imediatamente; confira o cadastro no painel administrativo. Detalhe: "+linkError.message+"; recuperação: "+rollbackError.message);
+        }
+        throw new Error("A atualização das funções falhou. As funções anteriores foram restauradas"+(isNew?"; o novo cadastro foi removido":"")+". Detalhe: "+linkError.message);
+      }
     }
 
     return {...savedMember,roles:member.roles};

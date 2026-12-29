@@ -45,6 +45,15 @@ test("seleciona automaticamente o único substituto elegível com confirmação"
   assert.match(source, /const choice = prompt\([\s\S]*?selected = memberSwapOptions\[Number\(choice\)-1\]/);
 });
 
+test("cadastro preserva funções anteriores se a atualização dos vínculos falhar", () => {
+  const save=source.slice(source.indexOf("async function saveMemberToCloud"),source.indexOf("async function deleteMemberFromCloud"));
+  assert.match(save,/stage="preservar funções anteriores"[\s\S]*?\.from\(["']member_roles["']\)[\s\S]*?\.select\(["']role_id["']\)/);
+  assert.match(save,/const rollbackRows=previousLinks\.map\(link=>\(\{member_id:savedMember\.id,role_id:link\.role_id\}\)\)/);
+  assert.match(save,/if\(rollbackRows\.length\)[\s\S]*?\.insert\(rollbackRows\)/);
+  assert.match(save,/if\(isNew\)[\s\S]*?\.from\(["']members["']\)\.delete\(\)/);
+  assert.match(save,/recuperação automática também não foi confirmada/);
+});
+
 test("histórico administrativo preserva solicitações concluídas e excluídas", () => {
   assert.match(source, /async function renderAdminRequestHistory\(\)/);
   assert.match(source, /\.from\(["']absence_swap_requests["']\)[\s\S]*?\.range\(offset,offset\+999\)/);
