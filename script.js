@@ -1606,13 +1606,14 @@ function generateAutomaticSchedules(event,absencePeriods){
       const allAvailable=eligible.filter(m=>!alreadyAssigned.has(m.id));
       const preferredAvailable=allAvailable.filter(m=>!excludedFromPreviousSunday.has(m.id));
       const units=preferredAvailable.filter(m=>m.id!==jairo.id).map(m=>[m]);
-      const pairAvailable=role===jairoRole&&preferredAvailable.some(m=>m.id===jairo.id)&&
+      const tianeEligible=tiane.status==="Ativo"||isMemberUnavailableOnDate(tiane.id,item.date,absencePeriods);
+      const pairAvailable=role===jairoRole&&preferredAvailable.some(m=>m.id===jairo.id)&&tianeEligible&&
         !alreadyAssigned.has(tiane.id)&&!excludedFromPreviousSunday.has(tiane.id);
       if(pairAvailable)units.push([jairo,tiane]);
       // Se o rodízio não oferecer pessoas suficientes para esta função,
       // permite reutilizar alguém da semana anterior para completar a banda.
       const fallbackUnits=allAvailable.filter(m=>m.id!==jairo.id&&!preferredAvailable.some(p=>p.id===m.id)).map(m=>[m]);
-      if(role===jairoRole&&allAvailable.some(m=>m.id===jairo.id)&&!alreadyAssigned.has(tiane.id)&&!pairAvailable){
+      if(role===jairoRole&&allAvailable.some(m=>m.id===jairo.id)&&tianeEligible&&!alreadyAssigned.has(tiane.id)&&!pairAvailable){
         fallbackUnits.push([jairo,tiane]);
       }
       units.push(...fallbackUnits);
