@@ -5,6 +5,7 @@ const vm = require("node:vm");
 const path = require("node:path");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 
 function extractFunction(name) {
   const marker = `function ${name}(`;
@@ -73,7 +74,7 @@ function validate(context, events, absences = []) {
 
 
 test("botão apagar prévia limpa somente a montagem temporária e invalida a operação", () => {
-  assert.match(source,/id="auto-clear-preview"[^>]*>Apagar prévia/);
+  assert.match(html,/id="auto-clear-preview"[^>]*>Apagar prévia/);
   assert.match(source,/\$\("auto-clear-preview"\)\.addEventListener\("click",\(\)=>\{[\s\S]*?automaticPreview=\[\];[\s\S]*?automaticPreviewOperationId=null;[\s\S]*?auto-preview-card["']\)\.hidden=true/);
   assert.match(source,/\$\("auto-save"\)\.disabled=false/);
   assert.doesNotMatch(source,/\$\("auto-clear-preview"\)[\s\S]{0,500}\.from\(["']events["']\)/);
