@@ -1139,9 +1139,13 @@ async function renderAdminRequestHistory(){
     const member=db.members.find(item=>item.id===request.member_id);
     const event=db.events.find(item=>item.id===request.event_id);
     const replacement=db.members.find(item=>item.id===request.replacement_member_id);
+    const assignment=event?.assignments?.find(item=>item.memberId===request.member_id)
+      ||event?.assignments?.find(item=>item.memberId===request.replacement_member_id);
+    const roleName=assignment?.role||"";
     const status=request.deleted_at?"Excluída · "+requestStatusLabel(request.status):requestStatusLabel(request.status);
     return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name||"Integrante")+'</strong><span class="tag '+(request.deleted_at||request.status==="rejected"||request.status==="declined_by_substitute"?"red":request.status==="approved"?"green":"")+'">'+esc(status)+'</span></div>'+
       '<p><strong>Evento:</strong> '+esc(event?.name||request.event_snapshot_name||"Evento não localizado")+' · '+esc(event?.date?dateLabel(event.date):request.event_snapshot_date?dateLabel(request.event_snapshot_date):"")+'</p>'+
+      (roleName?'<p><strong>Função:</strong> '+esc(roleName)+'</p>':"")+
       '<p><strong>Tipo:</strong> '+(request.request_type==="absence"?"Ausência":"Troca")+(replacement?' · <strong>Substituto:</strong> '+esc(replacement.name):"")+'</p>'+
       (request.replacement_response?'<p><strong>Resposta do substituto:</strong> '+(request.replacement_response==="accepted"?"Aceitou":"Recusou")+'</p>':"")+
       (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':"")+
