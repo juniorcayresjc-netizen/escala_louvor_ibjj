@@ -492,7 +492,7 @@ async function loadCloudDirectory({allowLegacySync=true}={}){
   }
 }
 
-const USE_ATOMIC_MEMBER_SAVE = false;
+const USE_ATOMIC_MEMBER_SAVE = true;
 
 async function saveMemberToCloud(member,isNew){
   const client=window.supabaseClient;
@@ -723,7 +723,7 @@ async function loadCloudEvents(){
   const client=window.supabaseClient;
   const [eventsResult,assignmentsResult,rolesResult]=await Promise.all([
     client.from("events").select("id,name,event_type,event_date,event_time,location,notes").order("event_date"),
-    client.from("assignments").select("id,event_id,member_id,role_id"),
+    client.from("assignments").select("id,event_id,member_id,role_id,member_name_snapshot,role_name_snapshot"),
     client.from("roles").select("id,name")
   ]);
   if(eventsResult.error) throw eventsResult.error;
@@ -745,8 +745,8 @@ async function loadCloudEvents(){
       .map(a=>({
         id:a.id,
         memberId:a.member_id,
-        memberName:memberNames.get(a.member_id)||"Integrante",
-        role:roleNames.get(a.role_id)||"Função"
+        memberName:a.member_name_snapshot||memberNames.get(a.member_id)||"Integrante",
+        role:a.role_name_snapshot||roleNames.get(a.role_id)||"Função"
       }))
   }));
 }
