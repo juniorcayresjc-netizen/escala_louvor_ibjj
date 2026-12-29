@@ -215,3 +215,16 @@ test("salvamento atômico de integrante permanece preparado e desativado", () =>
   assert.match(memberSaveDraft,/revoke all on function public\.admin_save_member/i);
   assert.match(memberSaveDraft,/to authenticated/i);
 });
+
+
+test("ausências prolongadas aparecem antes do histórico recolhível na aba de solicitações", () => {
+  const absenceIndex = html.indexOf('id="admin-absence-period-list"');
+  const historyIndex = html.indexOf('id="admin-request-history-list"');
+  assert.notEqual(absenceIndex, -1);
+  assert.notEqual(historyIndex, -1);
+  assert.ok(absenceIndex < historyIndex, "ausências prolongadas devem aparecer antes do histórico");
+  const historyCard = html.slice(html.lastIndexOf("<details", historyIndex), html.indexOf("</details>", historyIndex) + "</details>".length);
+  assert.match(historyCard, /<details[^>]*>/);
+  assert.match(historyCard, /<summary>Histórico de solicitações tratadas<\/summary>/);
+  assert.doesNotMatch(historyCard.match(/<details[^>]*>/)[0], /open(?:=|\s|>)/);
+});
