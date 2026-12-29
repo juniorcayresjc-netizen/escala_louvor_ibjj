@@ -81,6 +81,71 @@ begin
   end if;
 end $$;
 
+
+-- Falha forçada no INSERT de member_roles deve reverter também o UPDATE
+-- de members e o DELETE dos vínculos anteriores.
+create or replace function public.test_fail_member_role_insert()
+returns trigger language plpgsql as $
+begin
+  if current_setting('test.fail_member_role_insert',true)='on' then
+    raise exception 'Falha simulada ao inserir função.';
+  end if;
+  return new;
+end $;
+create trigger test_fail_member_role_insert
+before insert on public.member_roles
+for each row execute function public.test_fail_member_role_insert();
+
+select set_config('test.fail_member_role_insert','on',false);
+do $
+declare blocked boolean := false;
+begin
+  begin
+    perform public.admin_save_member(
+      current_setting('test.created_member_id')::uuid,
+      'Nome parcial não pode persistir','11777776666','Ativo','',
+      array['30000000-0000-4000-8000-000000000001'::uuid]
+    );
+  exception when raise_exception then
+    if sqlerrm like 'Falha simulada ao inserir função%' then blocked:=true; else raise; end if;
+  end;
+  if not blocked then raise exception 'Falha simulada não foi propagada.'; end if;
+  if (select name from public.members where id=current_setting('test.created_member_id')::uuid) <> 'Cadastro editado' then
+    raise exception 'A transação não restaurou os dados anteriores.';
+  end if;
+  if (select count(*) from public.member_roles where member_id=current_setting('test.created_member_id')::uuid) <> 1
+     or not exists (
+       select 1 from public.member_roles
+       where member_id=current_setting('test.created_member_id')::uuid
+         and role_id='30000000-0000-4000-8000-000000000002'
+     ) then
+    raise exception 'A transação não restaurou os vínculos anteriores.';
+  end if;
+end $;
+select set_config('test.fail_member_role_insert','off',false);
+drop trigger test_fail_member_role_insert on public.member_roles;
+drop function public.test_fail_member_role_insert();
+
+-- IDs repetidos também são rejeitados antes de qualquer mutação.
+do $
+declare blocked boolean := false;
+begin
+  begin
+    perform public.admin_save_member(
+      current_setting('test.created_member_id')::uuid,
+      'Nome duplicado','11777776666','Ativo','',
+      array['30000000-0000-4000-8000-000000000001'::uuid,
+            '30000000-0000-4000-8000-000000000001'::uuid]
+    );
+  exception when raise_exception then
+    if sqlerrm like 'A lista de funções contém duplicidades%' then blocked:=true; else raise; end if;
+  end;
+  if not blocked then raise exception 'IDs de função duplicados foram aceitos.'; end if;
+  if (select name from public.members where id=current_setting('test.created_member_id')::uuid) <> 'Cadastro editado' then
+    raise exception 'Validação de duplicidade alterou os dados.';
+  end if;
+end $;
+
 -- Perfil sem privilégio administrativo não pode chamar a RPC.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
 do $$

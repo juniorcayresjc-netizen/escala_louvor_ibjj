@@ -7,6 +7,7 @@ on:
     paths:
       - "script.js"
       - "tests/assignment-write-api.test.cjs"
+      - "supabase/drafts/admin_save_member_atomic_draft.sql"
       - ".github/workflows/assignment-write-api-tests.yml"
 
 permissions:
