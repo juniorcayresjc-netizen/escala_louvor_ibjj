@@ -196,3 +196,20 @@ Validação automatizada para o código da interface:
 - Run `52413056236`, mesmo SHA: testes do gerador automático aprovados.
 
 **Limite importante:** estes são testes automatizados e inspeção estática. Não foram criados pedidos reais nem aprovadas ausências no banco compartilhado; a tabela continua sem registros. Ainda falta um teste ponta a ponta controlado no preview, que gravaria dados reais e por isso exigirá autorização específica. Não houve deploy, merge ou alteração em `main`; a interface preparada existe somente na branch de desenvolvimento.
+
+
+### Ajustes finais da etapa — 29/12/2026
+
+- A agenda do integrante agora é recarregada do banco ao voltar para a aba e periodicamente enquanto o app está aberto. Assim, quando uma ausência é aprovada e as participações são removidas, o evento deixa de aparecer na agenda do integrante sem depender de logout/login.
+- As listagens de pedidos do integrante e da administração foram paginadas.
+- A aprovação administrativa exige confirmação explícita, explica que a participação será retirada da agenda ativa e preservada no histórico, e limita a resposta a 2.000 caracteres.
+- O schema real foi consultado em modo somente leitura; os nomes e tipos das colunas usados pelas telas coincidem com as tabelas instaladas.
+
+Validação final desta rodada:
+
+- Run `52413418615`, SHA `7fe0661c0b89fef98e8c55d3094447952ccbfea6`: 24 testes de ausência/UI aprovados, 0 falhas.
+- Run `52413408571`, SHA `2091815d46b467fe92f2a7b4ca8aacdc5733b113`: sintaxe JavaScript e testes da API centralizada aprovados.
+- Run `52413408611`, mesmo SHA: testes do gerador automático aprovados.
+- Run `52413408752`, mesmo SHA: testes de ausência aprovados.
+
+Vercel foi inspecionado somente para leitura: não há deployment novo desta branch após o último deployment antigo registrado, e nenhum deployment de produção foi criado nesta etapa. O projeto continua sem publicação desta interface.
