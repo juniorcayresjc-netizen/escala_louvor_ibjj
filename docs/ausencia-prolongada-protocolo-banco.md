@@ -128,3 +128,8 @@ Foram revisadas as rotas de criação de vínculos com integrantes:
 - A edição do cadastro atualiza members e só depois substitui member_roles; a FK impede inserir função órfã se uma exclusão ganhar a corrida. A rotina compensatória do frontend pode não conseguir restaurar os dados se o cadastro tiver sido excluído nesse intervalo; o erro deve ser tratado como conflito e conferido pelo administrador, não como sucesso.
 
 O workflow PostgreSQL agora exercita corridas de exclusão contra INSERT em member_roles, user_profiles, absence_period_requests, absence_swap_requests.member_id e absence_swap_requests.replacement_member_id. Todos os casos exigem falha de FK do escritor após a exclusão confirmar e ausência do integrante excluído. Isso testa o banco descartável; não altera o Supabase compartilhado.
+
+
+### Salvamento atômico de integrante e funções
+
+O rascunho `supabase/drafts/admin_save_member_atomic_draft.sql` prepara a RPC `admin_save_member`. Ela valida o perfil administrativo e os IDs das funções, bloqueia a linha do integrante em edições e grava `members` + substituição completa de `member_roles` em uma transação. Qualquer erro reverte dados e vínculos juntos. O frontend possui integração condicionada por `USE_ATOMIC_MEMBER_SAVE = false`, portanto continua usando o fluxo atual até que a RPC seja revisada, aplicada e validada no Supabase compartilhado. O workflow PostgreSQL executa os testes apenas em banco descartável.

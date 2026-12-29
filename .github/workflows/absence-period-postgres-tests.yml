@@ -9,6 +9,8 @@ on:
       - "supabase/drafts/202612280002_assignment_write_api_draft.sql"
       - "supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql"
       - "supabase/drafts/admin_delete_member_atomic_draft.sql"
+      - "supabase/drafts/admin_save_member_atomic_draft.sql"
+      - "tests/postgres/admin-save-member-smoke.sql"
       - "tests/postgres/assignment-write-api-privileges.sql"
       - "tests/postgres/assignment-write-api-smoke.sql"
       - "tests/postgres/admin-delete-member-smoke.sql"
@@ -69,6 +71,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/admin_delete_member_atomic_draft.sql
       - name: Testar bloqueios e autorização da exclusão transacional
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/admin-delete-member-smoke.sql
+      - name: Aplicar rascunho de salvamento atômico somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/admin_save_member_atomic_draft.sql
+      - name: Testar cadastro e atualização atômicos
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/admin-save-member-smoke.sql
       - name: Testar concorrência entre aprovação e atribuição
         run: bash tests/postgres/absence-period-concurrency.sh
       - name: Testar concorrência da exclusão transacional

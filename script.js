@@ -488,7 +488,7 @@ async function loadCloudDirectory({allowLegacySync=true}={}){
   }
 }
 
-async function saveMemberToCloud(member,isNew){
+const USE_ATOMIC_MEMBER_SAVE = false;\n\nasync function saveMemberToCloud(member,isNew){
   const client=window.supabaseClient;
   let savedMember;
   let stage="validar dados";
@@ -516,6 +516,23 @@ async function saveMemberToCloud(member,isNew){
     }
     if(roles.some(role=>!isUuid(role.id))){
       throw new Error("O banco retornou uma função com identificador UUID inválido.");
+    }
+
+    if(USE_ATOMIC_MEMBER_SAVE){
+      stage="salvar integrante e funções em uma única transação";
+      const {data,error}=await client.rpc("admin_save_member",{
+        p_member_id:isNew?null:member.id,
+        p_name:member.name,
+        p_phone:member.phone||null,
+        p_status:member.status,
+        p_notes:member.notes||null,
+        p_role_ids:roles.map(role=>role.id)
+      });
+      if(error) throw error;
+      if(!data || !isUuid(data.id)){
+        throw new Error("O banco não confirmou o cadastro transacional do integrante.");
+      }
+      return {...data,roles:member.roles};
     }
 
     let previousLinks=[];

@@ -7,6 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 const memberDeleteDraft = fs.readFileSync(path.join(__dirname, "..", "supabase", "drafts", "admin_delete_member_atomic_draft.sql"), "utf8");
 const absenceDraft = fs.readFileSync(path.join(__dirname, "..", "supabase", "drafts", "202612280001_absence_periods_draft.sql"), "utf8");
+const memberSaveDraft = fs.readFileSync(path.join(__dirname, "..", "supabase", "drafts", "admin_save_member_atomic_draft.sql"), "utf8");
 
 test("toda escrita de eventos usa a API transacional", () => {
   assert.doesNotMatch(
@@ -196,4 +197,21 @@ test("RPC de exclusão fixa owner postgres e restringe EXECUTE ao authenticated"
 test("revisão de integridade identifica as FKs e o bloqueio do trigger de assignments", () => {
   assert.ok(absenceDraft.includes("perform 1 from public.members m where m.id = new.member_id for update"));
   assert.match(memberDeleteDraft, /absence_period_assignment_archive/i);
+});
+
+
+test("salvamento atômico de integrante permanece preparado e desativado", () => {
+  assert.match(source,/const USE_ATOMIC_MEMBER_SAVE = false/);
+  const save=source.slice(source.indexOf("async function saveMemberToCloud"),source.indexOf("async function deleteMemberFromCloud"));
+  assert.match(save,/if\(USE_ATOMIC_MEMBER_SAVE\)[\s\S]*?rpc\(["']admin_save_member["']/);
+  assert.match(save,/p_role_ids:roles\.map\(role=>role\.id\)/);
+  assert.match(save,/p_member_id:isNew\?null:member\.id/);
+  assert.match(memberSaveDraft,/security definer/i);
+  assert.match(memberSaveDraft,/set search_path = ''/i);
+  assert.match(memberSaveDraft,/for share/i);
+  assert.match(memberSaveDraft,/for update/i);
+  assert.match(memberSaveDraft,/delete from public\.member_roles[\s\S]*?insert into public\.member_roles/i);
+  assert.match(memberSaveDraft,/owner to postgres/i);
+  assert.match(memberSaveDraft,/revoke all on function public\.admin_save_member/i);
+  assert.match(memberSaveDraft,/to authenticated/i);
 });
