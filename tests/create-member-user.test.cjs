@@ -158,14 +158,36 @@ test("trata e-mail Auth duplicado sem expor mensagem interna", async () => {
   assert.equal(response.status, 409);
   assert.doesNotMatch(response.body.error, /private detail/);
 });
-test("cria conta e perfil usando nome do banco, não o nome do cliente", async () => {
+test("envia convite sem confirmar automaticamente e vincula perfil com nome do banco", async () => {
   const { handler, calls } = await harness();
   const response = await result(handler);
   assert.equal(response.status, 201);
   assert.equal(response.body.success, true);
   assert.equal(response.body.email, "teste@example.com");
-  assert.deepEqual(calls.find(call => call[0] === "createAuthUser")[1].user_metadata, { full_name: "Nome oficial do banco" });
+  assert.match(response.body.message, /Convite de primeiro acesso enviado/);
+  const authInput = calls.find(call => call[0] === "createAuthUser")[1];
+  assert.equal(authInput.email, "teste@example.com");
+  assert.equal(authInput.email_confirm, false);
+  assert.deepEqual(authInput.user_metadata, { full_name: "Nome oficial do banco" });
   assert.equal(calls.find(call => call[0] === "createMemberProfile")[1].full_name, "Nome oficial do banco");
+});
+
+test("não cria perfil nem tenta rollback quando o envio do convite falha", async () => {
+  const { handler, calls } = await harness({
+    admin: { createAuthUser: async () => ({ data: null, error: { message: "mail provider unavailable" } }) }
+  });
+  const response = await result(handler);
+  assert.equal(response.status, 500);
+  assert.match(response.body.error, /Não foi possível enviar o convite/);
+  assert.equal(calls.some(call => call[0] === "createMemberProfile"), false);
+  assert.equal(calls.some(call => call[0] === "deleteAuthUser"), false);
+});
+
+test("o adaptador da Edge Function usa inviteUserByEmail e não createUser", () => {
+  const indexPath = resolve(__dirname, "../supabase/functions/create-member-user/index.ts");
+  const indexSource = readFileSync(indexPath, "utf8");
+  assert.match(indexSource, /client\.auth\.admin\.inviteUserByEmail\(input\.email,\s*\{\s*data:\s*input\.user_metadata\s*\}\)/);
+  assert.doesNotMatch(indexSource, /client\.auth\.admin\.createUser\(/);
 });
 test("desfaz usuário Auth quando a criação do perfil falha", async () => {
   const { handler, calls } = await harness({ admin: { createMemberProfile: async () => ({ error: { code: "XX000", message: "db detail" } }) } });
