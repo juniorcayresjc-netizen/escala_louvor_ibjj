@@ -1,0 +1,26 @@
+name: Testes de segurança da criação de contas
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "supabase/functions/create-member-user/**"
+      - "tests/create-member-user.test.cjs"
+      - ".github/workflows/create-member-user-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  create-member-user-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Testar validação de criação de contas
+        run: node --test tests/create-member-user.test.cjs
