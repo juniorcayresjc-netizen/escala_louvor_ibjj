@@ -217,6 +217,19 @@ test("integrante inativo sem ausência aprovada não pode passar na validação"
   assert.match(result.reason, /Jairo está inativo/);
 });
 
+test("gerador não inclui integrante inativo do par sem ausência aprovada", () => {
+  for (const inactiveId of ["jairo-id", "tiane-id"]) {
+    const inactiveMembers = members.map(member =>
+      member.id === inactiveId ? { ...member, status: "Inativo" } : member
+    );
+    const context = buildContext({ members: inactiveMembers });
+    const events = generate(context, "2027-01-03", "2027-01-03", [0], []);
+    const ids = new Set(events[0].assignments.map(item => item.memberId));
+    assert.equal(ids.has(inactiveId), false, inactiveId);
+    assert.equal(context.validateAutomaticScheduleRules(events, [], inactiveMembers).valid, true, inactiveId);
+  }
+});
+
 test("ausência pendente ou recusada não suspende a regra de escala conjunta", () => {
   const context = buildContext();
   for (const status of ["pending", "rejected"]) {
