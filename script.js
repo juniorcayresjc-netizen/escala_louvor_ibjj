@@ -245,7 +245,7 @@ $("forgot-password").addEventListener("click", async () => {
   setAuthMessage("Enviando o link para redefinir sua senha...");
   try {
     const { error } = await window.supabaseClient.auth.resetPasswordForEmail(email, {
-      redirectTo: "https://escalalouvoribjj.vercel.app/"
+      redirectTo: window.location.origin
     });
     if (error) {
       setAuthMessage("Não foi possível enviar o link: " + error.message, true);
