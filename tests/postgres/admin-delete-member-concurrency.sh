@@ -176,4 +176,64 @@ update public.user_profiles set access_role='admin' where id='$ADMIN_ID';
 SQL
 
 
+
+# Corridas E-I: INSERTs com FK aguardam o FOR UPDATE da exclusão. Se a
+# exclusão confirmar primeiro, a gravação falha por FK e não deixa órfãos.
+run_fk_insert_race() {
+  local member_id="$1"
+  local label="$2"
+  local insert_sql="$3"
+  (
+    psql -X -v ON_ERROR_STOP=1 <<SQL
+begin;
+select id from public.members where id='$member_id' for update;
+select pg_sleep(1.0);
+select set_config('request.jwt.claim.sub','$ADMIN_ID',false);
+select public.admin_delete_member('$member_id');
+commit;
+SQL
+  ) &
+  local delete_pid=$!
+  sleep 0.2
+  if psql -X -v ON_ERROR_STOP=1 -c "$insert_sql" >"$OUTPUT_FILE" 2>&1; then
+    echo "$label criou vínculo após a exclusão confirmar." >&2
+    wait "$delete_pid"
+    exit 1
+  fi
+  grep -Ei "foreign key constraint|violates foreign key" "$OUTPUT_FILE" >/dev/null || {
+    cat "$OUTPUT_FILE" >&2
+    echo "$label falhou por motivo diferente de FK." >&2
+    wait "$delete_pid"
+    exit 1
+  }
+  wait "$delete_pid"
+  psql -X -v ON_ERROR_STOP=1 -c "select 1 / case when not exists(select 1 from public.members where id='$member_id') then 1 else 0 end"
+}
+
+run_fk_insert_race \
+  "20000000-0000-4000-8000-000000000018" \
+  "member_roles" \
+  "insert into public.member_roles(member_id,role_id) values ('20000000-0000-4000-8000-000000000018','$ROLE_ID')"
+
+run_fk_insert_race \
+  "20000000-0000-4000-8000-000000000019" \
+  "user_profiles" \
+  "insert into public.user_profiles(id,member_id,access_role) values ('10000000-0000-4000-8000-000000000007','20000000-0000-4000-8000-000000000019','member')"
+
+run_fk_insert_race \
+  "20000000-0000-4000-8000-000000000020" \
+  "absence_period_requests" \
+  "insert into public.absence_period_requests(user_id,member_id,start_date,end_date,reason) values ('10000000-0000-4000-8000-000000000008','20000000-0000-4000-8000-000000000020','2027-02-01','2027-02-02','corrida FK')"
+
+run_fk_insert_race \
+  "20000000-0000-4000-8000-000000000021" \
+  "absence_swap_requests.member_id" \
+  "insert into public.absence_swap_requests(user_id,member_id,event_id,request_type,status) values ('10000000-0000-4000-8000-000000000009','20000000-0000-4000-8000-000000000021','$EVENT_ID','absence','pending')"
+
+run_fk_insert_race \
+  "20000000-0000-4000-8000-000000000022" \
+  "absence_swap_requests.replacement_member_id" \
+  "insert into public.absence_swap_requests(user_id,member_id,event_id,request_type,status,replacement_member_id) values ('10000000-0000-4000-8000-000000000010','20000000-0000-4000-8000-000000000001','$EVENT_ID','swap','pending','20000000-0000-4000-8000-000000000022')"
+
+
 echo "admin-delete-member-concurrency: PASS"

@@ -12,6 +12,12 @@ insert into auth.users(id) values
 ('10000000-0000-4000-8000-000000000014'),
 ('10000000-0000-4000-8000-000000000015');
 
+insert into auth.users(id) values
+('10000000-0000-4000-8000-000000000007'),
+('10000000-0000-4000-8000-000000000008'),
+('10000000-0000-4000-8000-000000000009'),
+('10000000-0000-4000-8000-000000000010');
+
 insert into public.members(id,name) values
 ('20000000-0000-4000-8000-000000000007','Teste exclusão assignment'),
 ('20000000-0000-4000-8000-000000000008','Teste exclusão profile'),
@@ -23,7 +29,12 @@ insert into public.members(id,name) values
 ('20000000-0000-4000-8000-000000000014','Teste corrida assignment'),
 ('20000000-0000-4000-8000-000000000015','Teste corrida delete'),
 ('20000000-0000-4000-8000-000000000016','Teste corrida revogação admin'),
-('20000000-0000-4000-8000-000000000017','Teste corrida exclusão autorizada');
+('20000000-0000-4000-8000-000000000017','Teste corrida exclusão autorizada'),
+('20000000-0000-4000-8000-000000000018','Corrida FK member_roles'),
+('20000000-0000-4000-8000-000000000019','Corrida FK user_profiles'),
+('20000000-0000-4000-8000-000000000020','Corrida FK absence period'),
+('20000000-0000-4000-8000-000000000021','Corrida FK swap member'),
+('20000000-0000-4000-8000-000000000022','Corrida FK swap replacement');
 
 insert into public.user_profiles(id,member_id,access_role) values
 ('10000000-0000-4000-8000-000000000008','20000000-0000-4000-8000-000000000008','member'),

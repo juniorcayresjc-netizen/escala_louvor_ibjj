@@ -116,3 +116,15 @@ Sequência obrigatória para ativação futura:
 ### Concorrência com revogação de privilégios administrativos
 
 A RPC `admin_delete_member` valida `auth.uid()` e adquire `FOR SHARE` sobre a linha correspondente em `user_profiles`, exigindo `access_role = 'admin'`. Esse bloqueio permanece até o fim da transação: uma atualização concorrente que rebaixe ou remova o perfil aguarda a operação já autorizada; se a revogação confirmar primeiro, a RPC reavalia a condição após aguardar o lock e nega a exclusão. Os dois sentidos dessa corrida são cobertos pelo teste PostgreSQL descartável `admin-delete-member-concurrency.sh`. Isso protege especificamente a autorização desta RPC; não implica que todas as outras RPCs administrativas já tenham a mesma serialização.
+
+
+### Auditoria de novas referências concorrentes
+
+Foram revisadas as rotas de criação de vínculos com integrantes:
+- assignments: trigger guard_assignment_absence_period adquire FOR UPDATE no integrante; as RPCs administrativas de montagem usam o mesmo bloqueio.
+- member_roles: FK para members com ON DELETE CASCADE. Se a exclusão vencer, o novo vínculo falha por FK; se o vínculo confirmar primeiro, a cascata o remove junto com o cadastro.
+- user_profiles.member_id, absence_period_requests.member_id e os dois campos de integrante em absence_swap_requests: as FKs exigem lock compatível com FOR KEY SHARE, que conflita com o FOR UPDATE da exclusão.
+- absence_period_assignment_archive.member_id é snapshot sem FK, mas sua única rotina de criação é a aprovação de ausência, que bloqueia o integrante; além disso, o pedido de ausência obrigatório já é uma referência que impede a exclusão até que o pedido e seu histórico deixem de existir. A exclusão também conta explicitamente os snapshots.
+- A edição do cadastro atualiza members e só depois substitui member_roles; a FK impede inserir função órfã se uma exclusão ganhar a corrida. A rotina compensatória do frontend pode não conseguir restaurar os dados se o cadastro tiver sido excluído nesse intervalo; o erro deve ser tratado como conflito e conferido pelo administrador, não como sucesso.
+
+O workflow PostgreSQL agora exercita corridas de exclusão contra INSERT em member_roles, user_profiles, absence_period_requests, absence_swap_requests.member_id e absence_swap_requests.replacement_member_id. Todos os casos exigem falha de FK do escritor após a exclusão confirmar e ausência do integrante excluído. Isso testa o banco descartável; não altera o Supabase compartilhado.
