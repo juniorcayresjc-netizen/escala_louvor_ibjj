@@ -228,3 +228,24 @@ test("ausências prolongadas aparecem antes do histórico recolhível na aba de 
   assert.match(historyCard, /<summary>Histórico de solicitações tratadas<\/summary>/);
   assert.doesNotMatch(historyCard.match(/<details[^>]*>/)[0], /open(?:=|\s|>)/);
 });
+
+
+test("perfil de integrante separa agenda e solicitações em abas distintas", () => {
+  assert.match(html, /data-page="my-schedule"[^>]*>♫ Minha agenda/);
+  assert.match(html, /data-page="member-requests"[^>]*>✉ Solicitações/);
+  const schedulePage=html.slice(html.indexOf('<section id="my-schedule"'),html.indexOf('</section>',html.indexOf('<section id="my-schedule"')));
+  assert.match(schedulePage,/id="my-schedule-list"/);
+  assert.doesNotMatch(schedulePage,/member-requests-list|absence-period-form|data-action="new-(?:absence|swap)"/);
+  const requestsPage=html.slice(html.indexOf('<section id="member-requests"'),html.indexOf('</section>',html.indexOf('<section id="member-requests"')));
+  assert.match(requestsPage,/id="member-requestable-events"/);
+  assert.match(requestsPage,/id="member-requests-list"/);
+  assert.match(requestsPage,/id="absence-period-form"/);
+});
+
+test("solicitações por evento continuam disponíveis na aba própria", () => {
+  assert.match(source,/function renderMemberRequestableEvents\(\)/);
+  assert.match(source,/data-action="new-absence"/);
+  assert.match(source,/data-action="new-swap"/);
+  assert.match(source,/renderMemberRequestableEvents\(\)/);
+  assert.match(source,/\["my-schedule","member-requests"\]\.includes\(page\)/);
+});
