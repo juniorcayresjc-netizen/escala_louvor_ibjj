@@ -841,12 +841,23 @@ async function loadMemberRequests(){
 async function renderMemberAbsencePeriodRequests(){
   const target=$("member-absence-period-requests");
   if(!target||currentUserRole!=="member")return;
-  const {data,error}=await window.supabaseClient.from("absence_period_requests")
-    .select("id,start_date,end_date,reason,status,admin_response,created_at")
-    .order("created_at",{ascending:false});
-  if(error){target.innerHTML='<p class="muted">Não foi possível carregar seus pedidos de ausência: '+esc(error.message)+'</p>';return;}
+  const data=[];
+  try{
+    for(let offset=0;;offset+=1000){
+      const {data:page,error}=await window.supabaseClient.from("absence_period_requests")
+        .select("id,start_date,end_date,reason,status,admin_response,created_at")
+        .order("created_at",{ascending:false}).range(offset,offset+999);
+      if(error)throw error;
+      if(!Array.isArray(page))throw new Error("O banco não retornou uma lista válida.");
+      data.push(...page);
+      if(page.length<1000)break;
+    }
+  }catch(error){
+    target.innerHTML='<p class="muted">Não foi possível carregar seus pedidos de ausência: '+esc(error.message)+'</p>';
+    return;
+  }
   const labels={pending:"Aguardando administração",approved:"Aprovada",rejected:"Recusada"};
-  target.innerHTML=data?.length?data.map(request=>
+  target.innerHTML=data.length?data.map(request=>
     '<article class="request-item"><div class="request-heading"><strong>'+dateLabel(request.start_date)+' a '+dateLabel(request.end_date)+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"?"red":"")+'">'+esc(labels[request.status]||request.status)+'</span></div>'+
     (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':'')+
     (request.admin_response?'<p><strong>Resposta da administração:</strong> '+esc(request.admin_response)+'</p>':'')+
@@ -1018,12 +1029,23 @@ async function renderAdminAbsencePeriodRequests(){
   const target=$("admin-absence-period-list");
   if(!target||currentUserRole!=="admin")return;
   target.innerHTML='<div class="empty">Carregando ausências prolongadas...</div>';
-  const {data,error}=await window.supabaseClient.from("absence_period_requests")
-    .select("id,member_id,start_date,end_date,reason,status,admin_response,created_at")
-    .order("created_at",{ascending:false});
-  if(error){target.innerHTML='<div class="empty">Erro ao carregar ausências: '+esc(error.message)+'</div>';return;}
+  const data=[];
+  try{
+    for(let offset=0;;offset+=1000){
+      const {data:page,error}=await window.supabaseClient.from("absence_period_requests")
+        .select("id,member_id,start_date,end_date,reason,status,admin_response,created_at")
+        .order("created_at",{ascending:false}).range(offset,offset+999);
+      if(error)throw error;
+      if(!Array.isArray(page))throw new Error("O banco não retornou uma lista válida.");
+      data.push(...page);
+      if(page.length<1000)break;
+    }
+  }catch(error){
+    target.innerHTML='<div class="empty">Erro ao carregar ausências: '+esc(error.message)+'</div>';
+    return;
+  }
   const labels={pending:"Pendente",approved:"Aprovada",rejected:"Recusada"};
-  target.innerHTML=data?.length?data.map(request=>{
+  target.innerHTML=data.length?data.map(request=>{
     const member=db.members.find(item=>item.id===request.member_id);
     const controls=request.status==="pending"
       ?'<div class="request-actions"><button class="btn small" data-action="approve-absence-period" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-absence-period" data-id="'+esc(request.id)+'">Recusar</button></div>'
@@ -1045,7 +1067,11 @@ async function renderAdminRequests(){
     .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at")
     .is("deleted_at", null)
     .order("created_at", {ascending:false});
-  if(error){target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';return;}
+  if(error){
+    target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';
+    await renderAdminAbsencePeriodRequests();
+    return;
+  }
   target.innerHTML = data?.length ? data.map(request => {
     const member = db.members.find(item => item.id === request.member_id);
     const event = db.events.find(item => item.id === request.event_id);
