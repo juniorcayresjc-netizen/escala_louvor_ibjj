@@ -213,3 +213,16 @@ Validação final desta rodada:
 - Run `52413408752`, mesmo SHA: testes de ausência aprovados.
 
 Vercel foi inspecionado somente para leitura: não há deployment novo desta branch após o último deployment antigo registrado, e nenhum deployment de produção foi criado nesta etapa. O projeto continua sem publicação desta interface.
+
+
+### Preparação do teste ponta a ponta — 28/12/2026
+
+A solicitação de continuidade foi recebida e foram feitas apenas verificações de leitura antes de qualquer teste com dados reais.
+
+- A equipe Vercel está no plano Hobby. A documentação oficial confirma que Hobby é gratuito, não permite cobrança por uso excedente e pausa o uso quando limites gratuitos são excedidos. Fonte: https://vercel.com/docs/plans/hobby e https://vercel.com/docs/limits.
+- A consulta dos deployments mostrou 100 registros no intervalo móvel de 24 horas, atingindo o limite diário de 100 deployments do plano Hobby. Não foi criado outro deployment para não tentar contornar/forçar o limite.
+- O último deployment disponível da branch está 83 commits atrás do HEAD atual; portanto, não serve como preview da versão que contém a interface de ausência.
+- Leitura no Supabase confirmou `absence_period_requests = 0`, `absence_period_assignment_archive = 0` e `pending_requests = 0`. Nenhum pedido nem participação arquivada foi criado.
+- O integrante fictício de teste “Testes” possui escalas futuras; aprovar uma ausência de teste mudaria atribuições reais da base compartilhada, mesmo sendo um perfil fictício. Essa etapa ficará para quando o preview correto estiver disponível e será limitada a um intervalo de teste controlado, com verificação de restauração/arquivo.
+
+**Bloqueio atual:** aguardar a janela móvel de 24 horas liberar capacidade de deployment no Hobby. Depois, criar somente um preview da branch `desenvolvimento/usuarios-acessos` (sem produção), validar a interface, e então executar o teste ponta a ponta autorizado com o integrante fictício. Nenhuma mudança de plano, add-on, compra ou cobrança será feita.
