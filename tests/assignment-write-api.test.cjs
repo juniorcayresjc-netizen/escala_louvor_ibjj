@@ -6,6 +6,7 @@ const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "..", "script.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 const memberDeleteDraft = fs.readFileSync(path.join(__dirname, "..", "supabase", "drafts", "admin_delete_member_atomic_draft.sql"), "utf8");
+const absenceDraft = fs.readFileSync(path.join(__dirname, "..", "supabase", "drafts", "202612280001_absence_periods_draft.sql"), "utf8");
 
 test("toda escrita de eventos usa a API transacional", () => {
   assert.doesNotMatch(
