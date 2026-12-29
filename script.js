@@ -2507,66 +2507,38 @@ async function removeRole(index){
 
 // BACKUP
 
-function exportBackup(){
-  const blob=new Blob(
-    [JSON.stringify(db,null,2)],
-    {type:"application/json"}
-  );
-
-  const url=URL.createObjectURL(blob);
-  const link=document.createElement("a");
-
-  link.href=url;
-  link.download="backup-escala-louvor.json";
-  link.click();
-
-  URL.revokeObjectURL(url);
+async function exportBackup(){
+  if(!window.supabaseClient||currentUserRole!=="admin"){
+    alert("Entre como administrador para gerar um backup atualizado do banco.");
+    return;
+  }
+  try{
+    await loadCloudDirectory();
+    if(!cloudDirectoryReady)throw new Error(cloudDirectoryError||"Não foi possível atualizar os dados do banco.");
+    const blob=new Blob(
+      [JSON.stringify(db,null,2)],
+      {type:"application/json"}
+    );
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="backup-escala-louvor.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  }catch(error){
+    console.error("Falha ao gerar backup atualizado:",error);
+    alert("Não foi possível gerar o backup: "+(error.message||String(error)));
+  }
 }
 
 function importBackup(file){
   if(!file)return;
-
-  const reader=new FileReader();
-
-  reader.onload=()=>{
-    try{
-      const data=JSON.parse(reader.result);
-
-      if(!Array.isArray(data.members)||
-         !Array.isArray(data.events)||
-         !Array.isArray(data.roles)){
-        throw new Error("Formato inválido");
-      }
-
-      if(!confirm("Restaurar backup? Os dados atuais serão substituídos."))return;
-
-      db={
-        members:data.members,
-        events:data.events.map(e=>({
-          ...e,
-          assignments:Array.isArray(e.assignments)?e.assignments:[]
-        })),
-        roles:data.roles
-      };
-
-      saveDB();
-      alert("Backup restaurado com sucesso!");
-    }catch(error){
-      alert("Arquivo de backup inválido.");
-    }
-
-    $("import-file").value="";
-  };
-
-  reader.readAsText(file);
+  $("import-file").value="";
+  alert("A restauração de backup ainda não está disponível no banco compartilhado. Nenhum dado foi alterado. Para evitar divergências, o arquivo não será importado até existir uma rotina de restauração transacional e auditável.");
 }
 
 function clearData(){
-  if(!confirm("Deseja apagar todos os dados?"))return;
-  if(!confirm("Esta operação não pode ser desfeita. Continuar?"))return;
-
-  db={members:[],events:[],roles:[...DEFAULT_ROLES]};
-  saveDB();
+  alert("A limpeza geral de dados está desabilitada no banco compartilhado para proteger as escalas e os integrantes. Nenhum dado foi alterado. Exclusões administrativas devem ser feitas pelas funções específicas do sistema.");
 }
 
 // AÇÕES DA INTERFACE

@@ -27,6 +27,24 @@ test("toda escrita de participações usa a API transacional", () => {
   assert.match(source, /rpc\(["']admin_review_member_request["']/);
 });
 
+test("backup exporta somente após atualizar os dados do Supabase", () => {
+  const block=source.slice(source.indexOf("// BACKUP"),source.indexOf("// AÇÕES DA INTERFACE"));
+  assert.match(block,/async function exportBackup\(\)/);
+  assert.match(block,/await loadCloudDirectory\(\)/);
+  assert.match(block,/if\(!cloudDirectoryReady\)throw new Error/);
+  assert.match(block,/JSON\.stringify\(db,null,2\)/);
+});
+
+test("restauração e limpeza geral não alteram somente o cache local fingindo sucesso", () => {
+  const block=source.slice(source.indexOf("// BACKUP"),source.indexOf("// AÇÕES DA INTERFACE"));
+  const importFn=block.slice(block.indexOf("function importBackup"),block.indexOf("function clearData"));
+  const clearFn=block.slice(block.indexOf("function clearData"));
+  assert.match(importFn,/Nenhum dado foi alterado/);
+  assert.doesNotMatch(importFn,/\bdb\s*=|saveDB\(\)/);
+  assert.match(clearFn,/Nenhum dado foi alterado/);
+  assert.doesNotMatch(clearFn,/\bdb\s*=|saveDB\(\)/);
+});
+
 test("geração automática mantém a mesma chave de idempotência ao repetir a prévia", () => {
   assert.match(source, /let automaticPreviewOperationId=null/);
   assert.match(source, /p_operation_id:automaticPreviewOperationId/);
