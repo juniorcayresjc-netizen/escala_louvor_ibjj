@@ -34,7 +34,6 @@ function getSecretKey(getEnv, logger) {
   return secretKey;
 }
 
-// Injeta operações administrativas para permitir testes isolados, sem acessar o banco real.
 export function createCreateMemberUserHandler({ createAdminClient, getEnv, logger = console }) {
   return async function handleCreateMemberUser(req) {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -96,19 +95,19 @@ export function createCreateMemberUserHandler({ createAdminClient, getEnv, logge
 
       const { data: created, error: createError } = await admin.createAuthUser({
         email,
-        email_confirm: true,
+        email_confirm: false,
         user_metadata: { full_name: member.name },
       });
       if (createError) {
-        logger.error("Falha ao criar usuário no Supabase Auth:", createError);
+        logger.error("Falha ao enviar convite e criar usuário no Supabase Auth:", createError);
         const duplicate = isDuplicateAuthError(createError.message);
         return jsonResponse({
           error: duplicate
-            ? "Este e-mail já está cadastrado no sistema. Confira o endereço ou verifique a conta existente."
-            : "Não foi possível criar a conta. Tente novamente; se o problema persistir, contate o administrador.",
+            ? "Este e-mail já está cadastrado no sistema ou possui um convite anterior. Verifique a conta antes de tentar novamente."
+            : "Não foi possível enviar o convite. Nenhuma conta foi confirmada; verifique o Auth antes de repetir a operação.",
         }, duplicate ? 409 : 500);
       }
-      if (!created?.user) throw new Error("O Supabase não retornou a conta criada.");
+      if (!created?.user) throw new Error("O Supabase não retornou a conta convidada.");
 
       const { error: profileError } = await admin.createMemberProfile({
         id: created.user.id,
@@ -118,18 +117,18 @@ export function createCreateMemberUserHandler({ createAdminClient, getEnv, logge
       });
       if (profileError) {
         const duplicateMemberLink = isDuplicateMemberLinkError(profileError);
-        logger.error("Falha ao vincular perfil do integrante:", profileError);
+        logger.error("Falha ao vincular perfil do integrante após convite:", profileError);
         const { error: rollbackError } = await admin.deleteAuthUser(created.user.id);
         if (rollbackError) {
-          logger.error("Falha ao desfazer conta sem perfil:", rollbackError);
+          logger.error("Falha ao desfazer usuário convidado sem perfil:", rollbackError);
           return jsonResponse({
-            error: "A conta de acesso foi criada, mas não foi possível concluir o vínculo nem desfazer a criação. Não tente novamente; contate o administrador.",
+            error: "O convite pode ter sido enviado, mas o vínculo falhou e a conta não pôde ser desfeita. Não tente novamente; contate o administrador.",
           }, 500);
         }
         return jsonResponse({
           error: duplicateMemberLink
-            ? "Este integrante já possui uma conta de acesso vinculada. Confira o cadastro antes de tentar novamente."
-            : "Não foi possível concluir o vínculo da conta. A criação foi desfeita; tente novamente mais tarde.",
+            ? "O convite foi iniciado, mas o integrante já possui outra conta vinculada. A conta recém-criada foi desfeita; confira o cadastro antes de tentar novamente."
+            : "O convite foi iniciado, mas o vínculo falhou. A conta recém-criada foi desfeita; confira o e-mail recebido antes de tentar novamente.",
         }, duplicateMemberLink ? 409 : 500);
       }
 
@@ -138,12 +137,12 @@ export function createCreateMemberUserHandler({ createAdminClient, getEnv, logge
         userId: created.user.id,
         memberId,
         email,
-        message: "Conta criada e vinculada. O integrante poderá definir a senha pelo fluxo de recuperação.",
+        message: "Convite de primeiro acesso enviado. O integrante deve abrir o e-mail para confirmar o endereço e definir a senha.",
       }, 201);
     } catch (error) {
       logger.error("create-member-user: erro interno", error);
       return jsonResponse({
-        error: "Não foi possível concluir a criação da conta. Tente novamente; se o problema persistir, contate o administrador.",
+        error: "Não foi possível concluir o convite de acesso. Verifique o estado da conta antes de tentar novamente.",
       }, 500);
     }
   };
