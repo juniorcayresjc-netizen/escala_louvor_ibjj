@@ -106,7 +106,7 @@ test("cadastro preserva funções anteriores se a atualização dos vínculos fa
   assert.match(save,/recuperação automática ficou incompleta/);
   assert.match(save,/let previousMember=null/);
   assert.match(save,/select\(["']id,name,phone,status,notes["']\)[\s\S]*?previousMember=data/);
-  assert.match(save,/name:previousMember\.name,phone:previousMember\.phone,[\s\S]*?\.update\(/);
+  assert.match(save,/\.update\(\{[\s\S]*?name:previousMember\.name,phone:previousMember\.phone/);
   assert.match(save,/restauração dos dados do integrante/);
 });
 
