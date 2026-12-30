@@ -1806,7 +1806,10 @@ function generateAutomaticSchedules(event,absencePeriods){
       if(role==="Backing vocal"&&jairoRole===role&&isSunday){
         // Jairo e Tiane formam a dupla fixa: o rodízio semanal exclui
         // os demais backing vocals repetidos, mas nunca pode excluir esta dupla.
-        const pairCanJoin=isPairRotationSunday(item.date)&&
+        const pairRotationActive=isPairRotationSunday(item.date);
+        const jairoAbsent=isMemberUnavailableOnDate(jairo.id,item.date,absencePeriods);
+        const tianeAbsent=isMemberUnavailableOnDate(tiane.id,item.date,absencePeriods);
+        const pairCanJoin=pairRotationActive&&
           [jairo,tiane].every(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods))&&
           !alreadyAssigned.has(jairo.id)&&!alreadyAssigned.has(tiane.id);
         if(pairCanJoin){
@@ -1814,6 +1817,15 @@ function generateAutomaticSchedules(event,absencePeriods){
             {id:"",memberId:jairo.id,memberName:jairo.name,role:jairoRole},
             {id:"",memberId:tiane.id,memberName:tiane.name,role:tianeRole}
           );
+        }else if(!pairRotationActive&&jairoAbsent!==tianeAbsent){
+          // Fora da rodada, a ausência aprovada de um libera o outro para atuar sozinho.
+          const availablePartner=jairoAbsent?tiane:jairo;
+          if(availablePartner.status==="Ativo"&&!alreadyAssigned.has(availablePartner.id)){
+            item.assignments.push({
+              id:"",memberId:availablePartner.id,memberName:availablePartner.name,
+              role:availablePartner.id===jairo.id?jairoRole:tianeRole
+            });
+          }
         }
         let backingNeeded=wanted-item.assignments.filter(a=>a.role==="Backing vocal").length;
         const selectedBacking=[];
