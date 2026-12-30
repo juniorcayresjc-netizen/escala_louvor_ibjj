@@ -788,6 +788,7 @@ async function loadCloudEvents(){
 async function saveEventToCloud(event){
   if(!isCloudUuid(event.id))event.id=createWriteOperationId();
   if($("event-id"))$("event-id").value=event.id;
+  const requiredRoleIds=Array.isArray(event.requiredRoleIds)?event.requiredRoleIds:[];
   const {data,error}=await window.supabaseClient.rpc("admin_upsert_event",{
     p_event_id:event.id,
     p_name:event.name,
@@ -795,13 +796,11 @@ async function saveEventToCloud(event){
     p_event_date:event.date,
     p_event_time:event.time||"19:00",
     p_location:event.location||null,
-    p_notes:event.notes||null
+    p_notes:event.notes||null,
+    p_required_role_ids:requiredRoleIds
   });
   if(error)throw error;
   if(!isCloudUuid(data))throw new Error("O banco não retornou um identificador válido para a escala.");
-  const requiredRoleIds=Array.isArray(event.requiredRoleIds)?event.requiredRoleIds:[];
-  const {error:requiredRolesError}=await window.supabaseClient.from("events").update({required_role_ids:requiredRoleIds}).eq("id",data);
-  if(requiredRolesError)throw new Error("A escala foi salva, mas as funções obrigatórias não foram salvas: "+requiredRolesError.message);
   return data;
 }
 
