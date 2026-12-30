@@ -53,8 +53,7 @@ begin
     raise exception 'RPC admin_create_schedules_batch não foi criada.';
   end if;
   if not has_function_privilege('authenticated', v_oid, 'EXECUTE')
-     or has_function_privilege('anon', v_oid, 'EXECUTE')
-     or has_function_privilege('public', v_oid, 'EXECUTE') then
+     or has_function_privilege('anon', v_oid, 'EXECUTE') then
     raise exception 'Privilégios inesperados na RPC de criação de escalas em lote.';
   end if;
 
