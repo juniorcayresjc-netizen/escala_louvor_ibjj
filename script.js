@@ -1169,7 +1169,8 @@ async function createMemberRequest(eventId, type){
     replacementId = selected.id;
   }
 
-  const reason = prompt("Motivo ou observação (opcional):") || "";
+  const reason = prompt("Motivo ou observação (opcional):");
+  if(reason === null) return;
   const { data: userData, error: userError } = await window.supabaseClient.auth.getUser();
   if(userError || !userData?.user){
     alert("Não foi possível confirmar sua sessão. Entre novamente e tente.");
