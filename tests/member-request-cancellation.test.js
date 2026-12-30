@@ -67,3 +67,49 @@ test("motivo opcional vazio continua permitindo envio quando o usuário confirma
   assert.equal(calls.insert, 1);
   assert.equal(calls.refresh, 1);
 });
+ 
+function renderRequestsFor({status, creator=true}) {
+  const target = { innerHTML: "" };
+  const request = {
+    id: "request-1",
+    member_id: creator ? "member-current" : "member-other",
+    replacement_member_id: creator ? "member-other" : "member-current",
+    request_type: "swap",
+    status,
+    deleted_at: null,
+    created_at: "2026-12-30T00:00:00Z",
+    event_id: "event-1",
+    role_snapshot_name: "Guitarra"
+  };
+  const context = {
+    $: () => target,
+    currentUserRole: "member",
+    currentMemberId: "member-current",
+    db: { events: [] },
+    memberSwapOptions: [],
+    loadMemberRequests: async () => [request],
+    requestStatusLabel: value => value,
+    esc: value => String(value),
+    Date
+  };
+  const start = source.indexOf("function renderMemberRequests()");
+  const end = source.indexOf("\nasync function createMemberRequest", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  vm.runInNewContext(source.slice(start, end), context);
+  context.renderMemberRequests();
+  return new Promise(resolve => setImmediate(() => resolve(target.innerHTML)));
+}
+
+test("autor pode retirar solicitação ainda não tratada", async () => {
+  for (const status of ["pending", "awaiting_substitute", "declined_by_substitute"]) {
+    const html = await renderRequestsFor({status});
+    assert.match(html, /Retirar solicitação/);
+    assert.match(html, /data-role="creator"/);
+  }
+});
+
+test("substituto não recebe botão para retirar solicitação alheia", async () => {
+  const html = await renderRequestsFor({status: "awaiting_substitute", creator: false});
+  assert.doesNotMatch(html, /Retirar solicitação/);
+});
