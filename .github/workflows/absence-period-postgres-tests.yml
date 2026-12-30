@@ -10,6 +10,7 @@ on:
       - "supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql"
       - "supabase/drafts/admin_delete_member_atomic_draft.sql"
       - "supabase/drafts/admin_save_member_atomic_draft.sql"
+      - "supabase/migrations/**"
       - "tests/postgres/admin-save-member-smoke.sql"
       - "tests/postgres/assignment-write-api-privileges.sql"
       - "tests/postgres/assignment-write-api-smoke.sql"
@@ -87,5 +88,9 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230110000_atomic_event_required_roles.sql
       - name: Aplicar migração de validação do rodízio em lote somente no PostgreSQL temporário
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230130000_fix_pair_rotation_batch_validation.sql
+      - name: Aplicar filtro de elegibilidade de substitutos somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230150000_filter_ineligible_swap_replacements.sql
+      - name: Testar elegibilidade de substitutos
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/swap-replacement-eligibility-smoke.sql
       - name: Verificar migrações reais e permissões RPC
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/production-migrations-smoke.sql
