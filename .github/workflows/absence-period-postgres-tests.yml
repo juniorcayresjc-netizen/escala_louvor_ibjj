@@ -50,6 +50,12 @@ jobs:
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
+      - name: Configurar Node.js para testes do frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Testar cancelamento de solicitação de integrante
+        run: node --test tests/member-request-cancellation.test.js
       - name: Instalar cliente PostgreSQL
         run: |
           sudo apt-get update
