@@ -1657,21 +1657,18 @@ async function deleteMember(id){
 let automaticPreview=[];
 let automaticPreviewOperationId=null;
 const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
-// Ciclo fixo: Jairo e Tiane trabalham em um domingo e descansam nos dois seguintes.
-const PAIR_ROTATION_ANCHOR_SUNDAY="2027-01-03";
-function isPairRotationSunday(date){
-  if(!isValidAbsenceDate(date))return false;
-  const value=new Date(date+"T00:00:00Z");
-  if(value.getUTCDay()!==0)return false;
-  const anchor=new Date(PAIR_ROTATION_ANCHOR_SUNDAY+"T00:00:00Z");
-  const days=Math.round((value-anchor)/86400000);
-  return days%21===0;
-}
 function dateKeyFromParts(year,month,day){
   return String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
 }
 function generateAutomaticSchedules(event,absencePeriods){
   if(!Array.isArray(absencePeriods))throw new Error("As ausências aprovadas não foram carregadas. Atualize o aplicativo antes de gerar escalas.");
+  const isPairRotationSunday=date=>{
+    if(!isValidAbsenceDate(date))return false;
+    const value=new Date(date+"T00:00:00Z");
+    if(value.getUTCDay()!==0)return false;
+    const anchor=new Date("2027-01-03T00:00:00Z");
+    return Math.round((value-anchor)/86400000)%21===0;
+  };
   const parseDateParts=value=>{
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));
     if(!match)throw new Error("Data inválida. Confira as datas inicial e final.");
@@ -1923,6 +1920,13 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
   if(!Array.isArray(events)||!Array.isArray(absencePeriods)||!Array.isArray(members)){
     return {valid:false,reason:"Não foi possível validar as regras da escala: dados ausentes."};
   }
+  const isPairRotationSunday=date=>{
+    if(!isValidAbsenceDate(date))return false;
+    const value=new Date(date+"T00:00:00Z");
+    if(value.getUTCDay()!==0)return false;
+    const anchor=new Date("2027-01-03T00:00:00Z");
+    return Math.round((value-anchor)/86400000)%21===0;
+  };
   const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
   const jairo=members.find(member=>normalizeName(member.name)==="jairo");
   const tiane=members.find(member=>normalizeName(member.name)==="tiane");
