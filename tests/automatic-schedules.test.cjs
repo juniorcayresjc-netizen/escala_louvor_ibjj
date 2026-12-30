@@ -120,7 +120,7 @@ test("a quinta repetida não consome uma rodada adicional do rodízio", () => {
   assert.deepEqual(thursdayOne.assignments.map(a => a.memberId).sort(), sundayOne.assignments.map(a => a.memberId).sort());
   assert.deepEqual(thursdayTwo.assignments.map(a => a.memberId).sort(), sundayTwo.assignments.map(a => a.memberId).sort());
   assert.equal(sundayOne.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "ana-id");
-  assert.equal(sundayTwo.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "bia-id");
+  assert.equal(sundayTwo.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "ana-id");
 });
 
 test("Jairo e Tiane são incluídos juntos nas datas geradas quando ambos estão ativos", () => {
@@ -130,6 +130,40 @@ test("Jairo e Tiane são incluídos juntos nas datas geradas quando ambos estão
     const ids = new Set(item.assignments.map(row => row.memberId));
     assert.equal(ids.has("jairo-id"), ids.has("tiane-id"), item.date);
   }
+});
+
+test("Jairo e Tiane cumprem um domingo escalados e dois de descanso, com quinta copiada", () => {
+  const expandedMembers = [...members,
+    { id: "caio-id", name: "Caio", status: "Ativo", roles: ["Backing vocal"] },
+    { id: "duda-id", name: "Duda", status: "Ativo", roles: ["Backing vocal"] },
+    { id: "enzo-id", name: "Enzo", status: "Ativo", roles: ["Backing vocal"] }
+  ];
+  const context = buildContext({ members: expandedMembers });
+  const events = generate(context, "2027-01-03", "2027-01-24");
+  const sundayDates = ["2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24"];
+  const expected = [true, false, false, true];
+  for (let index = 0; index < sundayDates.length; index++) {
+    const sunday = events.find(item => item.date === sundayDates[index]);
+    const ids = new Set(sunday.assignments.map(item => item.memberId));
+    assert.equal(ids.has("jairo-id"), expected[index], sundayDates[index]);
+    assert.equal(ids.has("tiane-id"), expected[index], sundayDates[index]);
+    const thursdayDate = new Date(sundayDates[index] + "T00:00:00Z");
+    thursdayDate.setUTCDate(thursdayDate.getUTCDate() + 4);
+    const thursday = events.find(item => item.date === thursdayDate.toISOString().slice(0, 10));
+    if (thursday) assert.deepEqual(
+      thursday.assignments.map(item => [item.memberId, item.role]).sort(),
+      sunday.assignments.map(item => [item.memberId, item.role]).sort()
+    );
+  }
+});
+
+test("validador bloqueia a dupla em domingo de descanso", () => {
+  const context = buildContext();
+  const result = validate(context, [event("2027-01-10", [
+    assignment("jairo-id", "Jairo"), assignment("tiane-id", "Tiane")
+  ])]);
+  assert.equal(result.valid, false);
+  assert.match(result.reason, /ciclo de três semanas/);
 });
 
 
