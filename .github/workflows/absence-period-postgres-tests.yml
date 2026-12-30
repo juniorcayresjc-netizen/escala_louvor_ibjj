@@ -89,7 +89,7 @@ jobs:
       - name: Aplicar migração de validação do rodízio em lote somente no PostgreSQL temporário
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230130000_fix_pair_rotation_batch_validation.sql
       - name: Aplicar filtro de elegibilidade de substitutos somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230150000_filter_ineligible_swap_replacements.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230223117_filter_ineligible_swap_replacements.sql
       - name: Testar elegibilidade de substitutos
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/swap-replacement-eligibility-smoke.sql
       - name: Verificar migrações reais e permissões RPC
