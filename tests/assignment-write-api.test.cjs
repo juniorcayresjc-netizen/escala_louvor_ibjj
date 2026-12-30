@@ -16,6 +16,8 @@ test("toda escrita de eventos usa a API transacional", () => {
     "script.js não pode gravar diretamente na tabela events"
   );
   assert.match(source, /rpc\(["']admin_upsert_event["']/);
+  assert.match(source, /p_required_role_ids:requiredRoleIds/);
+  assert.doesNotMatch(source, /from\(["']events["']\)\.update\(\{required_role_ids/);
   assert.match(source, /rpc\(["']admin_delete_event["']/);
   assert.match(source, /rpc\(["']admin_create_schedules_batch["']/);
 });
