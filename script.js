@@ -1657,6 +1657,16 @@ async function deleteMember(id){
 let automaticPreview=[];
 let automaticPreviewOperationId=null;
 const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+// Ciclo fixo: Jairo e Tiane trabalham em um domingo e descansam nos dois seguintes.
+const PAIR_ROTATION_ANCHOR_SUNDAY="2027-01-03";
+function isPairRotationSunday(date){
+  if(!isValidAbsenceDate(date))return false;
+  const value=new Date(date+"T00:00:00Z");
+  if(value.getUTCDay()!==0)return false;
+  const anchor=new Date(PAIR_ROTATION_ANCHOR_SUNDAY+"T00:00:00Z");
+  const days=Math.round((value-anchor)/86400000);
+  return days%21===0;
+}
 function dateKeyFromParts(year,month,day){
   return String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
 }
@@ -1798,7 +1808,8 @@ function generateAutomaticSchedules(event,absencePeriods){
       if(role==="Backing vocal"&&jairoRole===role&&isSunday){
         // Jairo e Tiane formam a dupla fixa: o rodízio semanal exclui
         // os demais backing vocals repetidos, mas nunca pode excluir esta dupla.
-        const pairCanJoin=[jairo,tiane].every(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods))&&
+        const pairCanJoin=isPairRotationSunday(item.date)&&
+          [jairo,tiane].every(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods))&&
           !alreadyAssigned.has(jairo.id)&&!alreadyAssigned.has(tiane.id);
         if(pairCanJoin){
           item.assignments.push(
@@ -1816,7 +1827,7 @@ function generateAutomaticSchedules(event,absencePeriods){
         }
         // Prioriza o rodízio, mas repete alguém da semana anterior se for
         // necessário para não deixar a banda incompleta.
-        if(selectedBacking.length<backingNeeded&&
+        if(selectedBacking.length<backingNeeded&&isPairRotationSunday(item.date)&&
            [jairo,tiane].every(m=>m.status==="Ativo"||isMemberUnavailableOnDate(m.id,item.date,absencePeriods))&&
            !item.assignments.some(a=>a.memberId===jairo.id||a.memberId===tiane.id)){
           item.assignments.push(
@@ -1843,13 +1854,13 @@ function generateAutomaticSchedules(event,absencePeriods){
       const preferredAvailable=allAvailable.filter(m=>!excludedFromPreviousSunday.has(m.id));
       const units=preferredAvailable.filter(m=>m.id!==jairo.id).map(m=>[m]);
       const tianeEligible=tiane.status==="Ativo"||isMemberUnavailableOnDate(tiane.id,item.date,absencePeriods);
-      const pairAvailable=role===jairoRole&&preferredAvailable.some(m=>m.id===jairo.id)&&tianeEligible&&
+      const pairAvailable=role===jairoRole&&isPairRotationSunday(item.date)&&preferredAvailable.some(m=>m.id===jairo.id)&&tianeEligible&&
         !alreadyAssigned.has(tiane.id)&&!excludedFromPreviousSunday.has(tiane.id);
       if(pairAvailable)units.push([jairo,tiane]);
       // Se o rodízio não oferecer pessoas suficientes para esta função,
       // permite reutilizar alguém da semana anterior para completar a banda.
       const fallbackUnits=allAvailable.filter(m=>m.id!==jairo.id&&!preferredAvailable.some(p=>p.id===m.id)).map(m=>[m]);
-      if(role===jairoRole&&allAvailable.some(m=>m.id===jairo.id)&&tianeEligible&&!alreadyAssigned.has(tiane.id)&&!pairAvailable){
+      if(role===jairoRole&&isPairRotationSunday(item.date)&&allAvailable.some(m=>m.id===jairo.id)&&tianeEligible&&!alreadyAssigned.has(tiane.id)&&!pairAvailable){
         fallbackUnits.push([jairo,tiane]);
       }
       units.push(...fallbackUnits);
@@ -1934,6 +1945,17 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
     if(tianeAbsent&&assignedIds.has(tiane.id))return {valid:false,reason:"Tiane está em ausência aprovada em "+event.date+" e não pode ser escalada."};
     if(!jairoAbsent&&!tianeAbsent&&assignedIds.has(jairo.id)!==assignedIds.has(tiane.id)){
       return {valid:false,reason:"Jairo e Tiane devem permanecer juntos na escala de "+event.date+"."};
+    }
+    const pairAssigned=assignedIds.has(jairo.id)&&assignedIds.has(tiane.id);
+    const eventWeekday=new Date(event.date+"T00:00:00Z").getUTCDay();
+    const pairedSundayDate=eventWeekday===4
+      ?(()=>{const d=new Date(event.date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-4);return d.toISOString().slice(0,10);})()
+      :event.date;
+    if(pairAssigned&&!isPairRotationSunday(pairedSundayDate)){
+      return {valid:false,reason:"Jairo e Tiane só podem ser escalados juntos no domingo previsto pelo ciclo de três semanas e na quinta-feira correspondente."};
+    }
+    if(eventWeekday===0&&isPairRotationSunday(event.date)&&jairo.status==="Ativo"&&tiane.status==="Ativo"&&!jairoAbsent&&!tianeAbsent&&!pairAssigned){
+      return {valid:false,reason:"Jairo e Tiane devem estar juntos no domingo previsto pelo ciclo de três semanas ("+event.date+")."};
     }
     if(jairoAbsent&&!tianeAbsent&&!assignedIds.has(tiane.id)){
       return {valid:false,reason:"Tiane deve permanecer escalada durante a ausência aprovada de Jairo em "+event.date+"."};
