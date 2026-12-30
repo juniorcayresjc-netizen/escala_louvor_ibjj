@@ -6,6 +6,9 @@ on:
       - desenvolvimento/usuarios-acessos
     paths:
       - "supabase/drafts/202612280001_absence_periods_draft.sql"
+      - "supabase/migrations/**"
+      - "supabase/README.md"
+      - "README.md"
       - "supabase/drafts/202612280002_assignment_write_api_draft.sql"
       - "supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql"
       - "supabase/drafts/admin_delete_member_atomic_draft.sql"
@@ -15,6 +18,9 @@ on:
       - "tests/postgres/assignment-write-api-smoke.sql"
       - "tests/postgres/admin-delete-member-smoke.sql"
       - "tests/postgres/**"
+      - "supabase/migrations/**"
+      - "supabase/README.md"
+      - "README.md"
       - ".github/workflows/absence-period-postgres-tests.yml"
 
 permissions:
@@ -79,3 +85,13 @@ jobs:
         run: bash tests/postgres/absence-period-concurrency.sh
       - name: Testar concorrência da exclusão transacional
         run: bash tests/postgres/admin-delete-member-concurrency.sh
+      - name: Preparar coluna preexistente de funções obrigatórias no banco descartável
+        run: psql -v ON_ERROR_STOP=1 -c "alter table public.events add column if not exists required_role_ids uuid[] not null default '{}'::uuid[]"
+      - name: Aplicar migração de cancelamento de ausência somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230090000_add_approved_absence_cancellation.sql
+      - name: Aplicar migração de gravação atômica de evento somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230110000_atomic_event_required_roles.sql
+      - name: Aplicar migração de validação do rodízio em lote somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230130000_fix_pair_rotation_batch_validation.sql
+      - name: Verificar migrações reais e permissões RPC
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/production-migrations-smoke.sql
