@@ -1062,6 +1062,12 @@ function renderMemberRequests(){
       if(isReplacement && request.status === "awaiting_substitute"){
         controls.push('<div class="request-actions"><button class="btn small" data-action="accept-swap" data-id="'+esc(request.id)+'">Aceitar troca</button><button class="btn danger small" data-action="decline-swap" data-id="'+esc(request.id)+'">Recusar troca</button></div>');
       }
+      const creatorCanWithdraw = isCreator &&
+        ["pending","awaiting_substitute","declined_by_substitute"].includes(request.status) &&
+        !request.deleted_at;
+      if(creatorCanWithdraw){
+        controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Retirar solicitação</button>');
+      }
       const requestIsTreated = ["approved","rejected"].includes(request.status) && !request.deleted_at;
       if(requestIsTreated && isCreator){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
