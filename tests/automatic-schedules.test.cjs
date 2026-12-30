@@ -178,6 +178,26 @@ test("geração automática remove integrante em ausência aprovada e mantém a 
 });
 
 
+test("ausência aprovada de Jairo permite Tiane sozinha mesmo em domingo de descanso", () => {
+  const context = buildContext();
+  const absences = approvedAbsence("jairo-id", "2027-01-10", "2027-01-10");
+  const events = generate(context, "2027-01-10", "2027-01-10", [0], absences);
+  const ids = new Set(events[0].assignments.map(item => item.memberId));
+  assert.equal(ids.has("jairo-id"), false);
+  assert.equal(ids.has("tiane-id"), true);
+  assert.equal(validate(context, events, absences).valid, true);
+});
+
+test("ausência aprovada de Tiane permite Jairo sozinho mesmo em domingo de descanso", () => {
+  const context = buildContext();
+  const absences = approvedAbsence("tiane-id", "2027-01-10", "2027-01-10");
+  const events = generate(context, "2027-01-10", "2027-01-10", [0], absences);
+  const ids = new Set(events[0].assignments.map(item => item.memberId));
+  assert.equal(ids.has("tiane-id"), false);
+  assert.equal(ids.has("jairo-id"), true);
+  assert.equal(validate(context, events, absences).valid, true);
+});
+
 test("gerador falha de forma fechada quando a lista de ausências não foi fornecida", () => {
   const context = buildContext();
   assert.throws(() => context.generateAutomaticSchedules({
