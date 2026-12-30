@@ -1,25 +1,39 @@
-# Configuração do Supabase — Escala de Louvor
+# Supabase — Escala de Louvor
 
-Esta pasta contém a primeira versão do esquema do banco de dados.
+O Supabase fornece autenticação, banco PostgreSQL e operações protegidas utilizadas pelo aplicativo.
 
-## Estado atual
+## Arquitetura atual
 
-- O arquivo `schema.sql` foi preparado e versionado na branch `desenvolvimento/escala-louvor`.
-- **O banco ainda não foi criado nem configurado.** O SQL não foi executado em nenhuma conta Supabase.
-- A aplicação publicada continua usando `localStorage`; nenhum dado existente foi migrado ou alterado.
+- O frontend conecta-se ao projeto Supabase configurado em `supabaseClient.js`.
+- O navegador usa somente a chave pública (publishable). Nunca coloque uma Secret key ou credencial de serviço no frontend.
+- O banco utiliza Row Level Security (RLS) e funções RPC para operações administrativas e de integrante.
+- A autenticação é feita pelo Supabase Auth.
+- O aplicativo não é mais baseado somente em `localStorage`; os dados operacionais são persistidos no Supabase.
 
-## Próximos passos
+## Organização desta pasta
 
-1. Criar um projeto no [Supabase](https://supabase.com/).
-2. Abrir **SQL Editor** no painel do projeto.
-3. Copiar o conteúdo de `schema.sql` e executar.
-4. Configurar autenticação por e-mail e criar a conta inicial do administrador.
-5. Cadastrar o perfil do administrador e associar os integrantes aos respectivos usuários.
-6. Integrar o frontend ao Supabase usando apenas a chave pública (anon/publishable) no navegador e mantendo qualquer chave secreta exclusivamente no servidor.
-7. Implementar cache offline e sincronização, preservando backup e migração dos dados locais.
+- `migrations/`: alterações SQL versionadas do banco. Cada arquivo representa uma mudança que deve ser revisada e aplicada de forma controlada.
+- `drafts/`: scripts históricos/rascunhos usados como base para alguns testes automatizados. Não são uma sequência de migração pronta para execução no projeto compartilhado.
+- `README.md`: esta documentação.
 
-## Segurança
+## Segurança e operação
 
-As tabelas têm Row Level Security (RLS). Administradores podem gerenciar os dados. Integrantes autenticados podem consultar o diretório e somente as escalas em que estão escalados. A política atual não permite que integrantes alterem escalas.
+1. Não adicione chaves secretas, tokens ou senhas a arquivos versionados.
+2. Não execute migrações no projeto Supabase compartilhado apenas para testar.
+3. Revise a ordem, as dependências e o estado atual do schema antes de qualquer aplicação.
+4. Teste alterações SQL em PostgreSQL temporário primeiro.
+5. Preserve RLS e confira as permissões `EXECUTE` das funções RPC.
+6. Não remova tabelas, funções, políticas ou dados sem autorização explícita.
+7. Alterações no banco compartilhado exigem autorização específica e separada.
 
-Antes de usar com dados reais, revisar as políticas e testar os acessos com uma conta de administrador e duas contas de integrantes diferentes.
+## Testes automatizados
+
+O workflow `.github/workflows/absence-period-postgres-tests.yml` prepara um PostgreSQL 16 descartável, aplica fixtures e scripts de teste, e então aplica as três migrações versionadas mais recentes:
+
+- Cancelamento de ausência aprovada.
+- Salvamento atômico de evento e funções obrigatórias.
+- Validação do rodízio no salvamento de escalas em lote.
+
+O teste `tests/postgres/production-migrations-smoke.sql` verifica a presença das estruturas e RPCs, além das permissões de execução. A execução ocorre somente no serviço PostgreSQL temporário do GitHub Actions; não usa a URL nem credenciais do projeto Supabase compartilhado.
+
+Os arquivos em `drafts/` são pré-requisitos de fixture para reproduzir a base de teste. Não os execute manualmente no projeto Supabase.
