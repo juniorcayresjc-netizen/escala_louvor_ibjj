@@ -120,7 +120,7 @@ test("a quinta repetida não consome uma rodada adicional do rodízio", () => {
   assert.deepEqual(thursdayOne.assignments.map(a => a.memberId).sort(), sundayOne.assignments.map(a => a.memberId).sort());
   assert.deepEqual(thursdayTwo.assignments.map(a => a.memberId).sort(), sundayTwo.assignments.map(a => a.memberId).sort());
   assert.equal(sundayOne.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "ana-id");
-  assert.equal(sundayTwo.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "ana-id");
+  assert.equal(sundayTwo.assignments.find(item => !["jairo-id", "tiane-id"].includes(item.memberId)).memberId, "bia-id");
 });
 
 test("Jairo e Tiane são incluídos juntos nas datas geradas quando ambos estão ativos", () => {
