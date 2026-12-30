@@ -6,9 +6,6 @@ on:
       - desenvolvimento/usuarios-acessos
     paths:
       - "supabase/drafts/202612280001_absence_periods_draft.sql"
-      - "supabase/migrations/**"
-      - "supabase/README.md"
-      - "README.md"
       - "supabase/drafts/202612280002_assignment_write_api_draft.sql"
       - "supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql"
       - "supabase/drafts/admin_delete_member_atomic_draft.sql"
@@ -18,9 +15,6 @@ on:
       - "tests/postgres/assignment-write-api-smoke.sql"
       - "tests/postgres/admin-delete-member-smoke.sql"
       - "tests/postgres/**"
-      - "supabase/migrations/**"
-      - "supabase/README.md"
-      - "README.md"
       - ".github/workflows/absence-period-postgres-tests.yml"
 
 permissions:
