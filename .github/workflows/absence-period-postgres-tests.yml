@@ -16,6 +16,8 @@ on:
       - "tests/postgres/assignment-write-api-smoke.sql"
       - "tests/postgres/admin-delete-member-smoke.sql"
       - "tests/postgres/**"
+      - "script.js"
+      - "tests/member-request-cancellation.test.js"
       - ".github/workflows/absence-period-postgres-tests.yml"
 
 permissions:
