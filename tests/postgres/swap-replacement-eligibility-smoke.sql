@@ -1,0 +1,54 @@
+\set ON_ERROR_STOP on
+
+-- A is the requesting member assigned to Guitarra in event 1.
+-- B is qualified for Guitarra but already assigned to Teclado.
+-- C is qualified for Guitarra but has an approved absence covering the event.
+-- D is not qualified for Guitarra.
+insert into public.assignments(event_id,member_id,role_id) values
+('40000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
+('40000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000002');
+
+insert into public.absence_period_requests(user_id,member_id,start_date,end_date,reason,status)
+values ('10000000-0000-4000-8000-000000000001',
+        '20000000-0000-4000-8000-000000000003',
+        '2027-01-10','2027-01-20','Teste de elegibilidade','approved');
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+
+do $$
+declare v_count integer;
+begin
+  select count(*) into v_count
+  from public.get_active_members_for_swap_role(
+    '40000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001'
+  );
+  if v_count <> 0 then
+    raise exception 'Esperado nenhum substituto livre; encontrados: %.', v_count;
+  end if;
+end;
+$$;
+
+-- Once B is no longer assigned and C's approved absence is removed,
+-- both qualified members must become eligible.
+delete from public.assignments
+where event_id='40000000-0000-4000-8000-000000000001'
+  and member_id='20000000-0000-4000-8000-000000000002';
+delete from public.absence_period_requests
+where member_id='20000000-0000-4000-8000-000000000003';
+
+do $$
+declare v_count integer;
+begin
+  select count(*) into v_count
+  from public.get_active_members_for_swap_role(
+    '40000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001'
+  );
+  if v_count <> 2 then
+    raise exception 'Esperados dois integrantes livres e habilitados; encontrados: %.', v_count;
+  end if;
+end;
+$$;
+
+select 'Filtro de substitutos ocupados e ausentes validado.' as result;
