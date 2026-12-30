@@ -1818,7 +1818,7 @@ function generateAutomaticSchedules(event,absencePeriods){
             {id:"",memberId:tiane.id,memberName:tiane.name,role:tianeRole}
           );
         }else if(!pairRotationActive&&jairoAbsent!==tianeAbsent){
-          // Fora da rodada, a ausência aprovada de um libera o outro para atuar sozinho.
+          // A exceção por ausência aprovada prevalece sobre o descanso do ciclo.
           const availablePartner=jairoAbsent?tiane:jairo;
           if(availablePartner.status==="Ativo"&&!alreadyAssigned.has(availablePartner.id)){
             item.assignments.push({
