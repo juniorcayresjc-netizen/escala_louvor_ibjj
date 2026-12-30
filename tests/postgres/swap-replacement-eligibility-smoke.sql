@@ -19,7 +19,8 @@ values ('10000000-0000-4000-8000-000000000001',
         '20000000-0000-4000-8000-000000000003',
         '2099-03-10','2099-03-20','Teste de elegibilidade','approved');
 
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+-- Keep the member identity for subsequent autocommit statements.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
 
 do $$
 declare v_count integer;
