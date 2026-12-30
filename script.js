@@ -1011,17 +1011,34 @@ async function softDeleteRequest(request, role){
     admin:"Deseja excluir esta solicitação já tratada? O registro será preservado no histórico."
   };
   if(!confirm(messages[role])) return;
-  const user = (await window.supabaseClient.auth.getUser()).data.user;
-  const { error } = await window.supabaseClient.from("absence_swap_requests")
+  const { data:userData, error:userError } = await window.supabaseClient.auth.getUser();
+  const user = userData?.user;
+  if(userError || !user?.id){
+    alert("Não foi possível confirmar sua sessão. Saia e entre novamente antes de tentar retirar a solicitação.");
+    return;
+  }
+  if(role === "creator" && request.user_id !== user.id){
+    alert("Esta sessão não corresponde à conta que criou a solicitação. Entre com a conta do solicitante para retirá-la.");
+    return;
+  }
+  const now = new Date().toISOString();
+  let updateQuery = window.supabaseClient.from("absence_swap_requests")
     .update({
       status: role === "creator" ? "cancelled" : request.status,
-      deleted_at:new Date().toISOString(),
+      deleted_at:now,
       deleted_by:user.id,
       deleted_by_role:role,
       deletion_reason:role === "creator" ? "Retirada pelo autor" : role === "replacement" ? "Excluída pelo substituto após resposta" : "Excluída pelo administrador após tratativa",
-      updated_at:new Date().toISOString()
+      updated_at:now
     }).eq("id",request.id);
-  if(error){alert("Não foi possível excluir a solicitação: "+error.message);return;}
+  if(role === "creator") updateQuery = updateQuery.eq("user_id",user.id);
+  const { error } = await updateQuery;
+  if(error){
+    alert("Não foi possível excluir a solicitação ("+(error.code || "sem código")+"): "+error.message+
+      (error.details ? "\\nDetalhes: "+error.details : "")+
+      (error.hint ? "\\nOrientação: "+error.hint : ""));
+    return;
+  }
   if(currentUserRole === "admin") renderAdminRequests();
   else {
     await refreshMemberScheduleRequests();
