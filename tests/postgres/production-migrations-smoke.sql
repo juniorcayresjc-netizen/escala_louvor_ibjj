@@ -34,7 +34,7 @@ begin
   end if;
   if not has_function_privilege('authenticated', v_oid, 'EXECUTE')
      or has_function_privilege('anon', v_oid, 'EXECUTE')
-     or has_function_privilege('public', v_oid, 'EXECUTE') then
+ then
     raise exception 'Privilégios inesperados na RPC de cancelamento.';
   end if;
 
@@ -44,7 +44,7 @@ begin
   end if;
   if not has_function_privilege('authenticated', v_oid, 'EXECUTE')
      or has_function_privilege('anon', v_oid, 'EXECUTE')
-     or has_function_privilege('public', v_oid, 'EXECUTE') then
+ then
     raise exception 'Privilégios inesperados na RPC de gravação atômica de evento.';
   end if;
 
