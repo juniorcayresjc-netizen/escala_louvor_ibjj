@@ -1035,8 +1035,8 @@ async function softDeleteRequest(request, role){
   const { error } = await updateQuery;
   if(error){
     alert("Não foi possível excluir a solicitação ("+(error.code || "sem código")+"): "+error.message+
-      (error.details ? "\\nDetalhes: "+error.details : "")+
-      (error.hint ? "\\nOrientação: "+error.hint : ""));
+      (error.details ? "\nDetalhes: +error.details : "")+
+      (error.hint ? "\nOrientação: +error.hint : ""));
     return;
   }
   if(currentUserRole === "admin") renderAdminRequests();
