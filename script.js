@@ -1662,6 +1662,7 @@ function dateKeyFromParts(year,month,day){
 }
 function generateAutomaticSchedules(event,absencePeriods){
   if(!Array.isArray(absencePeriods))throw new Error("As ausências aprovadas não foram carregadas. Atualize o aplicativo antes de gerar escalas.");
+  // Âncora fixa para o ciclo de 21 dias: 03/01/2027 é a primeira escala do par.
   const isPairRotationSunday=date=>{
     if(!isValidAbsenceDate(date))return false;
     const value=new Date(date+"T00:00:00Z");
