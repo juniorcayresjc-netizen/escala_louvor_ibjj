@@ -1,61 +1,48 @@
 # ♪ Escala de Louvor
 
-Sistema de gerenciamento de escalas de músicos e cantores para igrejas.
+Aplicação web para gestão de escalas de músicos e cantores de igrejas.
 
 ## Funcionalidades
 
-- Cadastro de músicos e cantores.
-- Cadastro de instrumentos e funções.
-- Criação de escalas para cultos e eventos.
-- Montagem de equipes por função.
-- Identificação de conflitos de horário.
-- Histórico de escalas.
-- Pesquisa e filtros.
-- Impressão das escalas.
-- Exportação e restauração de backups.
-- Interface responsiva para celular e computador.
+- Cadastro e gestão de integrantes, funções e eventos.
+- Montagem manual e geração automática de escalas.
+- Regras de rodízio e validação de disponibilidade.
+- Configuração de funções obrigatórias por evento.
+- Solicitações de ausência e troca, com análise administrativa.
+- Perfis de administrador e integrante.
+- Histórico, filtros, impressão e recursos de backup.
 
-## Estrutura
+## Arquitetura
 
-```text
-escala-louvor/
-├── index.html
-├── style.css
-├── script.js
-└── README.md
-```
+- Interface: HTML, CSS e JavaScript.
+- Backend e autenticação: Supabase.
+- Publicação dos ambientes: Vercel.
+- O navegador utiliza somente a chave pública (publishable) do Supabase, configurada em `supabaseClient.js`. Chaves secretas não devem ser adicionadas ao frontend.
+- As operações protegidas são validadas por políticas RLS e funções RPC no banco.
 
-## Como executar
+## Desenvolvimento
 
-Abra o arquivo index.html no navegador.
+O projeto é uma aplicação web estática, sem etapa de compilação obrigatória. Para desenvolvimento local, sirva os arquivos por um servidor HTTP local e abra `index.html`.
 
-Não é necessário instalar dependências.
+A configuração do cliente Supabase está em `supabaseClient.js`. Não publique credenciais secretas nem dados de produção em arquivos versionados.
 
-## Publicação na Vercel
+## Banco de dados e migrações
 
-1. Envie os quatro arquivos para um repositório GitHub.
-2. Entre em https://vercel.com
-3. Clique em Add New Project.
-4. Importe o repositório.
-5. Mantenha o Framework Preset como Other.
-6. Não configure Build Command.
-7. Clique em Deploy.
+- `supabase/migrations/`: migrações SQL versionadas que descrevem alterações aplicadas ao banco.
+- `supabase/drafts/`: rascunhos e artefatos históricos usados no desenvolvimento; não devem ser tratados como migrações prontas para reaplicação.
+- `tests/postgres/`: fixtures e testes SQL executados em uma instância PostgreSQL temporária pelos workflows do GitHub Actions.
+- `supabase/README.md`: orientações e limites para trabalhar com o banco.
 
-## Armazenamento
+As migrações devem ser revisadas e testadas em banco descartável. Não execute arquivos SQL no projeto Supabase compartilhado sem autorização explícita e conferência do estado atual.
 
-Esta versão utiliza localStorage do navegador.
+## Testes automatizados
 
-Os dados ficam salvos no navegador utilizado e não são compartilhados entre dispositivos.
+Os workflows em `.github/workflows/` executam testes JavaScript, verificações da Edge Function e testes PostgreSQL. O workflow PostgreSQL aplica os rascunhos necessários para montar o cenário de teste e, em seguida, aplica as migrações versionadas em um banco temporário.
 
-Faça backups regularmente.
+## Ambientes
 
-## Tecnologias
+O Preview da Vercel é destinado à validação das alterações da branch de desenvolvimento. A produção deve permanecer separada e não deve ser atualizada sem autorização explícita.
 
-- HTML5
-- CSS3
-- JavaScript
-- LocalStorage
+## Custo e segurança
 
-## Licença
-
-Uso livre para personalização e utilização no ministério de louvor.
+Priorize ferramentas e recursos gratuitos. Não inclua chaves secretas, tokens, senhas ou dados pessoais em commits, logs ou documentação.
