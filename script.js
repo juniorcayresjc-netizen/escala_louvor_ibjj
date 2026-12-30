@@ -1207,7 +1207,7 @@ async function renderAdminAbsencePeriodRequests(){
   try{
     for(let offset=0;;offset+=1000){
       const {data:page,error}=await window.supabaseClient.from("absence_period_requests")
-        .select("id,member_id,start_date,end_date,reason,status,admin_response,created_at")
+        .select("id,member_id,start_date,end_date,reason,status,admin_response,created_at,cancelled_at,cancelled_by,cancellation_reason")
         .order("created_at",{ascending:false}).range(offset,offset+999);
       if(error)throw error;
       if(!Array.isArray(page))throw new Error("O banco não retornou uma lista válida.");
@@ -1218,17 +1218,30 @@ async function renderAdminAbsencePeriodRequests(){
     target.innerHTML='<div class="empty">Erro ao carregar ausências: '+esc(error.message)+'</div>';
     return;
   }
-  const labels={pending:"Pendente",approved:"Aprovada",rejected:"Recusada"};
+  const labels={pending:"Pendente",approved:"Aprovada",rejected:"Recusada",cancelled:"Cancelada"};
+  const cancelledByIds=[...new Set(data.map(request=>request.cancelled_by).filter(Boolean))];
+  let cancelledByProfiles=[];
+  if(cancelledByIds.length){
+    const {data:profiles,error:profilesError}=await window.supabaseClient.from("user_profiles")
+      .select("id,full_name").in("id",cancelledByIds);
+    if(!profilesError&&Array.isArray(profiles))cancelledByProfiles=profiles;
+  }
   target.innerHTML=data.length?data.map(request=>{
     const member=db.members.find(item=>item.id===request.member_id);
+    const actor=cancelledByProfiles.find(profile=>profile.id===request.cancelled_by);
     const controls=request.status==="pending"
       ?'<div class="request-actions"><button class="btn small" data-action="approve-absence-period" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-absence-period" data-id="'+esc(request.id)+'">Recusar</button></div>'
-      :'';
-    return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name||"Integrante")+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"?"red":"")+'">'+esc(labels[request.status]||request.status)+'</span></div>'+
+      :request.status==="approved"
+        ?'<div class="request-actions"><button class="btn danger small" data-action="cancel-absence-period" data-id="'+esc(request.id)+'">Cancelar ausência aprovada</button></div>'
+        :'';
+    return '<article class="request-item"><div class="request-heading"><strong>'+esc(member?.name||"Integrante")+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"||request.status==="cancelled"?"red":"")+'">'+esc(labels[request.status]||request.status)+'</span></div>'+
       '<p><strong>Período:</strong> '+dateLabel(request.start_date)+' a '+dateLabel(request.end_date)+'</p>'+
-      (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':'')+
-      (request.admin_response?'<p><strong>Resposta:</strong> '+esc(request.admin_response)+'</p>':'')+
-      '<small>Enviado em '+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls+'</article>';
+      (request.reason?'<p><strong>Motivo da solicitação:</strong> '+esc(request.reason)+'</p>':'')+
+      (request.admin_response?'<p><strong>Resposta administrativa:</strong> '+esc(request.admin_response)+'</p>':'')+
+      (request.status==="cancelled"?'<p><strong>Cancelada em:</strong> '+(request.cancelled_at?new Date(request.cancelled_at).toLocaleString("pt-BR"):"Data não registrada")+'</p>'+
+        '<p><strong>Cancelada por:</strong> '+esc(actor?.full_name||"Administrador")+'</p>'+
+        (request.cancellation_reason?'<p><strong>Motivo do cancelamento:</strong> '+esc(request.cancellation_reason)+'</p>':''):'')+
+      '<small>Solicitada em '+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls+'</article>';
   }).join(""):'<div class="empty">Não há pedidos de ausência prolongada.</div>';
 }
 
@@ -1322,6 +1335,41 @@ async function renderAdminRequestHistory(){
       (request.deleted_at?'<p><strong>Excluída por:</strong> '+esc(request.deleted_by_role||"participante")+' · '+new Date(request.deleted_at).toLocaleString("pt-BR")+(request.deletion_reason?" · "+esc(request.deletion_reason):"")+'</p>':"")+
       '<small>Solicitada em '+new Date(request.created_at).toLocaleString("pt-BR")+'</small></article>';
   }).join(""):'<div class="empty">Ainda não há solicitações tratadas ou excluídas.</div>';
+}
+
+async function cancelApprovedAbsencePeriodRequest(requestId){
+  const reason=prompt("Informe o motivo do cancelamento da ausência aprovada:");
+  if(reason===null)return;
+  if(!reason.trim()){
+    alert("É necessário registrar o motivo do cancelamento.");
+    return;
+  }
+  if(reason.trim().length>2000){
+    alert("O motivo do cancelamento deve ter no máximo 2.000 caracteres.");
+    return;
+  }
+  if(!confirm("Confirma cancelar esta ausência aprovada? O integrante ficará disponível para novas escalas nas datas do período. As participações arquivadas não serão restauradas automaticamente e o histórico será preservado."))return;
+  const {error}=await window.supabaseClient.rpc("cancel_approved_absence_period",{
+    p_request_id:requestId,
+    p_cancellation_reason:reason.trim()
+  });
+  if(error){
+    alert("Não foi possível cancelar a ausência: "+error.message);
+    await renderAdminAbsencePeriodRequests();
+    return;
+  }
+  try{
+    await loadApprovedAbsencePeriods();
+    await loadCloudEvents();
+    saveDB();
+  }catch(refreshError){
+    console.error("O cancelamento foi registrado, mas a agenda não pôde ser atualizada:",refreshError);
+    alert("O cancelamento foi registrado. Atualize a página para recarregar a agenda.");
+  }
+  await renderAdminAbsencePeriodRequests();
+  renderHistory();
+  refreshDashboardRequestCount();
+  alert("Ausência cancelada. O integrante está disponível novamente para novas escalas; o histórico original foi preservado.");
 }
 
 async function reviewAbsencePeriodRequest(requestId,decision){
@@ -2789,6 +2837,7 @@ document.addEventListener("click",event=>{
     case "reject-request":reviewMemberRequest(id,"rejected");break;
     case "approve-absence-period":reviewAbsencePeriodRequest(id,"approved");break;
     case "reject-absence-period":reviewAbsencePeriodRequest(id,"rejected");break;
+    case "cancel-absence-period":cancelApprovedAbsencePeriodRequest(id);break;
     case "accept-swap":respondToSwapRequest(id,"accepted");break;
     case "decline-swap":respondToSwapRequest(id,"declined");break;
     case "delete-request":loadMemberRequests().then(requests=>{const request=requests.find(item=>item.id===id);if(request)softDeleteRequest(request,button.dataset.role);});break;
