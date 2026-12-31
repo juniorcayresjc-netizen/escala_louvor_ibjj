@@ -2949,29 +2949,97 @@ async function removeRole(index){
   alert("Função excluída com sucesso!");
 }
 
-// BACKUP
+// BACKUP INTEGRAL
+
+const FULL_BACKUP_TABLES = [
+  "absence_event_assignment_archive",
+  "absence_period_assignment_archive",
+  "absence_period_requests",
+  "absence_swap_requests",
+  "assignment_write_operations",
+  "assignments",
+  "events",
+  "member_roles",
+  "members",
+  "roles",
+  "user_profiles"
+];
+
+function validateFullBackupPayload(payload){
+  if(!payload || typeof payload!=="object" || Array.isArray(payload)){
+    throw new Error("O banco retornou um arquivo de backup inválido.");
+  }
+  if(payload.format!=="escala-louvor-full-backup" || payload.schema_version!==1){
+    throw new Error("Formato ou versão do backup não reconhecidos.");
+  }
+  if(!payload.tables || typeof payload.tables!=="object"){
+    throw new Error("O backup não contém a estrutura de tabelas.");
+  }
+  const actualTables=Object.keys(payload.tables).sort();
+  const expectedTables=[...FULL_BACKUP_TABLES].sort();
+  if(JSON.stringify(actualTables)!==JSON.stringify(expectedTables)){
+    throw new Error("O backup não contém exatamente as 11 tabelas esperadas.");
+  }
+  for(const table of FULL_BACKUP_TABLES){
+    const rows=payload.tables[table];
+    if(!Array.isArray(rows)){
+      throw new Error("A tabela "+table+" não foi exportada corretamente.");
+    }
+    if(Number(payload.counts?.[table])!==rows.length){
+      throw new Error("A contagem de registros da tabela "+table+" não confere.");
+    }
+  }
+  if(payload.authentication?.included!==false){
+    throw new Error("O backup não pode incluir credenciais de autenticação.");
+  }
+  return true;
+}
 
 async function exportBackup(){
   if(!window.supabaseClient||currentUserRole!=="admin"){
-    alert("Entre como administrador para gerar um backup atualizado do banco.");
+    alert("Entre como administrador para gerar o backup completo.");
     return;
   }
+  const button=$("export-backup");
+  const originalLabel=button?.textContent||"Exportar backup completo";
+  if(button){button.disabled=true;button.textContent="Preparando backup...";}
   try{
-    await loadCloudDirectory({allowLegacySync:false});
-    if(!cloudDirectoryReady)throw new Error(cloudDirectoryError||"Não foi possível atualizar os dados do banco.");
+    const {data,error}=await window.supabaseClient.rpc("admin_export_full_backup");
+    if(error)throw error;
+    const payload=Array.isArray(data)?data[0]:data;
+    validateFullBackupPayload(payload);
+
+    if(!window.crypto?.subtle||typeof TextEncoder==="undefined"){
+      throw new Error("Este navegador não oferece o recurso necessário para conferir a integridade do arquivo.");
+    }
+    const serialized=JSON.stringify(payload,null,2);
+    const digest=await window.crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(payload))
+    );
+    const checksum=Array.from(new Uint8Array(digest))
+      .map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    const backup={
+      ...payload,
+      integrity:{algorithm:"SHA-256",checksum}
+    };
     const blob=new Blob(
-      [JSON.stringify(db,null,2)],
+      [JSON.stringify(backup,null,2)],
       {type:"application/json"}
     );
     const url=URL.createObjectURL(blob);
     const link=document.createElement("a");
     link.href=url;
-    link.download="backup-escala-louvor.json";
+    const date=new Date().toISOString().slice(0,10);
+    link.download="backup-escala-louvor-completo-"+date+".json";
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    alert("Backup completo exportado com sucesso. Foram incluídas as 11 tabelas, com contagens conferidas e checksum SHA-256. Guarde o arquivo em local seguro.");
   }catch(error){
-    console.error("Falha ao gerar backup atualizado:",error);
-    alert("Não foi possível gerar o backup: "+(error.message||String(error)));
+    console.error("Falha ao gerar backup completo:",error);
+    alert("Não foi possível gerar o backup completo: "+(error.message||String(error)));
+  }finally{
+    if(button){button.disabled=false;button.textContent=originalLabel;}
   }
 }
 
