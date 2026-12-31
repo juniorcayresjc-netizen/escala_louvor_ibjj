@@ -2,10 +2,10 @@
 -- Esta migration será aplicada inicialmente somente em PostgreSQL descartável pelo CI.
 begin;
 
-create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
+create schema if not exists backup_private;
+revoke all on schema backup_private from public, anon, authenticated;
 
-create or replace function private.restore_insert_if_missing(
+create or replace function backup_private.restore_insert_if_missing(
   p_table text,
   p_key_columns text[],
   p_compare_row jsonb,
@@ -118,7 +118,7 @@ exception
 end;
 $function$;
 
-revoke all on function private.restore_insert_if_missing(text,text[],jsonb,jsonb)
+revoke all on function backup_private.restore_insert_if_missing(text,text[],jsonb,jsonb)
   from public, anon, authenticated, service_role;
 
 -- Durante a restauração administrativa, preserva os valores do backup
@@ -453,7 +453,7 @@ begin
   ) on commit drop;
 
   for v_row in select value from jsonb_array_elements(v_tables->'roles') loop
-    if private.restore_insert_if_missing('roles',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('roles',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
@@ -462,7 +462,7 @@ begin
     v_member_id := (v_row->>'id')::uuid;
     v_deleted_by := nullif(v_row->>'deleted_by','')::uuid;
     v_insert_row := jsonb_set(v_row,'{deleted_by}','null'::jsonb,true);
-    if private.restore_insert_if_missing('members',array['id'],v_row,v_insert_row) then
+    if backup_private.restore_insert_if_missing('members',array['id'],v_row,v_insert_row) then
       insert into pg_temp.restore_new_members(id,deleted_by)
       values(v_member_id,v_deleted_by);
       v_inserted := v_inserted+1;
@@ -470,13 +470,13 @@ begin
   end loop;
 
   for v_row in select value from jsonb_array_elements(v_tables->'events') loop
-    if private.restore_insert_if_missing('events',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('events',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
 
   for v_row in select value from jsonb_array_elements(v_tables->'user_profiles') loop
-    if private.restore_insert_if_missing('user_profiles',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('user_profiles',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
@@ -487,37 +487,37 @@ begin
   where m.id=n.id and n.deleted_by is not null;
 
   for v_row in select value from jsonb_array_elements(v_tables->'member_roles') loop
-    if private.restore_insert_if_missing('member_roles',array['member_id','role_id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('member_roles',array['member_id','role_id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
   for v_row in select value from jsonb_array_elements(v_tables->'absence_period_requests') loop
-    if private.restore_insert_if_missing('absence_period_requests',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('absence_period_requests',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
   for v_row in select value from jsonb_array_elements(v_tables->'assignments') loop
-    if private.restore_insert_if_missing('assignments',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('assignments',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
   for v_row in select value from jsonb_array_elements(v_tables->'absence_swap_requests') loop
-    if private.restore_insert_if_missing('absence_swap_requests',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('absence_swap_requests',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
   for v_row in select value from jsonb_array_elements(v_tables->'absence_event_assignment_archive') loop
-    if private.restore_insert_if_missing('absence_event_assignment_archive',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('absence_event_assignment_archive',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
   for v_row in select value from jsonb_array_elements(v_tables->'absence_period_assignment_archive') loop
-    if private.restore_insert_if_missing('absence_period_assignment_archive',array['id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('absence_period_assignment_archive',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
   for v_row in select value from jsonb_array_elements(v_tables->'assignment_write_operations') loop
-    if private.restore_insert_if_missing('assignment_write_operations',array['operation_id'],v_row,v_row) then
+    if backup_private.restore_insert_if_missing('assignment_write_operations',array['operation_id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
