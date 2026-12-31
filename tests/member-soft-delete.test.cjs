@@ -15,7 +15,8 @@ test("o diretório carrega os metadados de exclusão sem apagar nomes histórico
   assert.doesNotMatch(script, /db\.members=db\.members\.filter\(m=>m\.id!==id\)/);
 });
 
-test("integrante excluído não aparece na lista, seleção manual ou geração automática", () => {
+test("integrante excluído não aparece na lista, painel, seleção manual ou geração automática", () => {
+  assert.match(script, /stat-members"\)\.textContent=db\.members\.filter\(member=>!member\.deleted_at\)\.length/);
   assert.match(script, /db\.members\.filter\(m=>!m\.deleted_at/);
   assert.match(script, /member&&!member\.deleted_at&&member\.status==="Ativo"/);
   assert.match(script, /db\.members\.filter\(m=>!m\.deleted_at&&m\.roles\.includes\(role\)/);
