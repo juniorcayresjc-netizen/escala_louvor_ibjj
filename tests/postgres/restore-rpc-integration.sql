@@ -397,6 +397,8 @@ begin
     now(),'snapshot incorreto','snapshot incorreto'
   );
 
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+
   insert into public.absence_swap_requests(
     id,user_id,member_id,event_id,request_type,replacement_member_id,reason,status,
     admin_response,created_at,updated_at,event_snapshot_name,event_snapshot_type,
@@ -405,13 +407,15 @@ begin
     deleted_by_role,deletion_reason,role_id,role_snapshot_name
   ) values (
     '70000000-0000-4000-8000-000000000096',
-    '10000000-0000-4000-8000-000000000001',
-    '20000000-0000-4000-8000-000000000096',
+    '10000000-0000-4000-8000-000000000002',
+    '20000000-0000-4000-8000-000000000001',
     '30000000-0000-4000-8000-000000000001',
     'swap',null,'Teste comum','pending',null,now(),now(),
     null,null,null,null,null,null,null,null,null,null,null,
     '40000000-0000-4000-8000-000000000001','snapshot incorreto'
   );
+
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 
   if (select member_name_snapshot from public.assignments where id='50000000-0000-4000-8000-000000000096') <> 'Membro ativo pós-restauração'
      or (select role_name_snapshot from public.assignments where id='50000000-0000-4000-8000-000000000096') <> 'Guitarra'
