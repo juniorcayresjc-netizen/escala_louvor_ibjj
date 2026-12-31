@@ -197,7 +197,7 @@ declare v_event_date date;
 begin
   select event_date into v_event_date from public.events where id=new.event_id;
   if public.member_has_approved_absence(new.member_id,new.event_id,v_event_date) then
-    raise exception 'Ausência aprovada';
+    raise exception 'Este integrante possui ausência aprovada nesta data e não pode ser escalado.';
   end if;
   return new;
 end;
