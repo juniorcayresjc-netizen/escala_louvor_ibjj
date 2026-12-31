@@ -55,16 +55,16 @@ begin
       where oid='public.admin_delete_member(uuid)'::regprocedure) <> 'postgres' then
     raise exception 'admin_delete_member não pertence explicitamente a postgres.';
   end if;
-end $;
+end $$;
 
-do $
+do $$
 begin
   if has_table_privilege('anon','public.members','DELETE')
      or has_table_privilege('authenticated','public.members','DELETE')
      or has_table_privilege('service_role','public.members','DELETE') then
     raise exception 'Uma role de API ainda pode executar DELETE físico em members.';
   end if;
-end $;
+end $$;
 
 -- Exclui logicamente mesmo quando existem escalas, vínculos e conta de acesso.
 do $$
