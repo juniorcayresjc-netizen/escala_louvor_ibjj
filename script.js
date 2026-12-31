@@ -1068,36 +1068,9 @@ async function respondToSwapRequest(requestId, response){
 function renderMemberRequests(){
   const target = $("member-requests-list");
   if(!target || currentUserRole !== "member") return;
-  loadMemberRequests().then(async requests => {
+  loadMemberRequests().then(requests => {
     const visible = requests;
-    // Diagnóstico temporário e somente de leitura: não exibe tokens nem altera dados.
-    const [{data:sessionData,error:sessionError},{data:userData,error:userError}] = await Promise.all([
-      window.supabaseClient.auth.getSession(),
-      window.supabaseClient.auth.getUser()
-    ]);
-    const sessionId = sessionData?.session?.user?.id || "";
-    const verifiedId = userData?.user?.id || "";
-    const diagnosticRows = visible
-      .filter(request => request.id === "1888dff6-19c3-42ea-bef1-70c49bc987c9" || request.id === "bd04463b-2995-468e-a965-be5cb6da7068")
-      .map(request => '<p><strong>Pedido:</strong> ' + esc(request.id) +
-        '<br><strong>user_id do pedido:</strong> ' + esc(request.user_id) +
-        '<br><strong>member_id do pedido:</strong> ' + esc(request.member_id) +
-        '<br><strong>user_id corresponde à sessão:</strong> ' + (request.user_id === sessionId ? "SIM" : "NÃO") +
-        '<br><strong>user_id corresponde ao usuário validado:</strong> ' + (request.user_id === verifiedId ? "SIM" : "NÃO") +
-        '<br><strong>member_id corresponde ao integrante da sessão:</strong> ' + (request.member_id === currentMemberId ? "SIM" : "NÃO") +
-        '<br><strong>Status:</strong> ' + esc(request.status) + '</p>').join("");
-    const diagnosticHtml = '<section class="request-item" style="border:1px solid #b58b35;padding:12px;margin-bottom:14px">' +
-      '<strong>Verificação temporária de acesso (somente leitura)</strong>' +
-      '<p>Perfil carregado: ' + esc(currentUserRole || "não identificado") +
-      '<br>Integrante vinculado: ' + esc(currentMemberId || "não identificado") +
-      '<br>ID da sessão local: ' + esc(sessionId || "não disponível") +
-      '<br>ID confirmado pelo Supabase: ' + esc(verifiedId || "não disponível") +
-      '<br>Sessão e usuário confirmado coincidem: ' + (sessionId && sessionId === verifiedId ? "SIM" : "NÃO") +
-      '<br>Erro getSession: ' + esc(sessionError?.message || "nenhum") +
-      '<br>Erro getUser: ' + esc(userError?.message || "nenhum") + '</p>' +
-      (diagnosticRows || "<p>Os dois pedidos de teste não apareceram na consulta desta conta.</p>") +
-      '<p>Esta verificação não executa nenhuma gravação.</p></section>';
-    target.innerHTML = diagnosticHtml + (visible.length ? visible.map(request => {
+    target.innerHTML = (visible.length ? visible.map(request => {
       const event = db.events.find(item => item.id === request.event_id);
       const replacement = memberSwapOptions.find(item => item.id === request.replacement_member_id);
       const isCreator = request.member_id === currentMemberId;
