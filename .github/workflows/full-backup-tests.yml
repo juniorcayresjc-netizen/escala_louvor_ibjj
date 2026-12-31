@@ -9,7 +9,7 @@ on:
       - "script.js"
       - "index.html"
       - "tests/full-backup-export.test.cjs"
-      - "tests/postgres/full-backup-**"
+      - "tests/postgres/**"
       - ".github/workflows/full-backup-tests.yml"
   pull_request:
     branches:
@@ -19,7 +19,7 @@ on:
       - "script.js"
       - "index.html"
       - "tests/full-backup-export.test.cjs"
-      - "tests/postgres/full-backup-**"
+      - "tests/postgres/**"
       - ".github/workflows/full-backup-tests.yml"
 
 permissions:
