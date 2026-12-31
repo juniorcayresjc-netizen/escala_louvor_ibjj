@@ -19,7 +19,10 @@ async function renderAlert(requests, memberId = "member-current", role = "member
     currentMemberId: memberId,
     db: { events },
     loadMemberRequests: async () => requests,
-    dateLabel: value => value,
+    dateLabel: value => {
+      const [year, month, day] = String(value).slice(0, 10).split("-");
+      return year && month && day ? day + "/" + month + "/" + year : String(value);
+    },
     esc: value => String(value ?? "").replace(/[&<>"]/g, char => ({
       "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"
     }[char])),
