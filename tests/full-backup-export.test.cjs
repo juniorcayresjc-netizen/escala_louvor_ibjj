@@ -48,7 +48,13 @@ test("rejeita contagem diferente da quantidade de registros", () => {
   assert.throws(() => validateFullBackupPayload(payload), /contagem de registros/);
 });
 
-test("rejeita formato ou versão desconhecidos", () => {
+test("rejeita formato desconhecido", () => {
+  const payload = validPayload();
+  payload.format = "formato-inventado";
+  assert.throws(() => validateFullBackupPayload(payload), /Formato ou versão/);
+});
+
+test("rejeita versão desconhecida", () => {
   const payload = validPayload();
   payload.schema_version = 99;
   assert.throws(() => validateFullBackupPayload(payload), /versão/);
@@ -82,7 +88,11 @@ test("confirma checksum íntegro e rejeita alteração no conteúdo", async () =
   await assert.rejects(verifyFullBackupChecksum(backup, subtle), /integridade/);
 });
 
-test("rejeita checksum ausente ou algoritmo desconhecido", async () => {
+test("rejeita checksum ausente", async () => {
+  await assert.rejects(verifyFullBackupChecksum(validPayload(), subtle), /checksum SHA-256/);
+});
+
+test("rejeita algoritmo de checksum desconhecido", async () => {
   const backup = { ...validPayload(), integrity: { algorithm: "MD5", checksum: "abc" } };
   await assert.rejects(verifyFullBackupChecksum(backup, subtle), /checksum SHA-256/);
 });
