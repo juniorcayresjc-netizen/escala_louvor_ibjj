@@ -64,3 +64,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261231090000_add_full_backup_export.sql
       - name: Verificar exportação, integridade estrutural e permissões
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/full-backup-smoke.sql
+      - name: Testar contrato de mesclagem em schema isolado
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/restore-merge-contract.sql
