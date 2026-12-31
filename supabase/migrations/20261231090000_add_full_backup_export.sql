@@ -7,6 +7,7 @@ begin;
 create or replace function public.admin_export_full_backup()
 returns jsonb
 language plpgsql
+stable
 security definer
 set search_path = ''
 as $function$
