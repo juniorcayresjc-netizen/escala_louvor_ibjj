@@ -115,17 +115,12 @@ test("cadastro preserva funções anteriores se a atualização dos vínculos fa
   assert.match(save,/restauração dos dados do integrante/);
 });
 
-test("exclusão de integrante bloqueia perda de escalas, contas e histórico", () => {
+test("exclusão de integrante usa RPC de exclusão lógica e preserva o cadastro", () => {
   const block=source.slice(source.indexOf("async function deleteMemberFromCloud"),source.indexOf("function createWriteOperationId"));
-  assert.match(block,/from\(["']assignments["']\)[\s\S]*?count:"exact"[\s\S]*?member_id/);
-  assert.match(block,/from\(["']user_profiles["']\)[\s\S]*?count:"exact"[\s\S]*?member_id/);
-  assert.match(block,/from\(["']absence_period_requests["']\)/);
-  assert.match(block,/from\(["']absence_period_assignment_archive["']\)[\s\S]*?member_id/);
-  assert.match(block,/archivedAssignments/);
-  assert.match(block,/from\(["']absence_swap_requests["']\)[\s\S]*?replacement_member_id/);
-  assert.match(block,/if\(assignments\|\|profiles\|\|periodRequests\|\|archivedAssignments\|\|swapRequests\)/);
-  assert.match(block,/A exclusão definitiva foi bloqueada para preservar os registros/);
-  assert.ok(block.indexOf("if(assignments||profiles||periodRequests||archivedAssignments||swapRequests)")>=0 && block.indexOf("if(assignments||profiles||periodRequests||archivedAssignments||swapRequests)")<block.indexOf('.from("members").delete()'));
+  assert.match(block,/rpc\("admin_delete_member",\{p_member_id:id\}\)/);
+  assert.match(block,/if\(data!==true\)/);
+  assert.doesNotMatch(block,/\.from\(["']members["']\)\.delete\(\)/);
+  assert.doesNotMatch(block,/\.from\(["']assignments["']\)/);
 });
 
 test("histórico administrativo preserva solicitações concluídas e excluídas", () => {
@@ -175,13 +170,11 @@ test("rascunho de exclusão transacional bloqueia referências antes do DELETE",
 });
 
 
-test("integração da exclusão atômica fica preparada, mas desativada até a RPC existir", () => {
-  assert.match(source, /const USE_ATOMIC_MEMBER_DELETE = false/);
+test("integração de exclusão lógica usa a RPC e não possui fallback físico", () => {
+  assert.doesNotMatch(source, /USE_ATOMIC_MEMBER_DELETE/);
   const block=source.slice(source.indexOf("async function deleteMemberFromCloud"),source.indexOf("function createWriteOperationId"));
   assert.ok(block.includes('rpc("admin_delete_member",{p_member_id:id})'));
-  assert.ok(block.includes("if(USE_ATOMIC_MEMBER_DELETE)"));
-  assert.ok(block.includes('from("members").delete()'));
-  assert.ok(block.indexOf("if(USE_ATOMIC_MEMBER_DELETE)") < block.indexOf('from("assignments")'));
+  assert.doesNotMatch(block, /from\("members"\)\.delete\(\)/);
 });
 
  
