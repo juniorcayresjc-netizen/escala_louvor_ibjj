@@ -3043,6 +3043,35 @@ async function exportBackup(){
   }
 }
 
+
+async function exportOperationalBackup(){
+  if(!window.supabaseClient||currentUserRole!=="admin"){
+    alert("Entre como administrador para gerar a exportação operacional.");
+    return;
+  }
+  try{
+    await loadCloudDirectory({allowLegacySync:false});
+    if(!cloudDirectoryReady)throw new Error(cloudDirectoryError||"Não foi possível atualizar os dados do banco.");
+    const blob=new Blob([JSON.stringify({
+      format:"escala-louvor-operational-backup",
+      schema_version:1,
+      generated_at:new Date().toISOString(),
+      warning:"Exportação parcial: não inclui solicitações, arquivos históricos, perfis nem registros técnicos.",
+      data:db
+    },null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="backup-escala-louvor-operacional-parcial.json";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    alert("Exportação operacional parcial concluída. Atenção: este arquivo não substitui o backup completo.");
+  }catch(error){
+    console.error("Falha ao gerar exportação operacional:",error);
+    alert("Não foi possível gerar a exportação operacional: "+(error.message||String(error)));
+  }
+}
+
 function importBackup(file){
   if(!file)return;
   $("import-file").value="";
@@ -3114,6 +3143,7 @@ $("history-month").addEventListener("change",renderHistory);
 $("print-schedules").addEventListener("click",()=>window.print());
 
 $("export-backup").addEventListener("click",exportBackup);
+$("export-operational-backup").addEventListener("click",exportOperationalBackup);
 
 // RENDERIZAÇÃO
 
