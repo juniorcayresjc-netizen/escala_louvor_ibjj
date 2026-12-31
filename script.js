@@ -997,8 +997,11 @@ async function refreshMemberPendingAlert(){
       ?"Você tem uma pendência que precisa da sua atenção."
       :"Você tem "+pending.length+" pendências que precisam da sua atenção.";
     const items=pending.map(request=>{
-      const eventName=request.event_snapshot_name||"Evento";
-      const date=request.event_snapshot_date?dateLabel(request.event_snapshot_date):"Data não informada";
+      const event=request.event||null;
+      const localEvent=db.events.find(item=>item.id===request.event_id);
+      const eventName=request.event_snapshot_name||event?.name||localEvent?.name||"Evento";
+      const eventDate=request.event_snapshot_date||event?.event_date||localEvent?.date;
+      const date=eventDate?dateLabel(eventDate):"Data não informada";
       const role=request.role_snapshot_name||"Função não informada";
       const isReplacement=request.status==="awaiting_substitute";
       const instruction=isReplacement
