@@ -197,9 +197,10 @@ begin
 
   select array_agg(k order by k) into v_top_keys
   from jsonb_object_keys(v_payload) k;
-  if v_top_keys is distinct from array[
-    'authentication','counts','format','generated_at','schema_version','tables'
-  ]::text[] then
+  if cardinality(v_top_keys) <> 6
+     or not (v_top_keys @> array[
+       'authentication','counts','format','generated_at','schema_version','tables'
+     ]::text[]) then
     raise exception 'RESTORE_INVALID: campos inesperados no envelope.';
   end if;
 
@@ -211,8 +212,10 @@ begin
   select array_agg(k order by k) into v_count_keys
   from jsonb_object_keys(v_counts) k;
 
-  if v_table_keys is distinct from v_expected_tables
-     or v_count_keys is distinct from v_expected_tables then
+  if cardinality(v_table_keys) <> cardinality(v_expected_tables)
+     or cardinality(v_count_keys) <> cardinality(v_expected_tables)
+     or not (v_table_keys @> v_expected_tables)
+     or not (v_count_keys @> v_expected_tables) then
     raise exception 'RESTORE_INVALID: o backup deve conter exatamente as 11 tabelas e contagens.';
   end if;
 
