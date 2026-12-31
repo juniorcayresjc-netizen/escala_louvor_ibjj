@@ -216,6 +216,10 @@ revoke all on function public.admin_delete_member(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.admin_delete_member(uuid) to authenticated;
 
+-- Impede que clientes continuem usando DELETE físico pela API REST.
+-- As exclusões passam exclusivamente pela RPC administrativa acima.
+revoke delete on table public.members from public, anon, authenticated, service_role;
+
 -- Substitutos excluídos nunca aparecem na lista, mesmo que ainda tenham status Ativo.
 create or replace function public.get_active_members_for_swap_role(
   p_event_id uuid,
