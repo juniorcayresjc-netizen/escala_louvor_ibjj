@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const { TextEncoder } = require("node:util");
 const test = require("node:test");
 
 const source = fs.readFileSync("script.js", "utf8");
@@ -9,9 +11,13 @@ const end = source.indexOf("\nasync function exportBackup()", start);
 assert.notEqual(start, -1, "a lista de tabelas do backup deve existir");
 assert.notEqual(end, -1, "a função de exportação deve existir");
 const helpersSource = source.slice(start, end);
-const context = {};
-vm.runInNewContext(helpersSource + "\nglobalThis.backupHelpers={FULL_BACKUP_TABLES,validateFullBackupPayload};", context);
-const { FULL_BACKUP_TABLES, validateFullBackupPayload } = context.backupHelpers;
+const context = { TextEncoder, Uint8Array };
+vm.runInNewContext(
+  helpersSource + "\nglobalThis.backupHelpers={FULL_BACKUP_TABLES,validateFullBackupPayload,calculateFullBackupChecksum,verifyFullBackupChecksum};",
+  context
+);
+const { FULL_BACKUP_TABLES, validateFullBackupPayload, calculateFullBackupChecksum, verifyFullBackupChecksum } = context.backupHelpers;
+const subtle = crypto.webcrypto.subtle;
 
 function validPayload(){
   const tables = Object.fromEntries(FULL_BACKUP_TABLES.map(name => [name, []]));
@@ -52,4 +58,31 @@ test("rejeita arquivo que declare incluir credenciais de autenticação", () => 
   const payload = validPayload();
   payload.authentication.included = true;
   assert.throws(() => validateFullBackupPayload(payload), /credenciais/);
+});
+
+test("gera checksum SHA-256 determinístico para o conteúdo do backup", async () => {
+  const payload = validPayload();
+  const first = await calculateFullBackupChecksum(payload, subtle);
+  const second = await calculateFullBackupChecksum(payload, subtle);
+  assert.match(first, /^[a-f0-9]{64}$/);
+  assert.equal(first, second);
+});
+
+test("confirma checksum íntegro e rejeita alteração no conteúdo", async () => {
+  const payload = validPayload();
+  const backup = {
+    ...payload,
+    integrity: {
+      algorithm: "SHA-256",
+      checksum: await calculateFullBackupChecksum(payload, subtle)
+    }
+  };
+  assert.equal(await verifyFullBackupChecksum(backup, subtle), true);
+  backup.tables.members.push({ id: "alterado" });
+  await assert.rejects(verifyFullBackupChecksum(backup, subtle), /integridade/);
+});
+
+test("rejeita checksum ausente ou algoritmo desconhecido", async () => {
+  const backup = { ...validPayload(), integrity: { algorithm: "MD5", checksum: "abc" } };
+  await assert.rejects(verifyFullBackupChecksum(backup, subtle), /checksum SHA-256/);
 });
