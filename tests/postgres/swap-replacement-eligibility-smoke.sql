@@ -47,7 +47,21 @@ delete from public.absence_period_requests
 where member_id='20000000-0000-4000-8000-000000000003'
   and reason='Teste de elegibilidade';
 
-do $$
+select m.id,m.name,m.status,
+  (select count(*) from public.member_roles mr where mr.member_id=m.id and mr.role_id='30000000-0000-4000-8000-000000000001') as guitar_role,
+  (select count(*) from public.assignments a where a.event_id='40000000-0000-4000-8000-000000000001' and a.member_id=m.id) as event_assignments,
+  (select count(*) from public.absence_period_requests ap where ap.member_id=m.id and ap.status='approved' and (select event_date from public.events where id='40000000-0000-4000-8000-000000000001') between ap.start_date and ap.end_date) as approved_periods,
+  (select count(*) from public.absence_swap_requests ar where ar.member_id=m.id and ar.event_id='40000000-0000-4000-8000-000000000001' and ar.request_type='absence' and ar.status='approved' and ar.deleted_at is null) as approved_event_absences
+from public.members m
+where m.id in ('20000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003')
+order by m.id;
+
+select id,name from public.get_active_members_for_swap_role(
+  '40000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001'
+);
+
+do $
 begin
   if (
     select count(*) from public.get_active_members_for_swap_role(

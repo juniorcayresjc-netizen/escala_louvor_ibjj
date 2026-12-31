@@ -25,6 +25,7 @@ function makeContext(reasonResponse) {
     confirm: () => true,
     alert: () => {},
     refreshMemberScheduleRequests: async () => { calls.refresh += 1; },
+    refreshMemberPendingAlert: async () => {},
     renderMemberSchedule: () => {},
     renderMemberRequests: () => {},
     window: {
