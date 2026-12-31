@@ -66,3 +66,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/full-backup-smoke.sql
       - name: Testar contrato de mesclagem em schema isolado
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/restore-merge-contract.sql
+      - name: Testar contratos das seis tabelas restantes
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/restore-extended-table-contract.sql
