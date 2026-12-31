@@ -54,8 +54,8 @@ begin
   from pg_attribute
   where attrelid=v_rel and attnum>0 and not attisdropped;
 
-  if jsonb_object_length(p_compare_row) <> v_column_count
-     or jsonb_object_length(p_insert_row) <> v_column_count
+  if (select count(*) from jsonb_object_keys(p_compare_row)) <> v_column_count
+     or (select count(*) from jsonb_object_keys(p_insert_row)) <> v_column_count
      or exists (
        select 1 from jsonb_object_keys(p_compare_row) k
        where not exists (
@@ -184,7 +184,7 @@ begin
   end;
 
   if jsonb_typeof(v_payload) <> 'object'
-     or jsonb_object_length(v_payload) <> 6
+     or (select count(*) from jsonb_object_keys(v_payload)) <> 6
      or v_payload->>'format' is distinct from 'escala-louvor-full-backup'
      or v_payload->>'schema_version' is distinct from '1'
      or jsonb_typeof(v_payload->'generated_at') is distinct from 'string'
