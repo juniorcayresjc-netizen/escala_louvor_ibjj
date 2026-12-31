@@ -916,6 +916,7 @@ window.setInterval(async () => {
   try {
     await loadMemberSchedule();
     if(memberScheduleReady)renderMemberSchedule();
+    await refreshMemberPendingAlert();
   } catch(error) {
     console.error("Não foi possível atualizar a agenda e as solicitações:", error);
   }
@@ -950,13 +951,57 @@ async function refreshMemberScheduleRequests(){
 }
 
 async function loadMemberRequests(){
-  const { data, error } = await window.supabaseClient
-    .from("absence_swap_requests")
-    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)")
-    .is("deleted_at", null)
-    .order("created_at", {ascending:false});
-  if(error) throw error;
-  return data || [];
+  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)";
+  const auditColumns=baseColumns+",cancelled_at,cancelled_by,cancellation_reason";
+  const buildQuery=columns=>window.supabaseClient.from("absence_swap_requests")
+    .select(columns).is("deleted_at",null).order("created_at",{ascending:false});
+  let {data,error}=await buildQuery(auditColumns);
+  if(error && /cancelled_at|cancelled_by|cancellation_reason|column/i.test(error.message||"")){
+    ({data,error}=await buildQuery(baseColumns));
+  }
+  if(error)throw error;
+  return data||[];
+}
+
+async function refreshMemberPendingAlert(){
+  const target=$("member-pending-alert");
+  if(!target)return;
+  if(currentUserRole!=="member"||!currentMemberId){
+    target.hidden=true;
+    target.innerHTML="";
+    return;
+  }
+  try{
+    const requests=await loadMemberRequests();
+    const pending=requests.filter(request=>
+      !request.deleted_at &&
+      request.request_type==="swap" &&
+      request.replacement_member_id===currentMemberId &&
+      request.status==="awaiting_substitute" &&
+      !request.replacement_response
+    );
+    if(!pending.length){
+      target.hidden=true;
+      target.innerHTML="";
+      return;
+    }
+    const heading=pending.length===1
+      ?"Você tem uma troca que precisa da sua resposta."
+      :"Você tem "+pending.length+" trocas que precisam da sua resposta.";
+    const items=pending.map(request=>{
+      const eventName=request.event_snapshot_name||"Evento";
+      const date=request.event_snapshot_date?dateLabel(request.event_snapshot_date):"Data não informada";
+      const role=request.role_snapshot_name||"Função não informada";
+      return "<li><strong>"+esc(eventName)+"</strong> · "+esc(date)+" · "+esc(role)+"</li>";
+    }).join("");
+    target.innerHTML='<div class="member-pending-alert-content"><strong>'+esc(heading)+'</strong><span>Um integrante indicou você como substituto. Acesse para aceitar ou recusar.</span><ul>'+items+'</ul></div>'+
+      '<button class="btn" type="button" data-action="open-member-requests">Ver e responder</button>';
+    target.hidden=false;
+  }catch(error){
+    target.hidden=true;
+    target.innerHTML="";
+    console.error("Não foi possível verificar as pendências do integrante:",error);
+  }
 }
 
 async function renderMemberAbsencePeriodRequests(){
@@ -977,7 +1022,7 @@ async function renderMemberAbsencePeriodRequests(){
     target.innerHTML='<p class="muted">Não foi possível carregar seus pedidos de ausência: '+esc(error.message)+'</p>';
     return;
   }
-  const labels={pending:"Aguardando administração",approved:"Aprovada",rejected:"Recusada"};
+  const labels={pending:"Aguardando administração",approved:"Aprovada",rejected:"Recusada",cancelled:"Cancelada"};
   target.innerHTML=data.length?data.map(request=>
     '<article class="request-item"><div class="request-heading"><strong>'+dateLabel(request.start_date)+' a '+dateLabel(request.end_date)+'</strong><span class="tag '+(request.status==="approved"?"green":request.status==="rejected"?"red":"")+'">'+esc(labels[request.status]||request.status)+'</span></div>'+
     (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':'')+
@@ -1037,6 +1082,7 @@ async function softDeleteRequest(request, role){
     await refreshMemberScheduleRequests();
     renderMemberSchedule();
     renderMemberRequests();
+    await refreshMemberPendingAlert();
   }
 }
 
@@ -1056,6 +1102,7 @@ async function respondToSwapRequest(requestId, response){
     ? "Resposta enviada. A solicitação seguirá para aprovação do administrador."
     : "Sua recusa foi registrada e o administrador poderá visualizar a resposta.");
   renderMemberRequests();
+  await refreshMemberPendingAlert();
 }
 
 function renderMemberRequests(){
@@ -1098,6 +1145,12 @@ function renderMemberRequests(){
       const eventTime = (event?.time || eventDetails?.event_time || request.event_snapshot_time || "").slice(0,5);
       const eventName = event?.name || eventDetails?.name || request.event_snapshot_name || "Evento";
       const approvedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "approved";
+      const cancelledEventAbsence = isCreator && request.request_type === "absence" && request.status === "cancelled" && !request.deleted_at;
+      const cancellationDetails = cancelledEventAbsence
+        ? '<p><strong>A ausência aprovada foi cancelada pela administração.</strong> Você voltou a ficar disponível para novas escalas. A participação retirada não é restaurada automaticamente; se necessário, o administrador poderá escalá-lo novamente.</p>' +
+          (request.cancellation_reason ? '<p><strong>Motivo do cancelamento:</strong> ' + esc(request.cancellation_reason) + '</p>' : '') +
+          (request.cancelled_at ? '<small>Cancelada em ' + new Date(request.cancelled_at).toLocaleString("pt-BR") + '</small>' : '')
+        : "";
       const requestDetails = isReplacement && request.request_type === "swap" && ["awaiting_substitute","pending"].includes(request.status)
         ? '<p><strong>Você foi escolhido como substituto.</strong></p>' +
           '<p><strong>Solicitante:</strong> ' + esc(requesterName) + '</p>' +
@@ -1113,8 +1166,9 @@ function renderMemberRequests(){
             (replacement ? ' · Substituto: ' + esc(replacement.name) : isReplacement ? ' · Você foi escolhido como substituto' : "") + '</p>';
       const statusLabel = approvedSwapByCreator ? "Troca aprovada e concluída" : requestStatusLabel(request.status);
       return '<article class="request-item"><div class="request-heading"><strong>' + esc(eventName) + '</strong>' +
-        '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" || request.status === "declined_by_substitute" ? "red" : "") + '">' + esc(statusLabel) + '</span></div>' +
+        '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" || request.status === "declined_by_substitute" || request.status === "cancelled" ? "red" : "") + '">' + esc(statusLabel) + '</span></div>' +
         requestDetails +
+        cancellationDetails +
         (request.replacement_response ? '<p><strong>Resposta do substituto:</strong> ' + (request.replacement_response === "accepted" ? "Aceitou" : "Recusou") + '</p>' : "") +
         (request.reason ? '<p>Motivo: ' + esc(request.reason) + '</p>' : "") +
         (request.admin_response ? '<p><strong>Resposta da administração:</strong> ' + esc(request.admin_response) + '</p>' : "") +
@@ -1265,11 +1319,16 @@ async function renderAdminRequests(){
   const target = $("admin-requests-list");
   if(!target || currentUserRole !== "admin") return;
   target.innerHTML = '<div class="empty">Carregando solicitações...</div>';
-  const { data, error } = await window.supabaseClient
-    .from("absence_swap_requests")
-    .select("id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at")
-    .is("deleted_at", null)
-    .order("created_at", {ascending:false});
+  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at";
+  const auditColumns=baseColumns+",cancelled_at,cancelled_by,cancellation_reason";
+  const buildQuery=columns=>window.supabaseClient.from("absence_swap_requests")
+    .select(columns).is("deleted_at",null).order("created_at",{ascending:false});
+  let cancellationSchemaReady=true;
+  let {data,error}=await buildQuery(auditColumns);
+  if(error && /cancelled_at|cancelled_by|cancellation_reason|column/i.test(error.message||"")){
+    cancellationSchemaReady=false;
+    ({data,error}=await buildQuery(baseColumns));
+  }
   if(error){
     target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';
     await renderAdminAbsencePeriodRequests();
@@ -1291,9 +1350,17 @@ async function renderAdminRequests(){
     } else if(request.status === "declined_by_substitute"){
       controls.push('<div class="request-actions"><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Registrar tratativa e encerrar</button></div>');
     }
-    if(["approved","rejected"].includes(request.status) && !request.deleted_at){
+    if(["approved","rejected"].includes(request.status) && !request.deleted_at &&
+       !(request.request_type==="absence" && request.status==="approved")){
       controls.push('<button class="btn danger small" data-action="delete-request" data-role="admin" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
     }
+    if(cancellationSchemaReady && request.request_type==="absence" && request.status==="approved" && !request.deleted_at){
+      controls.push('<div class="request-actions"><button class="btn danger small" data-action="cancel-approved-event-absence" data-id="'+esc(request.id)+'">Cancelar ausência aprovada</button></div>');
+    }
+    const cancellationInfo=request.status==="cancelled" && request.request_type==="absence"
+      ? '<p><strong>Ausência cancelada em:</strong> '+(request.cancelled_at?new Date(request.cancelled_at).toLocaleString("pt-BR"):"Data não registrada")+'</p>'+
+        (request.cancellation_reason?'<p><strong>Motivo do cancelamento:</strong> '+esc(request.cancellation_reason)+'</p>':'')
+      : "";
     const deletedInfo = request.deleted_at
       ? '<p><strong>Excluída por:</strong> '+esc(request.deleted_by_role || "participante")+' · '+new Date(request.deleted_at).toLocaleString("pt-BR")+(request.deletion_reason?' · '+esc(request.deletion_reason):"")+'</p>'
       : "";
@@ -1305,7 +1372,7 @@ async function renderAdminRequests(){
       (request.replacement_response?'<p><strong>Resposta do substituto:</strong> '+(request.replacement_response==="accepted"?"Aceitou":"Recusou")+'</p>':"")+
       (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':"")+
       (request.admin_response?'<p><strong>Resposta registrada:</strong> '+esc(request.admin_response)+'</p>':"")+
-      deletedInfo+'<small>'+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls.join("")+'</article>';
+      cancellationInfo+deletedInfo+'<small>'+new Date(request.created_at).toLocaleString("pt-BR")+'</small>'+controls.join("")+'</article>';
   }).join("") : '<div class="empty">Não há solicitações registradas.</div>';
   await renderAdminAbsencePeriodRequests();
   if($("requests")?.classList.contains("active"))await renderAdminRequestHistory();
@@ -1318,9 +1385,15 @@ async function renderAdminRequestHistory(){
   const records=[];
   try{
     for(let offset=0;;offset+=1000){
-      const {data,error}=await window.supabaseClient.from("absence_swap_requests")
-        .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at")
+      let pageResult=await window.supabaseClient.from("absence_swap_requests")
+        .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at,cancelled_at,cancelled_by,cancellation_reason")
         .order("created_at",{ascending:false}).range(offset,offset+999);
+      if(pageResult.error && /cancelled_at|cancelled_by|cancellation_reason|column/i.test(pageResult.error.message||"")){
+        pageResult=await window.supabaseClient.from("absence_swap_requests")
+          .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at")
+          .order("created_at",{ascending:false}).range(offset,offset+999);
+      }
+      const {data,error}=pageResult;
       if(error)throw error;
       if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida.");
       records.push(...data);
@@ -1331,7 +1404,7 @@ async function renderAdminRequestHistory(){
     return;
   }
   const history=records.filter(request=>
-    Boolean(request.deleted_at)||["approved","rejected"].includes(request.status)
+    Boolean(request.deleted_at)||["approved","rejected","cancelled"].includes(request.status)
   );
   target.innerHTML=history.length?history.map(request=>{
     const member=db.members.find(item=>item.id===request.member_id);
@@ -1348,6 +1421,10 @@ async function renderAdminRequestHistory(){
       (request.replacement_response?'<p><strong>Resposta do substituto:</strong> '+(request.replacement_response==="accepted"?"Aceitou":"Recusou")+'</p>':"")+
       (request.reason?'<p><strong>Motivo:</strong> '+esc(request.reason)+'</p>':"")+
       (request.admin_response?'<p><strong>Resposta administrativa:</strong> '+esc(request.admin_response)+'</p>':"")+
+      (request.status==="cancelled" && request.request_type==="absence"
+        ? '<p><strong>Ausência aprovada cancelada em:</strong> '+(request.cancelled_at?new Date(request.cancelled_at).toLocaleString("pt-BR"):"Data não registrada")+'</p>'+
+          (request.cancellation_reason?'<p><strong>Motivo do cancelamento:</strong> '+esc(request.cancellation_reason)+'</p>':'')
+        : "")+
       (request.deleted_at?'<p><strong>Excluída por:</strong> '+esc(request.deleted_by_role||"participante")+' · '+new Date(request.deleted_at).toLocaleString("pt-BR")+(request.deletion_reason?" · "+esc(request.deletion_reason):"")+'</p>':"")+
       '<small>Solicitada em '+new Date(request.created_at).toLocaleString("pt-BR")+'</small></article>';
   }).join(""):'<div class="empty">Ainda não há solicitações tratadas ou excluídas.</div>';
@@ -1456,6 +1533,44 @@ async function reviewMemberRequest(requestId,status){
       ?"Solicitação aprovada e transferência concluída no banco. Atualize a página para carregar a agenda."
       :"Solicitação aprovada. A função foi transferida para o substituto.");
   }
+}
+
+async function cancelApprovedEventAbsenceRequest(requestId){
+  const reason=prompt("Informe o motivo do cancelamento da ausência aprovada:");
+  if(reason===null)return;
+  if(!reason.trim()){
+    alert("É necessário registrar o motivo do cancelamento.");
+    return;
+  }
+  if(reason.trim().length>2000){
+    alert("O motivo do cancelamento deve ter no máximo 2.000 caracteres.");
+    return;
+  }
+  if(!confirm("Confirma cancelar esta ausência aprovada? O integrante voltará a ficar disponível para novas escalas. A participação removida não será restaurada automaticamente e o histórico será preservado."))return;
+  const {error}=await window.supabaseClient.rpc("cancel_approved_event_absence_request",{
+    p_request_id:requestId,
+    p_cancellation_reason:reason.trim()
+  });
+  if(error){
+    alert("Não foi possível cancelar a ausência: "+error.message);
+    await renderAdminRequests();
+    return;
+  }
+  let refreshFailed=false;
+  try{
+    await loadApprovedAbsencePeriods();
+    await loadCloudEvents();
+    saveDB();
+  }catch(refreshError){
+    refreshFailed=true;
+    console.error("O cancelamento foi registrado, mas a agenda não pôde ser atualizada:",refreshError);
+  }
+  await renderAdminRequests();
+  renderHistory();
+  refreshDashboardRequestCount();
+  alert(refreshFailed
+    ?"Ausência cancelada no banco. Atualize a página para recarregar a agenda."
+    :"Ausência cancelada. O integrante está disponível novamente para novas escalas; a participação anterior não foi restaurada automaticamente.");
 }
 
 $("absence-period-form").addEventListener("submit",async event=>{
@@ -2858,6 +2973,8 @@ document.addEventListener("click",event=>{
     case "approve-absence-period":reviewAbsencePeriodRequest(id,"approved");break;
     case "reject-absence-period":reviewAbsencePeriodRequest(id,"rejected");break;
     case "cancel-absence-period":cancelApprovedAbsencePeriodRequest(id);break;
+    case "cancel-approved-event-absence":cancelApprovedEventAbsenceRequest(id);break;
+    case "open-member-requests":navigate("member-requests");break;
     case "accept-swap":respondToSwapRequest(id,"accepted");break;
     case "decline-swap":respondToSwapRequest(id,"declined");break;
     case "delete-request":loadMemberRequests().then(requests=>{const request=requests.find(item=>item.id===id);if(request)softDeleteRequest(request,button.dataset.role);});break;
@@ -2907,6 +3024,7 @@ function renderAll(){
     renderMemberRequestableEvents();
     renderMemberRequests();
     renderMemberAbsencePeriodRequests();
+    refreshMemberPendingAlert();
     return;
   }
   updateFilters();

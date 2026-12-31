@@ -54,6 +54,8 @@ jobs:
         run: node --check script.js
       - name: Testar cancelamento de solicitações
         run: node --test tests/member-request-cancellation.test.js
+      - name: Testar avisos e cancelamento de ausência pontual
+        run: node --test tests/member-pending-alert.test.cjs tests/event-absence-cancellation.test.cjs
       - name: Testar exclusão lógica de integrantes no frontend
         run: node --test tests/member-soft-delete.test.cjs
       - name: Testar API de escrita de escalas
@@ -82,8 +84,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/admin_delete_member_atomic_draft.sql
       - name: Aplicar rascunho de salvamento atômico somente no PostgreSQL temporário
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/admin_save_member_atomic_draft.sql
-      - name: Aplicar migração de cancelamento de ausência
+      - name: Aplicar migração de cancelamento de ausência prolongada
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230090000_add_approved_absence_cancellation.sql
+      - name: Aplicar migração de cancelamento de ausência pontual
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261231033000_add_event_absence_cancellation.sql
+      - name: Testar cancelamento de ausência pontual
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/event-absence-cancellation-smoke.sql
       - name: Aplicar migração de gravação atômica de evento
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230110000_atomic_event_required_roles.sql
       - name: Aplicar migração de validação do rodízio em lote

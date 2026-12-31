@@ -1,0 +1,72 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const test = require("node:test");
+
+const source = fs.readFileSync("script.js", "utf8");
+const html = fs.readFileSync("index.html", "utf8");
+const start = source.indexOf("async function refreshMemberPendingAlert()");
+const end = source.indexOf("\nasync function renderMemberAbsencePeriodRequests", start);
+assert.notEqual(start, -1, "refreshMemberPendingAlert deve existir");
+assert.notEqual(end, -1, "limite da função de aviso deve existir");
+const functionSource = source.slice(start, end);
+
+async function renderAlert(requests, memberId = "member-current", role = "member") {
+  const target = { innerHTML: "", hidden: true };
+  const context = {
+    $: id => id === "member-pending-alert" ? target : null,
+    currentUserRole: role,
+    currentMemberId: memberId,
+    loadMemberRequests: async () => requests,
+    dateLabel: value => value,
+    esc: value => String(value ?? "").replace(/[&<>"]/g, char => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"
+    }[char])),
+    console: { error() {} }
+  };
+  vm.runInNewContext(functionSource, context);
+  await context.refreshMemberPendingAlert();
+  return target;
+}
+
+test("mostra aviso ao substituto que precisa responder", async () => {
+  const target = await renderAlert([{
+    id: "request-1",
+    request_type: "swap",
+    replacement_member_id: "member-current",
+    status: "awaiting_substitute",
+    replacement_response: null,
+    event_snapshot_name: "Culto",
+    event_snapshot_date: "2027-01-17",
+    role_snapshot_name: "Guitarra"
+  }]);
+  assert.equal(target.hidden, false);
+  assert.match(target.innerHTML, /precisa da sua resposta/);
+  assert.match(target.innerHTML, /Culto/);
+  assert.match(target.innerHTML, /Guitarra/);
+  assert.match(target.innerHTML, /data-action="open-member-requests"/);
+});
+
+test("não mostra pendências de outras pessoas nem solicitações já respondidas", async () => {
+  const target = await renderAlert([
+    { request_type: "swap", replacement_member_id: "other", status: "awaiting_substitute" },
+    { request_type: "swap", replacement_member_id: "member-current", status: "pending", replacement_response: "accepted" },
+    { request_type: "swap", replacement_member_id: "member-current", status: "awaiting_substitute", replacement_response: "accepted" },
+    { request_type: "swap", replacement_member_id: "member-current", status: "awaiting_substitute", deleted_at: "2026-12-30T00:00:00Z" }
+  ]);
+  assert.equal(target.hidden, true);
+  assert.equal(target.innerHTML, "");
+});
+
+test("esconde o aviso quando não há integrante autenticado ou quando a pendência foi resolvida", async () => {
+  const noMember = await renderAlert([], null, "member");
+  assert.equal(noMember.hidden, true);
+  const admin = await renderAlert([{ request_type: "swap", replacement_member_id: "member-current", status: "awaiting_substitute" }], "member-current", "admin");
+  assert.equal(admin.hidden, true);
+});
+
+test("o aviso fica na tela inicial e atualiza automaticamente", () => {
+  assert.match(html, /id="member-pending-alert"/);
+  assert.match(source, /refreshMemberPendingAlert\(\)/);
+  assert.match(source, /data-action="open-member-requests"/);
+});

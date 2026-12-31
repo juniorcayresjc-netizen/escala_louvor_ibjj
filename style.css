@@ -202,3 +202,14 @@ body.auth-locked .sidebar,body.auth-locked .main{display:none}
 .auth-card .password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:7px;background:transparent;color:#667085;font-size:19px;display:grid;place-items:center;cursor:pointer}
 .auth-card .password-toggle:hover{background:#f0f1f5;color:var(--primary)}
 .auth-card .password-toggle:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+
+
+/* AVISOS DE PENDÊNCIAS DO INTEGRANTE */
+.member-pending-alert{border:1px solid #e7c46a;background:#fff8e6;color:#6f4b00;border-radius:12px;padding:15px 17px;margin:0 0 18px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.member-pending-alert[hidden]{display:none}
+.member-pending-alert-content{min-width:0}
+.member-pending-alert strong{display:block;font-size:14px;margin-bottom:5px}
+.member-pending-alert ul{margin:6px 0 0;padding-left:19px;font-size:12px;line-height:1.6}
+.member-pending-alert li+li{margin-top:4px}
+.member-pending-alert .btn{flex-shrink:0}
+@media(max-width:550px){.member-pending-alert{align-items:stretch;flex-direction:column}.member-pending-alert .btn{width:100%}}
