@@ -11,12 +11,13 @@ assert.notEqual(start, -1, "refreshMemberPendingAlert deve existir");
 assert.notEqual(end, -1, "limite da função de aviso deve existir");
 const functionSource = source.slice(start, end);
 
-async function renderAlert(requests, memberId = "member-current", role = "member") {
+async function renderAlert(requests, memberId = "member-current", role = "member", events = []) {
   const target = { innerHTML: "", hidden: true };
   const context = {
     $: id => id === "member-pending-alert" ? target : null,
     currentUserRole: role,
     currentMemberId: memberId,
+    db: { events },
     loadMemberRequests: async () => requests,
     dateLabel: value => value,
     esc: value => String(value ?? "").replace(/[&<>"]/g, char => ({
@@ -45,6 +46,47 @@ test("mostra aviso ao substituto que precisa responder", async () => {
   assert.match(target.innerHTML, /Culto/);
   assert.match(target.innerHTML, /Guitarra/);
   assert.match(target.innerHTML, /data-action="open-member-requests"/);
+});
+
+
+test("usa nome e data do evento relacionado quando os snapshots estão vazios", async () => {
+  const target = await renderAlert([{
+    id: "request-related-event",
+    request_type: "swap",
+    replacement_member_id: "member-current",
+    status: "awaiting_substitute",
+    replacement_response: null,
+    event_id: "event-related",
+    event_snapshot_name: null,
+    event_snapshot_date: null,
+    event: { name: "Culto de domingo", event_date: "2027-01-17" },
+    role_snapshot_name: "Guitarra"
+  }]);
+  assert.equal(target.hidden, false);
+  assert.match(target.innerHTML, /Culto de domingo/);
+  assert.match(target.innerHTML, /17\/01\/2027/);
+  assert.doesNotMatch(target.innerHTML, /Data não informada/);
+});
+
+test("usa nome e data do evento carregado localmente como último fallback", async () => {
+  const target = await renderAlert([{
+    id: "request-local-event",
+    request_type: "swap",
+    replacement_member_id: "member-current",
+    status: "awaiting_substitute",
+    replacement_response: null,
+    event_id: "event-local",
+    event_snapshot_name: null,
+    event_snapshot_date: null,
+    role_snapshot_name: "Guitarra"
+  }], "member-current", "member", [{
+    id: "event-local",
+    name: "Ensaio geral",
+    date: "2027-01-21"
+  }]);
+  assert.equal(target.hidden, false);
+  assert.match(target.innerHTML, /Ensaio geral/);
+  assert.match(target.innerHTML, /21\/01\/2027/);
 });
 
 test("não mostra pendências de outras pessoas nem solicitações já respondidas", async () => {
