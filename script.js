@@ -15,6 +15,7 @@ let currentEventId = null;
 let cloudDirectoryReady = false;
 let cloudDirectoryError = "";
 let currentUserRole = null;
+let pendingFullBackupRestoreRequest = null;
 let currentMemberId = null;
 let memberScheduleReady = false;
 let memberSwapOptions = [];
@@ -162,6 +163,7 @@ if (window.supabaseClient?.auth) {
   window.supabaseClient.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") {
       currentUserRole = null;
+      pendingFullBackupRestoreRequest = null;
       currentMemberId = null;
       memberScheduleReady = false;
       cloudDirectoryReady = false;
@@ -3128,13 +3130,19 @@ async function exportOperationalBackup(){
 async function importBackup(file){
   if(!file)return;
   const status=$("restore-preflight-status");
-  const button=$("select-restore-backup");
+  const validateButton=$("select-restore-backup");
+  const restoreButton=$("import-button");
+  pendingFullBackupRestoreRequest=null;
+  if(restoreButton){
+    restoreButton.disabled=true;
+    restoreButton.textContent="Restaurar backup (aguardando validação)";
+  }
   if(status){
     status.hidden=false;
     status.className="notice";
     status.textContent="Conferindo o arquivo localmente... Nenhum dado está sendo enviado ao banco.";
   }
-  if(button)button.disabled=true;
+  if(validateButton)validateButton.disabled=true;
   try{
     if(currentUserRole!=="admin")throw new Error("Entre como administrador para validar um backup.");
     if(file.size<=0)throw new Error("O arquivo está vazio.");
@@ -3144,17 +3152,21 @@ async function importBackup(file){
       throw new Error("O arquivo não contém um JSON válido.");
     }
     const request=await prepareFullBackupRestoreRequest(backup);
-    // A preparação dos argumentos apenas confere o payload e o SHA-256.
-    // A RPC nunca é chamada nesta etapa.
     const payload=JSON.parse(request.p_payload_text);
     const total=FULL_BACKUP_TABLES.reduce((sum,name)=>sum+payload.counts[name],0);
     const date=new Date(payload.generated_at).toLocaleString("pt-BR");
     const lines=FULL_BACKUP_TABLES.map(name=>
       name+": "+payload.counts[name].toLocaleString("pt-BR")
     ).join(" · ");
+    pendingFullBackupRestoreRequest=request;
+    if(restoreButton){
+      restoreButton.disabled=false;
+      restoreButton.textContent="Executar restauração real";
+      restoreButton.title="Executa a mesclagem no Supabase real após confirmação.";
+    }
     if(status){
       status.className="notice";
-      status.textContent="Arquivo íntegro e estrutura conferida localmente. Gerado em "+date+". Total: "+total.toLocaleString("pt-BR")+" registros. "+lines+". A restauração continua BLOQUEADA: nenhum dado foi enviado ou alterado.";
+      status.textContent="Arquivo íntegro e estrutura conferida localmente. Gerado em "+date+". Total: "+total.toLocaleString("pt-BR")+" registros. "+lines+". A restauração está pronta, mas ainda não foi executada. O botão seguinte fará uma gravação real no Supabase e pedirá confirmação.";
     }
   }catch(error){
     console.error("Falha na validação local do backup:",error);
@@ -3164,7 +3176,69 @@ async function importBackup(file){
     }
   }finally{
     $("import-file").value="";
-    if(button)button.disabled=false;
+    if(validateButton)validateButton.disabled=false;
+  }
+}
+
+async function executeFullBackupRestore(){
+  const button=$("import-button");
+  const status=$("restore-preflight-status");
+  if(currentUserRole!=="admin" || !window.supabaseClient?.auth || !pendingFullBackupRestoreRequest){
+    if(status){
+      status.hidden=false;
+      status.className="notice";
+      status.textContent="A restauração não está disponível. Entre como administrador e valide novamente o arquivo.";
+    }
+    return;
+  }
+  const request=pendingFullBackupRestoreRequest;
+  const payload=JSON.parse(request.p_payload_text);
+  const total=FULL_BACKUP_TABLES.reduce((sum,name)=>sum+payload.counts[name],0);
+  const confirmed=window.confirm(
+    "ATENÇÃO: esta ação executará uma RESTAURAÇÃO REAL no Supabase compartilhado.\n\n"+
+    "Backup de "+new Date(payload.generated_at).toLocaleString("pt-BR")+
+    ", com "+total.toLocaleString("pt-BR")+" registros em 11 tabelas.\n\n"+
+    "A operação somente insere registros ausentes. Registros existentes serão preservados. "+
+    "Qualquer conflito interrompe toda a transação.\n\n"+
+    "Confirma executar agora?"
+  );
+  if(!confirmed)return;
+  button.disabled=true;
+  button.textContent="Executando restauração...";
+  if(status){
+    status.hidden=false;
+    status.className="notice";
+    status.textContent="Enviando o backup à RPC autenticada. A operação é real e está em andamento; não feche esta página.";
+  }
+  try{
+    const {data:sessionData,error:sessionError}=await window.supabaseClient.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!sessionData?.session?.user)throw new Error("A sessão de administrador expirou. Entre novamente e valide o arquivo.");
+    const {data,error}=await window.supabaseClient.rpc("admin_restore_full_backup",{
+      p_payload_text:request.p_payload_text,
+      p_checksum:request.p_checksum
+    });
+    if(error)throw error;
+    const result=Array.isArray(data)?data[0]:data;
+    if(!result || result.success!==true || !Number.isInteger(result.inserted_records)){
+      throw new Error("O servidor não retornou uma confirmação válida da restauração.");
+    }
+    pendingFullBackupRestoreRequest=null;
+    button.disabled=true;
+    button.textContent="Restauração concluída";
+    if(status){
+      status.className="notice";
+      status.textContent="Restauração concluída pelo Supabase. Registros inseridos: "+result.inserted_records.toLocaleString("pt-BR")+". Registros existentes preservados. Nenhuma substituição ou exclusão foi solicitada. Confira as contagens e os dados antes de encerrar.";
+    }
+  }catch(error){
+    console.error("Falha ou resultado não confirmado na restauração integral:",error);
+    pendingFullBackupRestoreRequest=null;
+    button.disabled=true;
+    button.textContent="Restauração não confirmada";
+    if(status){
+      status.className="notice";
+      status.textContent="Não foi possível confirmar a conclusão da restauração: "+(error.message||String(error))+". Por segurança, o botão foi bloqueado e não deve ser usado novamente até verificarmos o estado do banco. Se a conexão caiu durante a chamada, o resultado pode precisar ser conferido.";
+    }
   }
 }
 
@@ -3235,6 +3309,7 @@ $("print-schedules").addEventListener("click",()=>window.print());
 $("export-backup").addEventListener("click",exportBackup);
 $("export-operational-backup").addEventListener("click",exportOperationalBackup);
 $("select-restore-backup").addEventListener("click",()=> $("import-file").click());
+$("import-button").addEventListener("click",executeFullBackupRestore);
 $("import-file").addEventListener("change",event=>importBackup(event.target.files?.[0]));
 
 // RENDERIZAÇÃO
