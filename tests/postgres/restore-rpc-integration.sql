@@ -374,7 +374,7 @@ begin
     insert into public.member_roles(member_id,role_id)
     values('20000000-0000-4000-8000-000000000097','40000000-0000-4000-8000-000000000001');
   exception when others then
-    if sqlerrm='Membro excluído' then v_rejected := true; else raise; end if;
+    if sqlerrm='Este integrante foi excluído e não pode receber novos vínculos ou solicitações.' then v_rejected := true; else raise; end if;
   end;
   if not v_rejected then
     raise exception 'RST-RPC-09: gatilho deixou criar vínculo comum com membro excluído.';
