@@ -55,7 +55,7 @@ test("exportação completa usa RPC administrativa e confere integridade", () =>
   assert.match(block,/rpc\("admin_export_full_backup"\)/);
   assert.match(block,/validateFullBackupPayload\(payload\)/);
   assert.match(block,/SHA-256/);
-  assert.match(block,/FULL_BACKUP_TABLES/);
+  assert.match(source,/const FULL_BACKUP_TABLES = \[/);
 });
 
 test("exportação operacional parcial mantém a sincronização somente para leitura", () => {
