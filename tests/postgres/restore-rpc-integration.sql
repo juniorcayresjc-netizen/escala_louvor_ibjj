@@ -351,8 +351,8 @@ begin
 
   if has_function_privilege('anon','public.admin_restore_full_backup(text,text)','EXECUTE')
      or not has_function_privilege('authenticated','public.admin_restore_full_backup(text,text)','EXECUTE')
-     or has_schema_privilege('authenticated','private','USAGE')
-     or has_function_privilege('authenticated','private.restore_insert_if_missing(text,text[],jsonb,jsonb)','EXECUTE') then
+     or has_schema_privilege('authenticated','backup_private','USAGE')
+     or has_function_privilege('authenticated','backup_private.restore_insert_if_missing(text,text[],jsonb,jsonb)','EXECUTE') then
     raise exception 'RST-RPC-11: permissões da RPC ou do schema privado estão incorretas.';
   end if;
 end $test$;
