@@ -227,23 +227,6 @@ begin
       'member_name_snapshot','Nome antigo no snapshot',
       'role_name_snapshot','Função antiga no snapshot'
     )),
-    p_period_requests => jsonb_build_array(jsonb_build_object(
-      'id','60000000-0000-4000-8000-000000000098',
-      'user_id','10000000-0000-4000-8000-000000000001',
-      'member_id','20000000-0000-4000-8000-000000000098',
-      'start_date',current_date,
-      'end_date',current_date,
-      'reason','Ausência histórica fictícia',
-      'status','approved',
-      'admin_response',null,
-      'reviewed_by',null,
-      'reviewed_at',null,
-      'created_at','2026-12-30T12:00:00Z',
-      'updated_at','2026-12-30T12:00:00Z',
-      'cancelled_at',null,
-      'cancelled_by',null,
-      'cancellation_reason',null
-    )),
     p_swap_requests => jsonb_build_array(jsonb_build_object(
       'id','70000000-0000-4000-8000-000000000098',
       'user_id','10000000-0000-4000-8000-000000000001',
@@ -274,13 +257,67 @@ begin
   v_checksum := encode(extensions.digest(convert_to(v_payload,'UTF8'),'sha256'),'hex');
   v_result := public.admin_restore_full_backup(v_payload,v_checksum);
 
-  if (v_result->>'inserted_records')::integer <> 5
+  if (v_result->>'inserted_records')::integer <> 4
      or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000098' and deleted_at is not null)
      or not exists(select 1 from public.member_roles where member_id='20000000-0000-4000-8000-000000000098' and role_id='40000000-0000-4000-8000-000000000001')
      or not exists(select 1 from public.assignments where id='50000000-0000-4000-8000-000000000098' and member_name_snapshot='Nome antigo no snapshot' and role_name_snapshot='Função antiga no snapshot')
-     or not exists(select 1 from public.absence_period_requests where id='60000000-0000-4000-8000-000000000098' and status='approved')
      or not exists(select 1 from public.absence_swap_requests where id='70000000-0000-4000-8000-000000000098' and role_snapshot_name='Função histórica preservada') then
     raise exception 'RST-RPC-08: gatilhos alteraram ou bloquearam dados históricos.';
+  end if;
+end $test$;
+
+-- RST-RPC-10: conflito com ausência aprovada mantém a regra de negócio
+-- e reverte todas as inserções feitas antes da atribuição conflitante.
+do $test$
+declare
+  v_payload text;
+  v_checksum text;
+  v_rejected boolean := false;
+begin
+  v_payload := pg_temp.make_restore_payload(
+    p_members => jsonb_build_array(jsonb_build_object(
+      'id','20000000-0000-4000-8000-000000000095',
+      'name','Membro com ausência aprovada',
+      'phone',null,'status','active','notes',null,
+      'created_at','2026-12-30T12:00:00Z',
+      'deleted_at',null,'deleted_by',null
+    )),
+    p_assignments => jsonb_build_array(jsonb_build_object(
+      'id','50000000-0000-4000-8000-000000000095',
+      'event_id','30000000-0000-4000-8000-000000000001',
+      'member_id','20000000-0000-4000-8000-000000000095',
+      'role_id','40000000-0000-4000-8000-000000000001',
+      'created_at','2026-12-30T14:00:00Z',
+      'member_name_snapshot','Snapshot',
+      'role_name_snapshot','Guitarra'
+    )),
+    p_period_requests => jsonb_build_array(jsonb_build_object(
+      'id','60000000-0000-4000-8000-000000000095',
+      'user_id','10000000-0000-4000-8000-000000000001',
+      'member_id','20000000-0000-4000-8000-000000000095',
+      'start_date',current_date,'end_date',current_date,
+      'reason','Ausência aprovada fictícia','status','approved',
+      'admin_response',null,'reviewed_by',null,'reviewed_at',null,
+      'created_at','2026-12-30T12:00:00Z',
+      'updated_at','2026-12-30T12:00:00Z',
+      'cancelled_at',null,'cancelled_by',null,'cancellation_reason',null
+    ))
+  );
+  v_checksum := encode(extensions.digest(convert_to(v_payload,'UTF8'),'sha256'),'hex');
+  begin
+    perform public.admin_restore_full_backup(v_payload,v_checksum);
+  exception when others then
+    if sqlerrm='Este integrante possui ausência aprovada nesta data e não pode ser escalado.' then
+      v_rejected := true;
+    else
+      raise;
+    end if;
+  end;
+  if not v_rejected
+     or exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000095')
+     or exists(select 1 from public.absence_period_requests where id='60000000-0000-4000-8000-000000000095')
+     or exists(select 1 from public.assignments where id='50000000-0000-4000-8000-000000000095') then
+    raise exception 'RST-RPC-10: conflito de ausência não abortou a mesclagem integralmente.';
   end if;
 end $test$;
 
