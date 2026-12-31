@@ -3123,10 +3123,47 @@ async function exportOperationalBackup(){
   }
 }
 
-function importBackup(file){
+async function importBackup(file){
   if(!file)return;
-  $("import-file").value="";
-  alert("A restauração de backup ainda não está disponível no banco compartilhado. Nenhum dado foi alterado. Para evitar divergências, o arquivo não será importado até existir uma rotina de restauração transacional e auditável.");
+  const status=$("restore-preflight-status");
+  const button=$("select-restore-backup");
+  if(status){
+    status.hidden=false;
+    status.className="notice";
+    status.textContent="Conferindo o arquivo localmente... Nenhum dado está sendo enviado ao banco.";
+  }
+  if(button)button.disabled=true;
+  try{
+    if(currentUserRole!=="admin")throw new Error("Entre como administrador para validar um backup.");
+    if(file.size<=0)throw new Error("O arquivo está vazio.");
+    const raw=await file.text();
+    let backup;
+    try{backup=JSON.parse(raw);}catch{
+      throw new Error("O arquivo não contém um JSON válido.");
+    }
+    const request=await prepareFullBackupRestoreRequest(backup);
+    // A preparação dos argumentos apenas confere o payload e o SHA-256.
+    // A RPC nunca é chamada nesta etapa.
+    const payload=JSON.parse(request.p_payload_text);
+    const total=FULL_BACKUP_TABLES.reduce((sum,name)=>sum+payload.counts[name],0);
+    const date=new Date(payload.generated_at).toLocaleString("pt-BR");
+    const lines=FULL_BACKUP_TABLES.map(name=>
+      name+": "+payload.counts[name].toLocaleString("pt-BR")
+    ).join(" · ");
+    if(status){
+      status.className="notice";
+      status.textContent="Arquivo íntegro e estrutura conferida localmente. Gerado em "+date+". Total: "+total.toLocaleString("pt-BR")+" registros. "+lines+". A restauração continua BLOQUEADA: nenhum dado foi enviado ou alterado.";
+    }
+  }catch(error){
+    console.error("Falha na validação local do backup:",error);
+    if(status){
+      status.className="notice";
+      status.textContent="Não foi possível validar o arquivo: "+(error.message||String(error))+". Nenhum dado foi enviado ou alterado.";
+    }
+  }finally{
+    $("import-file").value="";
+    if(button)button.disabled=false;
+  }
 }
 
 function clearData(){
@@ -3195,6 +3232,8 @@ $("print-schedules").addEventListener("click",()=>window.print());
 
 $("export-backup").addEventListener("click",exportBackup);
 $("export-operational-backup").addEventListener("click",exportOperationalBackup);
+$("select-restore-backup").addEventListener("click",()=> $("import-file").click());
+$("import-file").addEventListener("change",event=>importBackup(event.target.files?.[0]));
 
 // RENDERIZAÇÃO
 
