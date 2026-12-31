@@ -1166,10 +1166,13 @@ function renderMemberRequests(){
         ["pending","approved"].includes(item.status)
       );
       const declinedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "declined_by_substitute" && !request.deleted_at && !hasAbsenceFollowUp;
+      const rejectedSwapIsTreated = request.request_type === "swap" && request.status === "rejected" && !request.deleted_at && (isCreator || isReplacement);
       const declineGuidance = declinedSwapByCreator
-        ? '<p><strong>O substituto recusou esta troca.</strong> Se você não puder participar, volte à sua escala e use a opção <strong>Solicitar ausência</strong>. O pedido será encaminhado à administração para análise. Se não precisar mais da troca, você também pode retirar esta solicitação.</p>' +
+        ? '<p><strong>O substituto recusou esta troca.</strong> Se você não puder participar, volte à sua escala e use a opção <strong>Solicitar ausência</strong>. O pedido será encaminhado à administração para análise. Se ainda puder cumprir sua escala normalmente, use <strong>Retirar solicitação</strong> para encerrar este aviso.</p>' +
           '<button class="btn secondary small" type="button" data-action="open-member-schedule">Ir para minha escala</button>'
-        : "";
+        : rejectedSwapIsTreated
+          ? '<p><strong>Esta solicitação de troca foi recusada pela administração.</strong> Se você ainda não puder participar, solicite ausência na escala. Se estiver disponível para cumprir a escala normalmente, use o botão <strong>Excluir solicitação tratada</strong> para retirar o aviso da sua lista. A exclusão também remove a solicitação das listas dos outros envolvidos, preservando o registro no histórico.</p>'
+          : "";
       const cancelledEventAbsence = isCreator && request.request_type === "absence" && request.status === "cancelled" && !request.deleted_at;
       const cancellationDetails = cancelledEventAbsence
         ? '<p><strong>A ausência aprovada foi cancelada pela administração.</strong> Você voltou a ficar disponível para novas escalas. A participação retirada não é restaurada automaticamente; se necessário, o administrador poderá escalá-lo novamente.</p>' +
