@@ -4,7 +4,14 @@ do $$
 declare
   v_backup jsonb;
   v_table_count integer;
+  v_volatility "char";
 begin
+  select p.provolatile into v_volatility
+  from pg_proc p
+  where p.oid = 'public.admin_export_full_backup()'::regprocedure;
+  if v_volatility <> 's' then
+    raise exception 'A função de backup deve ser STABLE para usar um snapshot consistente.';
+  end if;
   if has_function_privilege('anon', 'public.admin_export_full_backup()', 'EXECUTE') then
     raise exception 'Usuário anon não deve executar a exportação.';
   end if;
