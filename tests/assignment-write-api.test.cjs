@@ -33,13 +33,14 @@ test("toda escrita de participações usa a API transacional", () => {
   assert.match(source, /rpc\(["']admin_review_member_request["']/);
 });
 
-test("UI identifica o backup completo em preparação e mantém a exportação parcial", () => {
+test("UI habilita exportação integral e mantém restauração e limpeza bloqueadas", () => {
   const section=html.slice(html.indexOf('<section id="backup"'),html.indexOf("</section>",html.indexOf('<section id="backup"')));
-  assert.match(section,/id="export-backup"[^>]*disabled/);
+  assert.match(section,/id="export-backup"[^>]*>Exportar backup completo \(11 tabelas\)/);
   assert.match(section,/id="export-operational-backup"/);
   assert.match(section,/id="import-button"[^>]*disabled/);
   assert.match(section,/id="clear-data"[^>]*disabled/);
   assert.match(section,/não inclui senhas, tokens nem credenciais de autenticação/i);
+  assert.match(section,/exportação integral está habilitada/i);
   assert.match(section,/restauração permanece bloqueada/i);
 });
 
