@@ -25,6 +25,7 @@ returns void language plpgsql as $$
 declare
   v_where text;
   v_existing jsonb;
+  v_normalized jsonb;
 begin
   select string_agg(format('%I = ($1->>%L)::uuid', c, c), ' AND ' order by ord)
     into v_where
@@ -32,7 +33,9 @@ begin
   execute format('select to_jsonb(t) from %s t where %s', p_table, v_where)
     into v_existing using p_row;
   if found then
-    if v_existing <> p_row then
+    execute format('select to_jsonb(jsonb_populate_record(null::%s,$1))', p_table)
+      into v_normalized using p_row;
+    if v_existing <> v_normalized then
       raise exception 'RESTORE_CONFLICT: conteúdo divergente em %', p_table;
     end if;
     return;
