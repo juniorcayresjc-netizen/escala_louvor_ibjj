@@ -5,7 +5,12 @@
 create or replace function pg_temp.make_restore_payload(
   p_roles jsonb default '[]'::jsonb,
   p_members jsonb default '[]'::jsonb,
-  p_profiles jsonb default '[]'::jsonb
+  p_profiles jsonb default '[]'::jsonb,
+  p_events jsonb default '[]'::jsonb,
+  p_member_roles jsonb default '[]'::jsonb,
+  p_assignments jsonb default '[]'::jsonb,
+  p_period_requests jsonb default '[]'::jsonb,
+  p_swap_requests jsonb default '[]'::jsonb
 ) returns text
 language sql
 as $$
@@ -13,12 +18,12 @@ with t as (
   select jsonb_build_object(
     'absence_event_assignment_archive','[]'::jsonb,
     'absence_period_assignment_archive','[]'::jsonb,
-    'absence_period_requests','[]'::jsonb,
-    'absence_swap_requests','[]'::jsonb,
+    'absence_period_requests',p_period_requests,
+    'absence_swap_requests',p_swap_requests,
     'assignment_write_operations','[]'::jsonb,
-    'assignments','[]'::jsonb,
-    'events','[]'::jsonb,
-    'member_roles','[]'::jsonb,
+    'assignments',p_assignments,
+    'events',p_events,
+    'member_roles',p_member_roles,
     'members',p_members,
     'roles',p_roles,
     'user_profiles',p_profiles
@@ -189,6 +194,95 @@ begin
     raise exception 'RST-RPC-06: falha não provocou rollback integral.';
   end if;
 end $$;
+
+-- RST-RPC-08: gatilhos de operação normal não bloqueiam nem reescrevem
+-- vínculos e snapshots que já existiam no backup, inclusive membro excluído.
+do $
+declare
+  v_payload text;
+  v_checksum text;
+  v_result jsonb;
+begin
+  v_payload := pg_temp.make_restore_payload(
+    p_members => jsonb_build_array(jsonb_build_object(
+      'id','20000000-0000-4000-8000-000000000098',
+      'name','Integrante excluído histórico',
+      'phone',null,
+      'status','active',
+      'notes',null,
+      'created_at','2026-12-30T12:00:00Z',
+      'deleted_at','2026-12-30T13:00:00Z',
+      'deleted_by','10000000-0000-4000-8000-000000000001'
+    )),
+    p_member_roles => jsonb_build_array(jsonb_build_object(
+      'member_id','20000000-0000-4000-8000-000000000098',
+      'role_id','40000000-0000-4000-8000-000000000001'
+    )),
+    p_assignments => jsonb_build_array(jsonb_build_object(
+      'id','50000000-0000-4000-8000-000000000098',
+      'event_id','30000000-0000-4000-8000-000000000001',
+      'member_id','20000000-0000-4000-8000-000000000098',
+      'role_id','40000000-0000-4000-8000-000000000001',
+      'created_at','2026-12-30T14:00:00Z',
+      'member_name_snapshot','Nome antigo no snapshot',
+      'role_name_snapshot','Função antiga no snapshot'
+    )),
+    p_period_requests => jsonb_build_array(jsonb_build_object(
+      'id','60000000-0000-4000-8000-000000000098',
+      'user_id','10000000-0000-4000-8000-000000000001',
+      'member_id','20000000-0000-4000-8000-000000000098',
+      'start_date',current_date,
+      'end_date',current_date,
+      'reason','Ausência histórica fictícia',
+      'status','approved',
+      'admin_response',null,
+      'reviewed_by',null,
+      'reviewed_at',null,
+      'created_at','2026-12-30T12:00:00Z',
+      'updated_at','2026-12-30T12:00:00Z',
+      'cancelled_at',null,
+      'cancelled_by',null,
+      'cancellation_reason',null
+    )),
+    p_swap_requests => jsonb_build_array(jsonb_build_object(
+      'id','70000000-0000-4000-8000-000000000098',
+      'user_id','10000000-0000-4000-8000-000000000001',
+      'member_id','20000000-0000-4000-8000-000000000098',
+      'event_id','30000000-0000-4000-8000-000000000001',
+      'request_type','swap',
+      'replacement_member_id',null,
+      'reason','Troca histórica fictícia',
+      'status','approved',
+      'admin_response','Aprovada',
+      'created_at','2026-12-30T12:00:00Z',
+      'updated_at','2026-12-30T12:00:00Z',
+      'event_snapshot_name','Evento preservado',
+      'event_snapshot_type','culto',
+      'event_snapshot_date',current_date,
+      'event_snapshot_time','19:00',
+      'event_snapshot_location','Local preservado',
+      'replacement_response',null,
+      'replacement_responded_at',null,
+      'deleted_at',null,
+      'deleted_by',null,
+      'deleted_by_role',null,
+      'deletion_reason',null,
+      'role_id','40000000-0000-4000-8000-000000000001',
+      'role_snapshot_name','Função histórica preservada'
+    ))
+  );
+  v_checksum := encode(extensions.digest(convert_to(v_payload,'UTF8'),'sha256'),'hex');
+  v_result := public.admin_restore_full_backup(v_payload,v_checksum);
+
+  if (v_result->>'inserted_records')::integer <> 5
+     or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000098' and deleted_at is not null)
+     or not exists(select 1 from public.member_roles where member_id='20000000-0000-4000-8000-000000000098' and role_id='40000000-0000-4000-8000-000000000001')
+     or not exists(select 1 from public.assignments where id='50000000-0000-4000-8000-000000000098' and member_name_snapshot='Nome antigo no snapshot' and role_name_snapshot='Função antiga no snapshot')
+     or not exists(select 1 from public.absence_period_requests where id='60000000-0000-4000-8000-000000000098' and status='approved')
+     or not exists(select 1 from public.absence_swap_requests where id='70000000-0000-4000-8000-000000000098' and role_snapshot_name='Função histórica preservada') then
+    raise exception 'RST-RPC-08: gatilhos alteraram ou bloquearam dados históricos.';
+  end if;
+end $;
 
 -- RST-RPC-07: usuário autenticado sem perfil admin não pode restaurar.
 set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
