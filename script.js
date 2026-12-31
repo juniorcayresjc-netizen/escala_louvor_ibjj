@@ -973,29 +973,41 @@ async function refreshMemberPendingAlert(){
   }
   try{
     const requests=await loadMemberRequests();
-    const pending=requests.filter(request=>
-      !request.deleted_at &&
-      request.request_type==="swap" &&
-      request.replacement_member_id===currentMemberId &&
-      request.status==="awaiting_substitute" &&
-      !request.replacement_response
-    );
+    const pending=requests.filter(request=>{
+      if(request.deleted_at||request.request_type!=="swap")return false;
+      if(request.status==="awaiting_substitute"){
+        return request.replacement_member_id===currentMemberId&&!request.replacement_response;
+      }
+      if(request.status==="declined_by_substitute"&&request.member_id===currentMemberId){
+        const absenceFollowUp=requests.some(item=>
+          !item.deleted_at&&item.request_type==="absence"&&
+          item.member_id===currentMemberId&&item.event_id===request.event_id&&
+          ["pending","approved"].includes(item.status)
+        );
+        return !absenceFollowUp;
+      }
+      return false;
+    });
     if(!pending.length){
       target.hidden=true;
       target.innerHTML="";
       return;
     }
     const heading=pending.length===1
-      ?"Você tem uma troca que precisa da sua resposta."
-      :"Você tem "+pending.length+" trocas que precisam da sua resposta.";
+      ?"Você tem uma pendência que precisa da sua atenção."
+      :"Você tem "+pending.length+" pendências que precisam da sua atenção.";
     const items=pending.map(request=>{
       const eventName=request.event_snapshot_name||"Evento";
       const date=request.event_snapshot_date?dateLabel(request.event_snapshot_date):"Data não informada";
       const role=request.role_snapshot_name||"Função não informada";
-      return "<li><strong>"+esc(eventName)+"</strong> · "+esc(date)+" · "+esc(role)+"</li>";
+      const isReplacement=request.status==="awaiting_substitute";
+      const instruction=isReplacement
+        ?"Você foi indicado como substituto. Responda aceitando ou recusando."
+        :"O substituto recusou. Se não puder participar, solicite ausência na escala; se ainda puder, retire a solicitação.";
+      return "<li><strong>"+esc(eventName)+"</strong> · "+esc(date)+" · "+esc(role)+"<br>"+esc(instruction)+"</li>";
     }).join("");
-    target.innerHTML='<div class="member-pending-alert-content"><strong>'+esc(heading)+'</strong><span>Um integrante indicou você como substituto. Acesse para aceitar ou recusar.</span><ul>'+items+'</ul></div>'+
-      '<button class="btn" type="button" data-action="open-member-requests">Ver e responder</button>';
+    target.innerHTML='<div class="member-pending-alert-content"><strong>'+esc(heading)+'</strong><span>Confira as solicitações que precisam da sua atenção.</span><ul>'+items+'</ul></div>'+
+      '<button class="btn" type="button" data-action="open-member-requests">Ver pendências</button>';
     target.hidden=false;
   }catch(error){
     target.hidden=true;
@@ -1145,6 +1157,11 @@ function renderMemberRequests(){
       const eventTime = (event?.time || eventDetails?.event_time || request.event_snapshot_time || "").slice(0,5);
       const eventName = event?.name || eventDetails?.name || request.event_snapshot_name || "Evento";
       const approvedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "approved";
+      const declinedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "declined_by_substitute" && !request.deleted_at;
+      const declineGuidance = declinedSwapByCreator
+        ? '<p><strong>O substituto recusou esta troca.</strong> Se você não puder participar, volte à sua escala e use a opção <strong>Solicitar ausência</strong>. O pedido será encaminhado à administração para análise. Se não precisar mais da troca, você também pode retirar esta solicitação.</p>' +
+          '<button class="btn secondary small" type="button" data-action="open-member-schedule">Ir para minha escala</button>'
+        : "";
       const cancelledEventAbsence = isCreator && request.request_type === "absence" && request.status === "cancelled" && !request.deleted_at;
       const cancellationDetails = cancelledEventAbsence
         ? '<p><strong>A ausência aprovada foi cancelada pela administração.</strong> Você voltou a ficar disponível para novas escalas. A participação retirada não é restaurada automaticamente; se necessário, o administrador poderá escalá-lo novamente.</p>' +
@@ -1168,6 +1185,7 @@ function renderMemberRequests(){
       return '<article class="request-item"><div class="request-heading"><strong>' + esc(eventName) + '</strong>' +
         '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" || request.status === "declined_by_substitute" || request.status === "cancelled" ? "red" : "") + '">' + esc(statusLabel) + '</span></div>' +
         requestDetails +
+        declineGuidance +
         cancellationDetails +
         (request.replacement_response ? '<p><strong>Resposta do substituto:</strong> ' + (request.replacement_response === "accepted" ? "Aceitou" : "Recusou") + '</p>' : "") +
         (request.reason ? '<p>Motivo: ' + esc(request.reason) + '</p>' : "") +
@@ -1268,6 +1286,7 @@ async function createMemberRequest(eventId, type){
   await refreshMemberScheduleRequests();
   renderMemberSchedule();
   renderMemberRequests();
+  await refreshMemberPendingAlert();
 }
 async function renderAdminAbsencePeriodRequests(){
   const target=$("admin-absence-period-list");
@@ -2975,6 +2994,7 @@ document.addEventListener("click",event=>{
     case "cancel-absence-period":cancelApprovedAbsencePeriodRequest(id);break;
     case "cancel-approved-event-absence":cancelApprovedEventAbsenceRequest(id);break;
     case "open-member-requests":navigate("member-requests");break;
+    case "open-member-schedule":navigate("my-schedule");break;
     case "accept-swap":respondToSwapRequest(id,"accepted");break;
     case "decline-swap":respondToSwapRequest(id,"declined");break;
     case "delete-request":loadMemberRequests().then(requests=>{const request=requests.find(item=>item.id===id);if(request)softDeleteRequest(request,button.dataset.role);});break;

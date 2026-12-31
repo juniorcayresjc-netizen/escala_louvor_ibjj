@@ -58,6 +58,30 @@ test("não mostra pendências de outras pessoas nem solicitações já respondid
   assert.equal(target.innerHTML, "");
 });
 
+test("avisa o solicitante quando o substituto recusa e orienta a solicitar ausência", async () => {
+  const target = await renderAlert([{
+    id: "request-declined",
+    request_type: "swap",
+    member_id: "member-current",
+    replacement_member_id: "member-other",
+    status: "declined_by_substitute",
+    event_snapshot_name: "Culto",
+    event_snapshot_date: "2027-01-10",
+    role_snapshot_name: "Guitarra"
+  }]);
+  assert.equal(target.hidden, false);
+  assert.match(target.innerHTML, /substituto recusou/i);
+  assert.match(target.innerHTML, /solicite ausência/i);
+});
+
+test("encerra o aviso da troca recusada quando o integrante já solicitou ausência para o mesmo evento", async () => {
+  const target = await renderAlert([
+    { id: "request-declined", request_type: "swap", member_id: "member-current", event_id: "event-1", status: "declined_by_substitute" },
+    { id: "absence-followup", request_type: "absence", member_id: "member-current", event_id: "event-1", status: "pending" }
+  ]);
+  assert.equal(target.hidden, true);
+});
+
 test("esconde o aviso quando não há integrante autenticado ou quando a pendência foi resolvida", async () => {
   const noMember = await renderAlert([], null, "member");
   assert.equal(noMember.hidden, true);
