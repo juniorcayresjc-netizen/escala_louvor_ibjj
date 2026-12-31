@@ -284,6 +284,69 @@ begin
   end if;
 end $;
 
+-- RST-RPC-09: o modo especial termina com a chamada; gatilhos normais
+-- continuam protegendo novos vínculos e calculando snapshots em operações comuns.
+do $
+declare
+  v_rejected boolean := false;
+begin
+  insert into public.members(
+    id,name,phone,status,notes,created_at,deleted_at,deleted_by
+  ) values (
+    '20000000-0000-4000-8000-000000000097',
+    'Membro excluído para teste',null,'active',null,now(),now(),null
+  );
+
+  begin
+    insert into public.member_roles(member_id,role_id)
+    values('20000000-0000-4000-8000-000000000097','40000000-0000-4000-8000-000000000001');
+  exception when others then
+    if sqlerrm='Membro excluído' then v_rejected := true; else raise; end if;
+  end;
+  if not v_rejected then
+    raise exception 'RST-RPC-09: gatilho deixou criar vínculo comum com membro excluído.';
+  end if;
+
+  insert into public.members(
+    id,name,phone,status,notes,created_at,deleted_at,deleted_by
+  ) values (
+    '20000000-0000-4000-8000-000000000096',
+    'Membro ativo pós-restauração',null,'active',null,now(),null,null
+  );
+
+  insert into public.assignments(
+    id,event_id,member_id,role_id,created_at,member_name_snapshot,role_name_snapshot
+  ) values (
+    '50000000-0000-4000-8000-000000000096',
+    '30000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000096',
+    '40000000-0000-4000-8000-000000000001',
+    now(),'snapshot incorreto','snapshot incorreto'
+  );
+
+  insert into public.absence_swap_requests(
+    id,user_id,member_id,event_id,request_type,replacement_member_id,reason,status,
+    admin_response,created_at,updated_at,event_snapshot_name,event_snapshot_type,
+    event_snapshot_date,event_snapshot_time,event_snapshot_location,
+    replacement_response,replacement_responded_at,deleted_at,deleted_by,
+    deleted_by_role,deletion_reason,role_id,role_snapshot_name
+  ) values (
+    '70000000-0000-4000-8000-000000000096',
+    '10000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000096',
+    '30000000-0000-4000-8000-000000000001',
+    'swap',null,'Teste comum','pending',null,now(),now(),
+    null,null,null,null,null,null,null,null,null,null,null,
+    '40000000-0000-4000-8000-000000000001','snapshot incorreto'
+  );
+
+  if (select member_name_snapshot from public.assignments where id='50000000-0000-4000-8000-000000000096') <> 'Membro ativo pós-restauração'
+     or (select role_name_snapshot from public.assignments where id='50000000-0000-4000-8000-000000000096') <> 'Guitarra'
+     or (select role_snapshot_name from public.absence_swap_requests where id='70000000-0000-4000-8000-000000000096') <> 'Guitarra' then
+    raise exception 'RST-RPC-09: modo de restauração permaneceu ativo ou gatilho normal não calculou snapshot.';
+  end if;
+end $;
+
 -- RST-RPC-07: usuário autenticado sem perfil admin não pode restaurar.
 set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 do $$
