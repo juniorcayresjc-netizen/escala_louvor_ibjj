@@ -403,6 +403,21 @@ begin
     raise exception 'RESTORE_AUTH_MISSING: há perfil sem conta Auth existente.';
   end if;
 
+  -- Um backup não pode criar novos administradores. Uma identidade Auth
+  -- só mantém acesso admin se já tiver perfil admin neste banco.
+  if exists (
+    select 1
+    from jsonb_array_elements(v_tables->'user_profiles') r
+    where r->>'access_role'='admin'
+      and not exists (
+        select 1 from public.user_profiles existing
+        where existing.id=(r->>'id')::uuid
+          and existing.access_role='admin'
+      )
+  ) then
+    raise exception 'RESTORE_PRIVILEGE: o backup não pode conceder novos acessos de administrador.';
+  end if;
+
   -- Eventos guardam funções requeridas em array (sem FK no schema).
   for v_row in select value from jsonb_array_elements(v_tables->'events') loop
     if jsonb_typeof(v_row->'required_role_ids') is distinct from 'array'
