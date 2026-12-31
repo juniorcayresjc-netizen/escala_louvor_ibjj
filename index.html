@@ -241,11 +241,12 @@
         <h2>Exportação e segurança</h2>
         <p class="muted">Gere uma cópia integral das 11 tabelas do banco, incluindo escalas, integrantes, funções, solicitações, históricos, perfis e registros técnicos. O arquivo não inclui senhas, tokens nem credenciais de autenticação.</p>
         <div class="actions">
-          <button class="btn" id="export-backup" type="button">Exportar backup completo</button>
+          <button class="btn" id="export-backup" type="button" disabled title="Aguardando aprovação e aplicação controlada da migração no banco">Backup completo (em preparação)</button>
+          <button class="btn secondary" id="export-operational-backup" type="button">Exportar dados operacionais (parcial)</button>
           <button class="btn secondary" id="import-button" type="button" disabled title="Restauração indisponível no momento">Restaurar backup (indisponível)</button>
           <input type="file" id="import-file" accept=".json" hidden disabled>
         </div>
-        <p class="muted">A exportação confere as contagens e grava um checksum SHA-256. A restauração permanece bloqueada até ser testada de forma transacional em ambiente isolado.</p>
+        <p class="muted">O backup completo já está sendo preparado e testado em banco descartável. A exportação parcial continua disponível e é identificada claramente. A restauração permanece bloqueada.</p>
         <hr>
         <h3>Apagar dados</h3>
         <button class="btn danger" id="clear-data" type="button" disabled title="Limpeza geral desabilitada no banco compartilhado">Apagar todos os dados (indisponível)</button>
