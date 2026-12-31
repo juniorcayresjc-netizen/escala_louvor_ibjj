@@ -195,7 +195,6 @@ returns trigger language plpgsql security definer set search_path=''
 as $fn$
 declare v_event_date date;
 begin
-  if current_setting('app.full_backup_restore',true)='on' then return new; end if;
   select event_date into v_event_date from public.events where id=new.event_id;
   if public.member_has_approved_absence(new.member_id,new.event_id,v_event_date) then
     raise exception 'Ausência aprovada';
