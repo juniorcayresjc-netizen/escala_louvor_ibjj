@@ -3,6 +3,8 @@ create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin;
 create schema auth;
+create schema extensions;
+create extension pgcrypto with schema extensions;
 create table auth.users(id uuid primary key);
 create or replace function auth.uid()
 returns uuid language sql stable
@@ -155,7 +157,8 @@ create table public.assignment_write_operations(
 
 insert into auth.users(id) values
 ('10000000-0000-4000-8000-000000000001'),
-('10000000-0000-4000-8000-000000000002');
+('10000000-0000-4000-8000-000000000002'),
+('10000000-0000-4000-8000-000000000003');
 insert into public.roles values
 ('40000000-0000-4000-8000-000000000001','Guitarra',now());
 insert into public.members(id,name,phone,status,notes,created_at,deleted_at,deleted_by)
