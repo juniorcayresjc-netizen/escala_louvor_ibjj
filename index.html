@@ -243,10 +243,12 @@
         <div class="actions">
           <button class="btn" id="export-backup" type="button">Exportar backup completo (11 tabelas)</button>
           <button class="btn secondary" id="export-operational-backup" type="button">Exportar dados operacionais (parcial)</button>
-          <button class="btn secondary" id="import-button" type="button" disabled title="Restauração indisponível no momento">Restaurar backup (indisponível)</button>
-          <input type="file" id="import-file" accept=".json" hidden disabled>
+          <button class="btn secondary" id="import-button" type="button" disabled title="A gravação de dados continua bloqueada">Restaurar backup (bloqueado)</button>
+          <button class="btn secondary" id="select-restore-backup" type="button">Validar arquivo de backup</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
         </div>
-        <p class="muted">A exportação integral está habilitada para administradores e inclui as 11 tabelas do banco, com conferência de contagens e checksum SHA-256. Guarde o arquivo em local seguro. A restauração permanece bloqueada até concluir os testes de segurança.</p>
+        <div id="restore-preflight-status" class="notice" role="status" aria-live="polite" hidden></div>
+        <p class="muted">A validação confere localmente a estrutura das 11 tabelas, as contagens e o checksum SHA-256. Ela não envia o arquivo ao banco. A restauração continua bloqueada e não pode inserir, alterar ou apagar dados.</p>
         <hr>
         <h3>Apagar dados</h3>
         <button class="btn danger" id="clear-data" type="button" disabled title="Limpeza geral desabilitada no banco compartilhado">Apagar todos os dados (indisponível)</button>
