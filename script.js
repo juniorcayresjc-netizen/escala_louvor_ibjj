@@ -1555,7 +1555,7 @@ function renderIncompleteSchedules(){
 }
 
 function renderDashboard(){
-  $("stat-members").textContent=db.members.length;
+  $("stat-members").textContent=db.members.filter(member=>!member.deleted_at).length;
   $("stat-events").textContent=db.events.length;
   refreshDashboardRequestCount();
   renderIncompleteSchedules();
