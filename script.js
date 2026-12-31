@@ -20,6 +20,7 @@ let memberScheduleReady = false;
 let memberSwapOptions = [];
 let memberScheduleRequests = [];
 let approvedAbsencePeriods = null;
+let memberSoftDeleteSchemaReady = false;
 
 // AUTENTICACAO SUPABASE
 function setAuthMessage(message, isError=false, targetId="auth-message"){
@@ -485,9 +486,19 @@ async function loadCloudDirectory({allowLegacySync=true}={}){
     const client=window.supabaseClient;
     let {data:roles,error:rolesError}=await client.from("roles").select("id,name").order("name");
     if(rolesError) throw rolesError;
-    const {data:members,error:membersError}=await client
+    let {data:members,error:membersError}=await client
       .from("members").select("id,name,phone,status,notes,deleted_at,deleted_by").order("name");
-    if(membersError) throw membersError;
+    memberSoftDeleteSchemaReady=!membersError;
+    if(membersError){
+      const missingSoftDeleteColumns=membersError.code==="42703" ||
+        /deleted_at|deleted_by/i.test(membersError.message||"");
+      if(!missingSoftDeleteColumns)throw membersError;
+      // Mantém o Preview funcional antes da aplicação autorizada da migration.
+      // A exclusão fica bloqueada até a estrutura existir; nunca há fallback físico.
+      ({data:members,error:membersError}=await client
+        .from("members").select("id,name,phone,status,notes").order("name"));
+      if(membersError)throw membersError;
+    }
     const {data:links,error:linksError}=await client.from("member_roles").select("member_id,role_id");
     if(linksError) throw linksError;
     const roleNames=new Map((roles||[]).map(role=>[role.id,role.name]));
@@ -651,6 +662,9 @@ async function saveMemberToCloud(member,isNew){
 }
 
 async function deleteMemberFromCloud(id){
+  if(!memberSoftDeleteSchemaReady){
+    throw new Error("A exclusão lógica ainda não foi ativada no banco. Nenhum dado foi alterado; aguarde a aplicação da atualização do banco.");
+  }
   const client=window.supabaseClient;
   const {data,error}=await client.rpc("admin_delete_member",{p_member_id:id});
   if(error)throw error;
