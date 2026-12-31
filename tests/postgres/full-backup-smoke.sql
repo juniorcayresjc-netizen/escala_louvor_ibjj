@@ -27,15 +27,20 @@ begin
 
   select count(*) into v_table_count
   from jsonb_each(v_backup->'tables') item
-  where jsonb_typeof(item.value) <> 'array'
-     or jsonb_array_length(item.value) <> 1;
+  where jsonb_typeof(item.value) <> 'array';
   if v_table_count <> 0 then
-    raise exception 'Uma ou mais tabelas não foram exportadas integralmente.';
+    raise exception 'Uma ou mais tabelas não foram exportadas como listas.';
   end if;
 
-  if v_backup->'counts'->>'assignment_write_operations' <> '1'
-     or v_backup->'counts'->>'user_profiles' <> '2' then
-    raise exception 'Contagens de registros técnicos ou perfis incorretas.';
+  if v_backup->'counts'->>'members' <> '1'
+     or v_backup->'counts'->>'assignments' <> '1'
+     or v_backup->'counts'->>'absence_period_requests' <> '1'
+     or v_backup->'counts'->>'absence_swap_requests' <> '1'
+     or v_backup->'counts'->>'assignment_write_operations' <> '1'
+     or v_backup->'counts'->>'user_profiles' <> '2'
+     or v_backup->'counts'->>'absence_event_assignment_archive' <> '1'
+     or v_backup->'counts'->>'absence_period_assignment_archive' <> '1' then
+    raise exception 'Contagens de registros semeados no teste não conferem.';
   end if;
 
   if coalesce((v_backup->'authentication'->>'included')::boolean,true) then
