@@ -2951,6 +2951,7 @@ async function removeRole(index){
 
 // BACKUP INTEGRAL
 // A pré-validação local não envia o arquivo nem chama a RPC de restauração.
+// O processamento termina após conferir estrutura e checksum.
 
 const FULL_BACKUP_TABLES = [
   "absence_event_assignment_archive",
