@@ -153,6 +153,7 @@ declare
   ];
   v_table_keys text[];
   v_count_keys text[];
+  v_top_keys text[];
   v_inserted integer := 0;
   v_deleted_by uuid;
   v_member_id uuid;
@@ -184,13 +185,22 @@ begin
 
   if jsonb_typeof(v_payload) <> 'object'
      or jsonb_object_length(v_payload) <> 6
-     or v_payload->>'format' <> 'escala-louvor-full-backup'
-     or v_payload->>'schema_version' <> '1'
-     or jsonb_typeof(v_payload->'generated_at') <> 'string'
-     or jsonb_typeof(v_payload->'tables') <> 'object'
-     or jsonb_typeof(v_payload->'counts') <> 'object'
+     or v_payload->>'format' is distinct from 'escala-louvor-full-backup'
+     or v_payload->>'schema_version' is distinct from '1'
+     or jsonb_typeof(v_payload->'generated_at') is distinct from 'string'
+     or jsonb_typeof(v_payload->'tables') is distinct from 'object'
+     or jsonb_typeof(v_payload->'counts') is distinct from 'object'
+     or jsonb_typeof(v_payload->'authentication') is distinct from 'object'
      or v_payload->'authentication'->>'included' is distinct from 'false' then
     raise exception 'RESTORE_INVALID: envelope, versão ou autenticação inválidos.';
+  end if;
+
+  select array_agg(k order by k) into v_top_keys
+  from jsonb_object_keys(v_payload) k;
+  if v_top_keys is distinct from array[
+    'authentication','counts','format','generated_at','schema_version','tables'
+  ]::text[] then
+    raise exception 'RESTORE_INVALID: campos inesperados no envelope.';
   end if;
 
   v_tables := v_payload->'tables';
