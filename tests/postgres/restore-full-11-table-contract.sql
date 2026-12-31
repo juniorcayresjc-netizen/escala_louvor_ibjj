@@ -210,4 +210,59 @@ begin
   if not rejected then raise exception 'RST-08: arquivo de período sem pedido foi aceito'; end if;
 end $$;
 
+
+-- RST-02 / RST-03 / RST-16: partial merge, identical existing row, and DB-only data.
+insert into restore_full.roles(id,name,created_at)
+values ('40000000-0000-4000-8000-000000000010','Percussão','2026-01-02T00:00:00Z');
+select restore_full.merge_backup('{"tables":{"roles":[
+ {"id":"40000000-0000-4000-8000-000000000001","name":"Guitarra","created_at":"2026-01-01T00:00:00Z"},
+ {"id":"40000000-0000-4000-8000-000000000011","name":"Piano","created_at":"2026-01-03T00:00:00Z"}
+]}}'::jsonb);
+do $
+begin
+  if (select count(*) from restore_full.roles) <> 3
+     or not exists(select 1 from restore_full.roles where name='Percussão')
+     or not exists(select 1 from restore_full.roles where name='Piano') then
+    raise exception 'RST-02/RST-16: mesclagem parcial ou preservação de dado adicional falhou';
+  end if;
+  if (select created_at from restore_full.roles where id='40000000-0000-4000-8000-000000000001') <> '2026-01-01T00:00:00Z'::timestamptz then
+    raise exception 'RST-03: registro idêntico existente foi alterado';
+  end if;
+end $;
+
+-- RST-06: a mesma atribuição natural key with a different primary key must abort.
+do $
+declare rejected boolean := false;
+begin
+  begin
+    perform restore_full.merge_backup('{"tables":{"assignments":[{
+      "id":"50000000-0000-4000-8000-000000000099",
+      "event_id":"30000000-0000-4000-8000-000000000001",
+      "member_id":"20000000-0000-4000-8000-000000000001",
+      "role_id":"40000000-0000-4000-8000-000000000001",
+      "created_at":"2026-01-02T00:00:00Z",
+      "member_name_snapshot":"Membro snapshot",
+      "role_name_snapshot":"Guitarra snapshot"
+    }]}}'::jsonb);
+  exception when others then
+    if sqlerrm like 'RESTORE_CONFLICT:%' then rejected := true; else raise; end if;
+  end;
+  if not rejected then raise exception 'RST-06: conflito de chave natural de assignment foi aceito'; end if;
+  if exists(select 1 from restore_full.assignments where id='50000000-0000-4000-8000-000000000099') then
+    raise exception 'RST-06: atribuição conflitante deixou registro parcial';
+  end if;
+end $;
+
+-- RST-07: existing member_roles composite key is treated as identical and not duplicated.
+select restore_full.merge_backup('{"tables":{"member_roles":[{
+  "member_id":"20000000-0000-4000-8000-000000000001",
+  "role_id":"40000000-0000-4000-8000-000000000001"
+}]}}'::jsonb);
+do $
+begin
+  if (select count(*) from restore_full.member_roles) <> 1 then
+    raise exception 'RST-07: vínculo composto foi duplicado ou alterado';
+  end if;
+end $;
+
 select 'restore-full-11-table-contract: PASS (contrato fictício isolado; não é restauração de produção)' as result;
