@@ -24,22 +24,27 @@ as $function$
 declare
   v_member_id uuid;
   v_replacement_id uuid;
+  v_deleted_at timestamptz;
 begin
   v_member_id := nullif(to_jsonb(new)->>'member_id','')::uuid;
-  if v_member_id is not null and exists (
-    select 1 from public.members m
-    where m.id=v_member_id and m.deleted_at is not null
-  ) then
-    raise exception 'Este integrante foi excluído e não pode receber novos vínculos ou solicitações.';
+  if v_member_id is not null then
+    select m.deleted_at into v_deleted_at
+    from public.members m where m.id=v_member_id
+    for share;
+    if v_deleted_at is not null then
+      raise exception 'Este integrante foi excluído e não pode receber novos vínculos ou solicitações.';
+    end if;
   end if;
 
   if tg_table_name='absence_swap_requests' then
     v_replacement_id := nullif(to_jsonb(new)->>'replacement_member_id','')::uuid;
-    if v_replacement_id is not null and exists (
-      select 1 from public.members m
-      where m.id=v_replacement_id and m.deleted_at is not null
-    ) then
-      raise exception 'O substituto selecionado foi excluído e não está mais disponível.';
+    if v_replacement_id is not null then
+      select m.deleted_at into v_deleted_at
+      from public.members m where m.id=v_replacement_id
+      for share;
+      if v_deleted_at is not null then
+        raise exception 'O substituto selecionado foi excluído e não está mais disponível.';
+      end if;
     end if;
   end if;
   return new;
