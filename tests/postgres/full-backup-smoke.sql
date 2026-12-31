@@ -1,0 +1,66 @@
+\set ON_ERROR_STOP on
+
+do $$
+declare
+  v_backup jsonb;
+  v_table_count integer;
+begin
+  if has_function_privilege('anon', 'public.admin_export_full_backup()', 'EXECUTE') then
+    raise exception 'Usuário anon não deve executar a exportação.';
+  end if;
+
+  if not has_function_privilege('authenticated', 'public.admin_export_full_backup()', 'EXECUTE') then
+    raise exception 'Usuário autenticado deve ter permissão de chamada para a RPC protegida.';
+  end if;
+
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+  v_backup := public.admin_export_full_backup();
+
+  if v_backup->>'format' <> 'escala-louvor-full-backup'
+     or (v_backup->>'schema_version')::integer <> 1 then
+    raise exception 'Formato ou versão do backup incorretos.';
+  end if;
+
+  if jsonb_object_length(v_backup->'tables') <> 11 then
+    raise exception 'O backup deve conter exatamente as 11 tabelas previstas.';
+  end if;
+
+  select count(*) into v_table_count
+  from jsonb_each(v_backup->'tables') item
+  where jsonb_typeof(item.value) <> 'array'
+     or jsonb_array_length(item.value) <> 1;
+  if v_table_count <> 0 then
+    raise exception 'Uma ou mais tabelas não foram exportadas integralmente.';
+  end if;
+
+  if v_backup->'counts'->>'assignment_write_operations' <> '1'
+     or v_backup->'counts'->>'user_profiles' <> '2' then
+    raise exception 'Contagens de registros técnicos ou perfis incorretas.';
+  end if;
+
+  if coalesce((v_backup->'authentication'->>'included')::boolean,true) then
+    raise exception 'Credenciais de autenticação não podem ser incluídas.';
+  end if;
+
+  if v_backup ? 'auth_users' or v_backup->'tables' ? 'auth.users' then
+    raise exception 'O backup não deve exportar auth.users.';
+  end if;
+
+  -- Uma conta autenticada sem papel administrativo deve ser recusada.
+  perform set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+  begin
+    perform public.admin_export_full_backup();
+    raise exception 'A exportação aceitou uma conta sem papel administrativo.';
+  exception
+    when others then
+      if sqlerrm = 'A exportação aceitou uma conta sem papel administrativo.' then
+        raise;
+      end if;
+      if position('Somente um administrador' in sqlerrm) = 0 then
+        raise;
+      end if;
+  end;
+end;
+$$;
+
+select 'Backup integral: estrutura, 11 tabelas, contagens e autorização aprovadas.' as result;
