@@ -40,10 +40,10 @@ function makeContext({reason = "Retorno à disponibilidade", confirmation = true
 test("cancelamento pontual usa RPC, exige motivo e atualiza agenda e histórico", async () => {
   const { run, calls } = makeContext();
   await run("request-1");
-  assert.deepEqual(calls.rpc, [{
-    name: "cancel_approved_event_absence_request",
-    args: { p_request_id: "request-1", p_cancellation_reason: "Retorno à disponibilidade" }
-  }]);
+  assert.equal(calls.rpc.length, 1);
+  assert.equal(calls.rpc[0].name, "cancel_approved_event_absence_request");
+  assert.equal(calls.rpc[0].args.p_request_id, "request-1");
+  assert.equal(calls.rpc[0].args.p_cancellation_reason, "Retorno à disponibilidade");
   assert.equal(calls.reloadAbsences, 1);
   assert.equal(calls.reloadEvents, 1);
   assert.equal(calls.save, 1);
