@@ -32,11 +32,11 @@ begin
     raise exception 'RESTORE_INVALID: tabela não permitida.';
   end if;
 
-  if p_key_columns is distinct from case p_table
+  if p_key_columns is distinct from (case p_table
     when 'member_roles' then array['member_id','role_id']::text[]
     when 'assignment_write_operations' then array['operation_id']::text[]
     else array['id']::text[]
-  end then
+  end) then
     raise exception 'RESTORE_INVALID: chave da tabela não permitida.';
   end if;
 
