@@ -160,17 +160,17 @@ create table public.assignment_write_operations(
 -- preservar dados históricos sem desligar FKs ou CHECK constraints.
 create or replace function public.member_has_approved_absence(
   p_member_id uuid,p_event_id uuid,p_event_date date
-) returns boolean language sql stable as $
+) returns boolean language sql stable as $fn$
   select exists(
     select 1 from public.absence_period_requests r
     where r.member_id=p_member_id and r.status='approved'
       and p_event_date between r.start_date and r.end_date
   );
-$;
+$fn$;
 
 create or replace function public.reject_deleted_member_reference()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $fn$
 declare v_member_id uuid; v_replacement_id uuid; v_deleted_at timestamptz;
 begin
   if current_setting('app.full_backup_restore',true)='on' then return new; end if;
@@ -188,11 +188,11 @@ begin
   end if;
   return new;
 end;
-$;
+$fn$;
 
 create or replace function public.guard_assignment_absence_period()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $fn$
 declare v_event_date date;
 begin
   if current_setting('app.full_backup_restore',true)='on' then return new; end if;
@@ -202,22 +202,22 @@ begin
   end if;
   return new;
 end;
-$;
+$fn$;
 
 create or replace function public.set_assignment_history_snapshots()
 returns trigger language plpgsql set search_path=''
-as $
+as $fn$
 begin
   if current_setting('app.full_backup_restore',true)='on' then return new; end if;
   select name into new.member_name_snapshot from public.members where id=new.member_id;
   select name into new.role_name_snapshot from public.roles where id=new.role_id;
   return new;
 end;
-$;
+$fn$;
 
 create or replace function public.set_absence_swap_request_role_snapshot()
 returns trigger language plpgsql security definer set search_path=''
-as $
+as $fn$
 begin
   if current_setting('app.full_backup_restore',true)='on' then return new; end if;
   if new.request_type='absence' then
@@ -231,7 +231,7 @@ begin
   end if;
   return new;
 end;
-$;
+$fn$;
 
 create trigger reject_deleted_member_assignments
 before insert or update of member_id on public.assignments
