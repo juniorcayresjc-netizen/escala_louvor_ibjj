@@ -183,8 +183,11 @@ begin
     raise exception 'RESTORE_INVALID: JSON inválido.';
   end;
 
-  if jsonb_typeof(v_payload) <> 'object'
-     or (select count(*) from jsonb_object_keys(v_payload)) <> 6
+  if jsonb_typeof(v_payload) is distinct from 'object' then
+    raise exception 'RESTORE_INVALID: o envelope deve ser um objeto JSON.';
+  end if;
+
+  if (select count(*) from jsonb_object_keys(v_payload)) <> 6
      or v_payload->>'format' is distinct from 'escala-louvor-full-backup'
      or v_payload->>'schema_version' is distinct from '1'
      or jsonb_typeof(v_payload->'generated_at') is distinct from 'string'
