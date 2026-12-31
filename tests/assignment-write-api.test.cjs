@@ -33,33 +33,38 @@ test("toda escrita de participações usa a API transacional", () => {
   assert.match(source, /rpc\(["']admin_review_member_request["']/);
 });
 
-test("UI informa claramente quais operações de backup estão indisponíveis", () => {
+test("UI identifica o backup completo em preparação e mantém a exportação parcial", () => {
   const section=html.slice(html.indexOf('<section id="backup"'),html.indexOf("</section>",html.indexOf('<section id="backup"')));
+  assert.match(section,/id="export-backup"[^>]*disabled/);
+  assert.match(section,/id="export-operational-backup"/);
   assert.match(section,/id="import-button"[^>]*disabled/);
   assert.match(section,/id="clear-data"[^>]*disabled/);
-  assert.match(section,/não inclui contas de acesso, solicitações nem o arquivo histórico de ausências/i);
-  assert.match(section,/restauração ainda não está disponível/i);
+  assert.match(section,/não inclui senhas, tokens nem credenciais de autenticação/i);
+  assert.match(section,/restauração permanece bloqueada/i);
 });
 
 test("frontend não conecta botões desabilitados a ações de importação ou limpeza", () => {
   assert.match(source,/\$\("export-backup"\)\.addEventListener\("click",exportBackup\)/);
+  assert.match(source,/\$\("export-operational-backup"\)\.addEventListener\("click",exportOperationalBackup\)/);
   assert.doesNotMatch(source,/\$\("import-button"\)\.addEventListener/);
   assert.doesNotMatch(source,/\$\("clear-data"\)\.addEventListener/);
 });
 
-test("exportação de backup desativa sincronização legada que grava no banco", () => {
-  assert.match(source,/async function loadCloudDirectory\(\{allowLegacySync=true\}=\{\}\)/);
-  assert.match(source,/if\(allowLegacySync && !\(existingEvents\|\|\[\]\)\.length && db\.events\.length/);
-  const block=source.slice(source.indexOf("async function exportBackup"),source.indexOf("function importBackup"));
-  assert.match(block,/loadCloudDirectory\(\{allowLegacySync:false\}\)/);
+test("exportação completa usa RPC administrativa e confere integridade", () => {
+  const block=source.slice(source.indexOf("async function exportBackup"),source.indexOf("async function exportOperationalBackup"));
+  assert.match(block,/rpc\("admin_export_full_backup"\)/);
+  assert.match(block,/validateFullBackupPayload\(payload\)/);
+  assert.match(block,/SHA-256/);
+  assert.match(block,/FULL_BACKUP_TABLES/);
 });
 
-test("backup exporta somente após atualizar os dados do Supabase", () => {
-  const block=source.slice(source.indexOf("// BACKUP"),source.indexOf("// AÇÕES DA INTERFACE"));
-  assert.match(block,/async function exportBackup\(\)/);
-  assert.match(block,/await loadCloudDirectory\(\{allowLegacySync:false\}\)/);
-  assert.match(block,/if\(!cloudDirectoryReady\)throw new Error/);
-  assert.match(block,/JSON\.stringify\(db,null,2\)/);
+test("exportação operacional parcial mantém a sincronização somente para leitura", () => {
+  assert.match(source,/async function loadCloudDirectory\(\{allowLegacySync=true\}=\{\}\)/);
+  assert.match(source,/if\(allowLegacySync && !\(existingEvents\|\|\[\]\)\.length && db\.events\.length/);
+  const block=source.slice(source.indexOf("async function exportOperationalBackup"),source.indexOf("function importBackup"));
+  assert.match(block,/loadCloudDirectory\(\{allowLegacySync:false\}\)/);
+  assert.match(block,/escala-louvor-operational-backup/);
+  assert.match(block,/Exportação operacional parcial concluída/);
 });
 
 test("restauração e limpeza geral não alteram somente o cache local fingindo sucesso", () => {
