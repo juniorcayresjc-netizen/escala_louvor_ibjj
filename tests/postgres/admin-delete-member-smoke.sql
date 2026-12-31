@@ -16,6 +16,16 @@ values ('10000000-0000-4000-8000-000000000008',
         '20000000-0000-4000-8000-000000000008','member')
 on conflict (id) do nothing;
 
+insert into public.members(id,name,status) values
+('20000000-0000-4000-8000-000000000014','Teste corrida gravação','Ativo'),
+('20000000-0000-4000-8000-000000000015','Teste corrida exclusão','Ativo')
+on conflict (id) do nothing;
+
+insert into public.member_roles(member_id,role_id) values
+('20000000-0000-4000-8000-000000000014','30000000-0000-4000-8000-000000000001'),
+('20000000-0000-4000-8000-000000000015','30000000-0000-4000-8000-000000000001')
+on conflict do nothing;
+
 insert into public.member_roles(member_id,role_id)
 values ('20000000-0000-4000-8000-000000000007',
         '30000000-0000-4000-8000-000000000001')
