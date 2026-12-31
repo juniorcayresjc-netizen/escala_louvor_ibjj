@@ -163,8 +163,8 @@ test("a exclusão lógica compartilhada retira a solicitação das listas dos en
   const memberLoader = source.slice(loadStart, loadEnd);
   const adminLoader = source.slice(adminStart, adminEnd);
   const deleteHandler = source.slice(deleteStart, deleteEnd);
-  assert.match(memberLoader, /\\.is\\("deleted_at",null\\)/);
-  assert.match(adminLoader, /\\.is\\("deleted_at",null\\)/);
+  assert.ok(memberLoader.includes('.is("deleted_at",null)'), "a lista do integrante deve filtrar solicitações excluídas");
+  assert.ok(adminLoader.includes('.is("deleted_at",null)'), "a lista administrativa deve filtrar solicitações excluídas");
   assert.match(deleteHandler, /deleted_at:now/);
   assert.match(deleteHandler, /deleted_by_role:role/);
   assert.match(deleteHandler, /refreshMemberScheduleRequests\\(\\)/);
