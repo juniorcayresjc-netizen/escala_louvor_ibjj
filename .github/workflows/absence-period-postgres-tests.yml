@@ -1,23 +1,15 @@
-name: Testes PostgreSQL de ausência prolongada
+name: Testes PostgreSQL de ausências e exclusão lógica
 
 on:
   push:
     branches:
       - desenvolvimento/usuarios-acessos
     paths:
-      - "supabase/drafts/202612280001_absence_periods_draft.sql"
-      - "supabase/drafts/202612280002_assignment_write_api_draft.sql"
-      - "supabase/drafts/202612280003_revoke_direct_event_assignment_writes_draft.sql"
-      - "supabase/drafts/admin_delete_member_atomic_draft.sql"
-      - "supabase/drafts/admin_save_member_atomic_draft.sql"
+      - "supabase/drafts/**"
       - "supabase/migrations/**"
-      - "tests/postgres/admin-save-member-smoke.sql"
-      - "tests/postgres/assignment-write-api-privileges.sql"
-      - "tests/postgres/assignment-write-api-smoke.sql"
-      - "tests/postgres/admin-delete-member-smoke.sql"
       - "tests/postgres/**"
       - "script.js"
-      - "tests/member-request-cancellation.test.js"
+      - "tests/*.test.*"
       - ".github/workflows/absence-period-postgres-tests.yml"
 
 permissions:
@@ -52,21 +44,27 @@ jobs:
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
-      - name: Configurar Node.js para testes do frontend
+      - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Testar cancelamento de solicitação de integrante
+      - name: Verificar sintaxe JavaScript
+        run: node --check script.js
+      - name: Testar cancelamento de solicitações
         run: node --test tests/member-request-cancellation.test.js
+      - name: Testar API de escrita de escalas
+        run: node --test tests/assignment-write-api.test.cjs
+      - name: Testar gerador automático
+        run: node --test tests/automatic-schedules.test.cjs
       - name: Instalar cliente PostgreSQL
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
       - name: Preparar esquema descartável
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-fixture.sql
-      - name: Aplicar migration somente no PostgreSQL temporário
+      - name: Aplicar rascunho de ausências somente no PostgreSQL temporário
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202612280001_absence_periods_draft.sql
-      - name: Testar regras e preservação histórica
+      - name: Testar regras de ausência e preservação histórica
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-smoke.sql
       - name: Aplicar API centralizada somente no PostgreSQL temporário
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202612280002_assignment_write_api_draft.sql
@@ -76,29 +74,29 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/assignment-write-api-privileges.sql
       - name: Testar API centralizada de escrita
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/assignment-write-api-smoke.sql
-      - name: Aplicar rascunho de exclusão transacional somente no PostgreSQL temporário
+      - name: Aplicar rascunho de exclusão anterior somente no PostgreSQL temporário
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/admin_delete_member_atomic_draft.sql
-      - name: Testar bloqueios e autorização da exclusão transacional
-        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/admin-delete-member-smoke.sql
       - name: Aplicar rascunho de salvamento atômico somente no PostgreSQL temporário
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/admin_save_member_atomic_draft.sql
-      - name: Testar cadastro e atualização atômicos
+      - name: Aplicar migração de cancelamento de ausência
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230090000_add_approved_absence_cancellation.sql
+      - name: Aplicar migração de gravação atômica de evento
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230110000_atomic_event_required_roles.sql
+      - name: Aplicar migração de validação do rodízio em lote
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230130000_fix_pair_rotation_batch_validation.sql
+      - name: Aplicar filtro de elegibilidade de substitutos
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230223117_filter_ineligible_swap_replacements.sql
+      - name: Aplicar exclusão lógica somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230235000_member_soft_delete.sql
+      - name: Testar cadastro e edição atômicos
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/admin-save-member-smoke.sql
+      - name: Testar preservação e bloqueios da exclusão lógica
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/admin-delete-member-smoke.sql
       - name: Testar concorrência entre aprovação e atribuição
         run: bash tests/postgres/absence-period-concurrency.sh
-      - name: Testar concorrência da exclusão transacional
+      - name: Testar concorrência da exclusão lógica
         run: bash tests/postgres/admin-delete-member-concurrency.sh
-      - name: Preparar coluna preexistente de funções obrigatórias no banco descartável
-        run: psql -v ON_ERROR_STOP=1 -c "alter table public.events add column if not exists required_role_ids uuid[] not null default '{}'::uuid[]"
-      - name: Aplicar migração de cancelamento de ausência somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230090000_add_approved_absence_cancellation.sql
-      - name: Aplicar migração de gravação atômica de evento somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230110000_atomic_event_required_roles.sql
-      - name: Aplicar migração de validação do rodízio em lote somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230130000_fix_pair_rotation_batch_validation.sql
-      - name: Aplicar filtro de elegibilidade de substitutos somente no PostgreSQL temporário
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230223117_filter_ineligible_swap_replacements.sql
       - name: Testar elegibilidade de substitutos
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/swap-replacement-eligibility-smoke.sql
-      - name: Verificar migrações reais e permissões RPC
+      - name: Verificar migrações e permissões RPC
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/production-migrations-smoke.sql
