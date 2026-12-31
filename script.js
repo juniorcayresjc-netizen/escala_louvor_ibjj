@@ -3158,7 +3158,7 @@ async function importBackup(file){
     console.error("Falha na validação local do backup:",error);
     if(status){
       status.className="notice";
-      status.textContent="Não foi possível validar o arquivo: "+(error.message||String(error))+". Nenhum dado foi enviado ou alterado.";
+      status.textContent="Não foi possível validar o arquivo: "+(error.message||String(error))+". Nenhum dado foi alterado; nenhum envio foi feito.";
     }
   }finally{
     $("import-file").value="";
