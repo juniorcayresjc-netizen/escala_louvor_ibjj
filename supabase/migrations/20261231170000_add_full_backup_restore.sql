@@ -189,7 +189,7 @@ begin
      or jsonb_typeof(v_payload->'generated_at') <> 'string'
      or jsonb_typeof(v_payload->'tables') <> 'object'
      or jsonb_typeof(v_payload->'counts') <> 'object'
-     or v_payload->'authentication'->>'included' <> 'false' then
+     or v_payload->'authentication'->>'included' is distinct from 'false' then
     raise exception 'RESTORE_INVALID: envelope, versão ou autenticação inválidos.';
   end if;
 
@@ -232,7 +232,8 @@ begin
 
   -- Eventos guardam funções requeridas em array (sem FK no schema).
   for v_row in select value from jsonb_array_elements(v_tables->'events') loop
-    if jsonb_typeof(v_row->'required_role_ids') not in ('array','null') then
+    if jsonb_typeof(v_row->'required_role_ids') is distinct from 'array'
+       and jsonb_typeof(v_row->'required_role_ids') is distinct from 'null' then
       raise exception 'RESTORE_INVALID: required_role_ids inválido.';
     end if;
     if jsonb_typeof(v_row->'required_role_ids')='array'
