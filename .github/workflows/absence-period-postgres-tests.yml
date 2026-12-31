@@ -10,6 +10,7 @@ on:
       - "tests/postgres/**"
       - "script.js"
       - "tests/*.test.*"
+      - "tests/assignment-write-api.test.cjs"
       - ".github/workflows/absence-period-postgres-tests.yml"
 
 permissions:
