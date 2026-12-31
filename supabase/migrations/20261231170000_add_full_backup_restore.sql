@@ -3,7 +3,7 @@
 begin;
 
 create schema if not exists backup_private;
-revoke all on schema backup_private from public, anon, authenticated;
+revoke all on schema backup_private from public, anon, authenticated, service_role;
 
 create or replace function backup_private.restore_insert_if_missing(
   p_table text,
