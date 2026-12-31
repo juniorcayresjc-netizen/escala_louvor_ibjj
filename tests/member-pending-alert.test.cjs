@@ -167,7 +167,7 @@ test("a exclusão lógica compartilhada retira a solicitação das listas dos en
   assert.ok(adminLoader.includes('.is("deleted_at",null)'), "a lista administrativa deve filtrar solicitações excluídas");
   assert.match(deleteHandler, /deleted_at:now/);
   assert.match(deleteHandler, /deleted_by_role:role/);
-  assert.match(deleteHandler, /refreshMemberScheduleRequests\\(\\)/);
-  assert.match(deleteHandler, /renderMemberRequests\\(\\)/);
-  assert.match(deleteHandler, /renderAdminRequests\\(\\)/);
+  assert.ok(deleteHandler.includes("refreshMemberScheduleRequests()"));
+  assert.ok(deleteHandler.includes("renderMemberRequests()"));
+  assert.ok(deleteHandler.includes("renderAdminRequests()"));
 });
