@@ -164,43 +164,6 @@ begin
 end;
 $function$;
 
-create or replace function public.guard_assignment_absence_period()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $function$
-declare
-  v_event_date date;
-begin
-  if current_setting('app.full_backup_restore',true) = 'on' then
-    return new;
-  end if;
-
-  if tg_op = 'UPDATE' and old.member_id is distinct from new.member_id then
-    perform 1 from public.members m
-    where m.id in (old.member_id, new.member_id)
-    order by m.id
-    for update;
-  else
-    perform 1 from public.members m where m.id = new.member_id for update;
-  end if;
-
-  select e.event_date into v_event_date
-  from public.events e where e.id = new.event_id;
-
-  if v_event_date is null then
-    raise exception 'A escala informada não foi encontrada.';
-  end if;
-
-  if public.member_has_approved_absence(new.member_id,new.event_id,v_event_date) then
-    raise exception 'Este integrante possui ausência aprovada nesta data e não pode ser escalado.';
-  end if;
-
-  return new;
-end;
-$function$;
-
 create or replace function public.set_assignment_history_snapshots()
 returns trigger
 language plpgsql
