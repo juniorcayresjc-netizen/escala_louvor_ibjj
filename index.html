@@ -239,13 +239,13 @@
     <section id="backup" class="page admin-only">
       <article class="card">
         <h2>Exportação e segurança</h2>
-        <p class="muted">Baixe uma cópia dos integrantes, funções e escalas atualmente carregados do Supabase. Esta exportação não inclui contas de acesso, solicitações nem o arquivo histórico de ausências.</p>
+        <p class="muted">Gere uma cópia integral das 11 tabelas do banco, incluindo escalas, integrantes, funções, solicitações, históricos, perfis e registros técnicos. O arquivo não inclui senhas, tokens nem credenciais de autenticação.</p>
         <div class="actions">
-          <button class="btn" id="export-backup" type="button">Exportar dados operacionais</button>
+          <button class="btn" id="export-backup" type="button">Exportar backup completo</button>
           <button class="btn secondary" id="import-button" type="button" disabled title="Restauração indisponível no momento">Restaurar backup (indisponível)</button>
           <input type="file" id="import-file" accept=".json" hidden disabled>
         </div>
-        <p class="muted">A restauração ainda não está disponível porque precisa de uma operação transacional que preserve os vínculos e o histórico.</p>
+        <p class="muted">A exportação confere as contagens e grava um checksum SHA-256. A restauração permanece bloqueada até ser testada de forma transacional em ambiente isolado.</p>
         <hr>
         <h3>Apagar dados</h3>
         <button class="btn danger" id="clear-data" type="button" disabled title="Limpeza geral desabilitada no banco compartilhado">Apagar todos os dados (indisponível)</button>
