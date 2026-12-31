@@ -1,4 +1,5 @@
 name: Testes PostgreSQL de ausências e exclusão lógica
+# End-to-end checks run against an isolated PostgreSQL 16 service; never the hosted project.
 
 on:
   push:
