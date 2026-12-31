@@ -42,5 +42,6 @@ test("migration preserva cadastro e bloqueia reativação e novas referências",
   assert.match(migration, /reject_deleted_member_absence_periods/i);
   assert.match(migration, /reject_deleted_member_swap_requests/i);
   assert.match(migration, /m\.deleted_at is null/i);
+  assert.match(migration, /revoke delete on table public\.members/i);
   assert.doesNotMatch(migration, /delete from public\.members/i);
 });
