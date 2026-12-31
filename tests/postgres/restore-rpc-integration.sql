@@ -357,6 +357,66 @@ begin
   end if;
 end $test$;
 
+-- RST-RPC-12: envelope, contagens e colunas são validados no servidor;
+-- falha após uma primeira inserção também precisa reverter tudo.
+do $test$
+declare
+  v_payload text;
+  v_checksum text;
+  v_rejected boolean;
+begin
+  v_payload := (pg_temp.make_restore_payload()::jsonb - 'tables')::text;
+  v_checksum := encode(extensions.digest(convert_to(v_payload,'UTF8'),'sha256'),'hex');
+  v_rejected := false;
+  begin
+    perform public.admin_restore_full_backup(v_payload,v_checksum);
+  exception when others then
+    if sqlerrm like 'RESTORE_INVALID:%' then v_rejected := true; else raise; end if;
+  end;
+  if not v_rejected then raise exception 'RST-RPC-12: envelope incompleto foi aceito.'; end if;
+
+  v_payload := jsonb_set(
+    pg_temp.make_restore_payload()::jsonb,
+    '{counts,roles}',
+    '1'::jsonb
+  )::text;
+  v_checksum := encode(extensions.digest(convert_to(v_payload,'UTF8'),'sha256'),'hex');
+  v_rejected := false;
+  begin
+    perform public.admin_restore_full_backup(v_payload,v_checksum);
+  exception when others then
+    if sqlerrm like 'RESTORE_INVALID:%' then v_rejected := true; else raise; end if;
+  end;
+  if not v_rejected then raise exception 'RST-RPC-12: contagem divergente foi aceita.'; end if;
+
+  v_payload := pg_temp.make_restore_payload(
+    p_roles => jsonb_build_array(
+      jsonb_build_object(
+        'id','40000000-0000-4000-8000-000000000097',
+        'name','Role temporária rollback',
+        'created_at','2026-12-31T12:00:00Z'
+      ),
+      jsonb_build_object(
+        'id','40000000-0000-4000-8000-000000000096',
+        'name','Role inválida',
+        'created_at','2026-12-31T12:00:00Z',
+        'unexpected_column','não permitido'
+      )
+    )
+  );
+  v_checksum := encode(extensions.digest(convert_to(v_payload,'UTF8'),'sha256'),'hex');
+  v_rejected := false;
+  begin
+    perform public.admin_restore_full_backup(v_payload,v_checksum);
+  exception when others then
+    if sqlerrm like 'RESTORE_INVALID:%' then v_rejected := true; else raise; end if;
+  end;
+  if not v_rejected
+     or exists(select 1 from public.roles where id='40000000-0000-4000-8000-000000000097') then
+    raise exception 'RST-RPC-12: colunas inválidas foram aceitas ou houve gravação parcial.';
+  end if;
+end $test$;
+
 -- RST-RPC-09: o modo especial termina com a chamada; gatilhos normais
 -- continuam protegendo novos vínculos e calculando snapshots em operações comuns.
 do $test$
