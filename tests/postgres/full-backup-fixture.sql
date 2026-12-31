@@ -257,7 +257,8 @@ for each row execute function public.set_absence_swap_request_role_snapshot();
 insert into auth.users(id) values
 ('10000000-0000-4000-8000-000000000001'),
 ('10000000-0000-4000-8000-000000000002'),
-('10000000-0000-4000-8000-000000000003');
+('10000000-0000-4000-8000-000000000003'),
+('10000000-0000-4000-8000-000000000004');
 insert into public.roles values
 ('40000000-0000-4000-8000-000000000001','Guitarra',now());
 insert into public.members(id,name,phone,status,notes,created_at,deleted_at,deleted_by)
