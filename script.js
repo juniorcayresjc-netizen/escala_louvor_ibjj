@@ -9,7 +9,7 @@ const DEFAULT_ROLES = [
 const STORAGE_KEY = "escala_louvor_v2";
 
 // Desativado até a RPC ser aplicada e validada no Supabase.
-const USE_ATOMIC_MEMBER_DELETE = false;
+const USE_ATOMIC_MEMBER_DELETE = true;
 
 const $ = id => document.getElementById(id);
 
@@ -489,7 +489,7 @@ async function loadCloudDirectory({allowLegacySync=true}={}){
     let {data:roles,error:rolesError}=await client.from("roles").select("id,name").order("name");
     if(rolesError) throw rolesError;
     const {data:members,error:membersError}=await client
-      .from("members").select("id,name,phone,status,notes").order("name");
+      .from("members").select("id,name,phone,status,notes,deleted_at,deleted_by").order("name");
     if(membersError) throw membersError;
     const {data:links,error:linksError}=await client.from("member_roles").select("member_id,role_id");
     if(linksError) throw linksError;
@@ -499,6 +499,7 @@ async function loadCloudDirectory({allowLegacySync=true}={}){
     db.members=(members||[]).map(member=>({
       id:member.id,name:member.name,phone:member.phone||"",
       status:member.status||"Ativo",notes:member.notes||"",
+      deleted_at:member.deleted_at||null,deleted_by:member.deleted_by||null,
       roles:(links||[]).filter(link=>link.member_id===member.id)
         .map(link=>roleNames.get(link.role_id)).filter(Boolean)
     }));
@@ -654,28 +655,9 @@ async function saveMemberToCloud(member,isNew){
 
 async function deleteMemberFromCloud(id){
   const client=window.supabaseClient;
-  if(USE_ATOMIC_MEMBER_DELETE){
-    const {data,error}=await client.rpc("admin_delete_member",{p_member_id:id});
-    if(error)throw error;
-    if(data!==true)throw new Error("O integrante não foi encontrado ou não pôde ser excluído.");
-    return;
-  }
-  const checks=await Promise.all([
-    client.from("assignments").select("id",{count:"exact",head:true}).eq("member_id",id),
-    client.from("user_profiles").select("id",{count:"exact",head:true}).eq("member_id",id),
-    client.from("absence_period_requests").select("id",{count:"exact",head:true}).eq("member_id",id),
-    client.from("absence_period_assignment_archive").select("id",{count:"exact",head:true}).eq("member_id",id),
-    client.from("absence_swap_requests").select("id",{count:"exact",head:true})
-      .or("member_id.eq."+id+",replacement_member_id.eq."+id)
-  ]);
-  const failed=checks.find(result=>result.error);
-  if(failed) throw new Error("Não foi possível verificar o histórico e os vínculos do integrante. Nenhuma exclusão foi solicitada ao banco.");
-  const [assignments,profiles,periodRequests,archivedAssignments,swapRequests]=checks.map(result=>result.count||0);
-  if(assignments||profiles||periodRequests||archivedAssignments||swapRequests){
-    throw new Error("Este integrante possui histórico ou vínculos (escalas: "+assignments+", contas vinculadas: "+profiles+", ausências: "+periodRequests+", escalas arquivadas: "+archivedAssignments+", solicitações de troca: "+swapRequests+"). A exclusão definitiva foi bloqueada para preservar os registros. Altere o status para Inativo, se necessário.");
-  }
-  const {error}=await client.from("members").delete().eq("id",id);
-  if(error) throw error;
+  const {data,error}=await client.rpc("admin_delete_member",{p_member_id:id});
+  if(error)throw error;
+  if(data!==true)throw new Error("O integrante não foi encontrado ou já foi excluído.");
 }
 
 function createWriteOperationId(){
@@ -1610,7 +1592,7 @@ function renderMembers(){
   const search=$("member-search").value.toLowerCase();
   const role=$("member-filter").value;
 
-  const list=db.members.filter(m=>
+  const list=db.members.filter(m=>!m.deleted_at &&
     (m.name.toLowerCase().includes(search)||
     (m.phone||"").includes(search)) &&
     (!role||m.roles.includes(role))
@@ -1646,6 +1628,7 @@ function openMember(id=null){
   if(id){
     const m=db.members.find(x=>x.id===id);
     if(!m)return;
+    if(m.deleted_at){alert("Este integrante foi excluído e não pode mais ser editado.");return;}
 
     $("member-name").value=m.name;
     $("member-phone").value=m.phone||"";
@@ -1712,12 +1695,15 @@ $("member-form").addEventListener("submit",async event=>{
 async function deleteMember(id){
   const member=db.members.find(m=>m.id===id);
   if(!member)return;
-  if(!confirm("Excluir "+member.name+"?"))return;
+  if(member.deleted_at){alert("Este integrante já foi excluído.");return;}
+  if(!confirm("Excluir "+member.name+"? O cadastro e o histórico serão preservados, mas ele deixará de aparecer nas operações atuais."))return;
   if(!cloudDirectoryReady){alert("A conexão com o banco não está pronta. Atualize a página e tente novamente.");return;}
   try{
     await deleteMemberFromCloud(id);
-    db.members=db.members.filter(m=>m.id!==id);
+    const deletedAt=new Date().toISOString();
+    db.members=db.members.map(m=>m.id===id?{...m,deleted_at:deletedAt}:m);
     saveDB();
+    renderAll();
   }catch(error){
     console.error("Erro ao excluir integrante:",error);
     alert("Não foi possível excluir do banco: "+error.message);
@@ -1790,7 +1776,7 @@ function generateAutomaticSchedules(event,absencePeriods){
     };
   });
   const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
-  const pairMembers=["jairo","tiane"].map(name=>db.members.find(m=>normalizeName(m.name)===name));
+  const pairMembers=["jairo","tiane"].map(name=>db.members.find(m=>!m.deleted_at&&normalizeName(m.name)===name));
   const pairExists=pairMembers.every(Boolean);
   if(!pairExists)throw new Error("Não foi possível localizar Jairo e Tiane no cadastro. Confira os nomes dos dois integrantes.");
   const [jairo,tiane]=pairMembers;
@@ -1844,7 +1830,7 @@ function generateAutomaticSchedules(event,absencePeriods){
   // Rodízio explícito de backing vocals: Jairo e Tiane ficam fixos,
   // enquanto os outros cinco integrantes alternam em pares a cada domingo.
   const backingRotationMembers=db.members
-    .filter(m=>m.status==="Ativo"&&m.roles.includes("Backing vocal")&&m.id!==jairo.id&&m.id!==tiane.id)
+    .filter(m=>!m.deleted_at&&m.status==="Ativo"&&m.roles.includes("Backing vocal")&&m.id!==jairo.id&&m.id!==tiane.id)
     .sort((a,b)=>historyLastDate(a.id).localeCompare(historyLastDate(b.id))||historyCount(a.id)-historyCount(b.id)||a.name.localeCompare(b.name));
   let backingRotationIndex=0;
   const roleOrder=[...db.roles].sort((a,b)=>{
@@ -1854,7 +1840,7 @@ function generateAutomaticSchedules(event,absencePeriods){
     return priority(a)-priority(b);
   });
   for(const role of roleOrder){
-    const eligibleMembers=db.members.filter(m=>m.roles.includes(role)&&m.id!==tiane.id);
+    const eligibleMembers=db.members.filter(m=>!m.deleted_at&&m.roles.includes(role)&&m.id!==tiane.id);
     const wanted=role==="Backing vocal"?3:1;
     const roleCounts=new Map(eligibleMembers.map(m=>[m.id,0]));
     const roleLastEvent=new Map();
@@ -2014,7 +2000,7 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
   const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
   const jairo=members.find(member=>normalizeName(member.name)==="jairo");
   const tiane=members.find(member=>normalizeName(member.name)==="tiane");
-  if(!jairo||!tiane)return {valid:false,reason:"Não foi possível localizar Jairo e Tiane para validar a regra de escala conjunta."};
+  if(!jairo||!tiane||jairo.deleted_at||tiane.deleted_at)return {valid:false,reason:"Jairo ou Tiane não está disponível no cadastro ativo para validar a regra de escala conjunta."};
   const absenceCheck=validateEventsAgainstAbsence(events,absencePeriods);
   if(!absenceCheck.valid)return absenceCheck;
   const byDate=new Map();
@@ -2595,7 +2581,7 @@ function getAvailableMembersForDate(members,role,eventDate,absencePeriods,eventI
   }
   if(!Array.isArray(members))return [];
   return members.filter(member=>
-    member&&member.status==="Ativo"&&Array.isArray(member.roles)&&member.roles.includes(role)&&
+    member&&!member.deleted_at&&member.status==="Ativo"&&Array.isArray(member.roles)&&member.roles.includes(role)&&
     !isMemberUnavailableOnDate(member.id,eventDate,absencePeriods,eventId)
   );
 }
