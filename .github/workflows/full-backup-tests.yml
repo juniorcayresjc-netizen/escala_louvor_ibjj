@@ -9,6 +9,7 @@ on:
       - "script.js"
       - "index.html"
       - "tests/full-backup-export.test.cjs"
+      - "tests/assignment-write-api.test.cjs"
       - "tests/postgres/**"
       - ".github/workflows/full-backup-tests.yml"
   pull_request:
