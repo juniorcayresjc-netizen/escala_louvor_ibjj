@@ -2967,29 +2967,43 @@ const FULL_BACKUP_TABLES = [
 
 function validateFullBackupPayload(payload){
   if(!payload || typeof payload!=="object" || Array.isArray(payload)){
-    throw new Error("O banco retornou um arquivo de backup inválido.");
+    throw new Error("O arquivo de backup é inválido.");
+  }
+  const expectedFields=["authentication","counts","format","generated_at","schema_version","tables"];
+  if(JSON.stringify(Object.keys(payload).sort())!==JSON.stringify(expectedFields)){
+    throw new Error("O envelope do backup contém campos ausentes ou inesperados.");
   }
   if(payload.format!=="escala-louvor-full-backup" || payload.schema_version!==1){
     throw new Error("Formato ou versão do backup não reconhecidos.");
   }
-  if(!payload.tables || typeof payload.tables!=="object"){
+  if(typeof payload.generated_at!=="string" || Number.isNaN(Date.parse(payload.generated_at))){
+    throw new Error("A data de geração do backup é inválida.");
+  }
+  if(!payload.tables || typeof payload.tables!=="object" || Array.isArray(payload.tables)){
     throw new Error("O backup não contém a estrutura de tabelas.");
   }
-  const actualTables=Object.keys(payload.tables).sort();
+  if(!payload.counts || typeof payload.counts!=="object" || Array.isArray(payload.counts)){
+    throw new Error("O backup não contém as contagens das tabelas.");
+  }
   const expectedTables=[...FULL_BACKUP_TABLES].sort();
-  if(JSON.stringify(actualTables)!==JSON.stringify(expectedTables)){
-    throw new Error("O backup não contém exatamente as 11 tabelas esperadas.");
+  const actualTables=Object.keys(payload.tables).sort();
+  const actualCounts=Object.keys(payload.counts).sort();
+  if(JSON.stringify(actualTables)!==JSON.stringify(expectedTables) ||
+     JSON.stringify(actualCounts)!==JSON.stringify(expectedTables)){
+    throw new Error("O backup não contém exatamente as 11 tabelas e contagens esperadas.");
   }
   for(const table of FULL_BACKUP_TABLES){
     const rows=payload.tables[table];
-    if(!Array.isArray(rows)){
+    if(!Array.isArray(rows) || rows.some(row=>!row || typeof row!=="object" || Array.isArray(row))){
       throw new Error("A tabela "+table+" não foi exportada corretamente.");
     }
-    if(Number(payload.counts?.[table])!==rows.length){
+    if(!Number.isSafeInteger(payload.counts[table]) ||
+       payload.counts[table]<0 || payload.counts[table]!==rows.length){
       throw new Error("A contagem de registros da tabela "+table+" não confere.");
     }
   }
-  if(payload.authentication?.included!==false){
+  if(!payload.authentication || typeof payload.authentication!=="object" ||
+     Array.isArray(payload.authentication) || payload.authentication.included!==false){
     throw new Error("O backup não pode incluir credenciais de autenticação.");
   }
   return true;
@@ -3018,6 +3032,27 @@ async function verifyFullBackupChecksum(backup, subtle=window.crypto?.subtle){
     throw new Error("A verificação de integridade do backup falhou.");
   }
   return true;
+}
+
+// Prepara os argumentos da RPC de restauração, mas não executa a gravação.
+// A interface permanece bloqueada até autorização específica para ativar a restauração.
+async function prepareFullBackupRestoreRequest(backup, subtle=window.crypto?.subtle){
+  if(!backup || typeof backup!=="object" || Array.isArray(backup)){
+    throw new Error("O arquivo de backup é inválido.");
+  }
+  const {integrity,...payload}=backup;
+  if(!integrity || typeof integrity!=="object" || Array.isArray(integrity) ||
+     JSON.stringify(Object.keys(integrity).sort())!==JSON.stringify(["algorithm","checksum"]) ||
+     integrity.algorithm!=="SHA-256" || typeof integrity.checksum!=="string" ||
+     !/^[a-f0-9]{64}$/.test(integrity.checksum)){
+    throw new Error("O arquivo não contém um checksum SHA-256 válido.");
+  }
+  validateFullBackupPayload(payload);
+  await verifyFullBackupChecksum(backup,subtle);
+  return {
+    p_payload_text:JSON.stringify(payload),
+    p_checksum:integrity.checksum
+  };
 }
 
 async function exportBackup(){
