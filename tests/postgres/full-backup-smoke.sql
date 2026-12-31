@@ -21,7 +21,7 @@ begin
     raise exception 'Formato ou versão do backup incorretos.';
   end if;
 
-  if jsonb_object_length(v_backup->'tables') <> 11 then
+  if (select count(*) from jsonb_object_keys(v_backup->'tables')) <> 11 then
     raise exception 'O backup deve conter exatamente as 11 tabelas previstas.';
   end if;
 
