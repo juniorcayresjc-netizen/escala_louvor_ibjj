@@ -145,3 +145,29 @@ test("o aviso fica na tela inicial e atualiza automaticamente", () => {
   assert.match(source, /refreshMemberPendingAlert\(\)/);
   assert.match(source, /data-action="open-member-requests"/);
 });
+
+test("a recusa administrativa orienta o uso do botão de excluir solicitação tratada", () => {
+  assert.match(source, /Esta solicitação de troca foi recusada pela administração/);
+  assert.match(source, /use o botão <strong>Excluir solicitação tratada<\/strong>/);
+  assert.match(source, /remove a solicitação das listas dos outros envolvidos/);
+  assert.match(source, /preservando o registro no histórico/);
+});
+
+test("a exclusão lógica compartilhada retira a solicitação das listas dos envolvidos", () => {
+  const loadStart = source.indexOf("async function loadMemberRequests()");
+  const loadEnd = source.indexOf("\\nasync function refreshMemberPendingAlert", loadStart);
+  const adminStart = source.indexOf("async function renderAdminRequests()");
+  const adminEnd = source.indexOf("\\nfunction", adminStart + 20);
+  const deleteStart = source.indexOf("async function softDeleteRequest(");
+  const deleteEnd = source.indexOf("\\nasync function respondToSwapRequest", deleteStart);
+  const memberLoader = source.slice(loadStart, loadEnd);
+  const adminLoader = source.slice(adminStart, adminEnd);
+  const deleteHandler = source.slice(deleteStart, deleteEnd);
+  assert.match(memberLoader, /\\.is\\("deleted_at",null\\)/);
+  assert.match(adminLoader, /\\.is\\("deleted_at",null\\)/);
+  assert.match(deleteHandler, /deleted_at:now/);
+  assert.match(deleteHandler, /deleted_by_role:role/);
+  assert.match(deleteHandler, /refreshMemberScheduleRequests\\(\\)/);
+  assert.match(deleteHandler, /renderMemberRequests\\(\\)/);
+  assert.match(deleteHandler, /renderAdminRequests\\(\\)/);
+});
