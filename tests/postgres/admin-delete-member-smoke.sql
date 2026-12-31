@@ -1,87 +1,35 @@
 \set ON_ERROR_STOP on
 
--- Fixture adicional isolada para testar admin_delete_member.
+-- A migration de exclusão lógica deve preservar registros relacionados.
 insert into auth.users(id) values
 ('10000000-0000-4000-8000-000000000007'),
-('10000000-0000-4000-8000-000000000008'),
-('10000000-0000-4000-8000-000000000009'),
-('10000000-0000-4000-8000-000000000010'),
-('10000000-0000-4000-8000-000000000011'),
-('10000000-0000-4000-8000-000000000012'),
-('10000000-0000-4000-8000-000000000013'),
-('10000000-0000-4000-8000-000000000014'),
-('10000000-0000-4000-8000-000000000015');
+('10000000-0000-4000-8000-000000000008')
+on conflict (id) do nothing;
 
+insert into public.members(id,name,status) values
+('20000000-0000-4000-8000-000000000007','Teste soft delete com escala','Ativo'),
+('20000000-0000-4000-8000-000000000008','Teste soft delete com conta','Ativo')
+on conflict (id) do nothing;
 
-insert into public.members(id,name) values
-('20000000-0000-4000-8000-000000000007','Teste exclusão assignment'),
-('20000000-0000-4000-8000-000000000008','Teste exclusão profile'),
-('20000000-0000-4000-8000-000000000009','Teste exclusão ausência'),
-('20000000-0000-4000-8000-000000000010','Teste exclusão arquivo'),
-('20000000-0000-4000-8000-000000000011','Teste exclusão troca'),
-('20000000-0000-4000-8000-000000000012','Teste exclusão livre'),
-('20000000-0000-4000-8000-000000000013','Teste autorização integrante'),
-('20000000-0000-4000-8000-000000000014','Teste corrida assignment'),
-('20000000-0000-4000-8000-000000000015','Teste corrida delete'),
-('20000000-0000-4000-8000-000000000016','Teste corrida revogação admin'),
-('20000000-0000-4000-8000-000000000017','Teste corrida exclusão autorizada'),
-('20000000-0000-4000-8000-000000000018','Corrida FK member_roles'),
-('20000000-0000-4000-8000-000000000019','Corrida FK user_profiles'),
-('20000000-0000-4000-8000-000000000020','Corrida FK absence period'),
-('20000000-0000-4000-8000-000000000021','Corrida FK swap member'),
-('20000000-0000-4000-8000-000000000022','Corrida FK swap replacement');
+insert into public.user_profiles(id,member_id,access_role)
+values ('10000000-0000-4000-8000-000000000008',
+        '20000000-0000-4000-8000-000000000008','member')
+on conflict (id) do nothing;
 
-insert into public.user_profiles(id,member_id,access_role) values
-('10000000-0000-4000-8000-000000000008','20000000-0000-4000-8000-000000000008','member'),
-('10000000-0000-4000-8000-000000000009','20000000-0000-4000-8000-000000000009','member'),
-('10000000-0000-4000-8000-000000000013','20000000-0000-4000-8000-000000000013','member');
+insert into public.member_roles(member_id,role_id)
+values ('20000000-0000-4000-8000-000000000007',
+        '30000000-0000-4000-8000-000000000001')
+on conflict do nothing;
 
-insert into public.member_roles(member_id,role_id) values
-('20000000-0000-4000-8000-000000000007','30000000-0000-4000-8000-000000000001'),
-('20000000-0000-4000-8000-000000000014','30000000-0000-4000-8000-000000000001'),
-('20000000-0000-4000-8000-000000000015','30000000-0000-4000-8000-000000000001');
-
-insert into public.assignments(event_id,member_id,role_id) values
-('40000000-0000-4000-8000-000000000001',
- '20000000-0000-4000-8000-000000000007',
- '30000000-0000-4000-8000-000000000001');
-
-insert into public.absence_period_requests(user_id,member_id,start_date,end_date,reason)
-values ('10000000-0000-4000-8000-000000000009',
-        '20000000-0000-4000-8000-000000000009',
-        '2027-02-01','2027-02-05','Teste de bloqueio');
-
-insert into public.absence_period_requests(id,user_id,member_id,start_date,end_date,reason,status)
-values ('60000000-0000-4000-8000-000000000001',
-        '10000000-0000-4000-8000-000000000001',
-        '20000000-0000-4000-8000-000000000010',
-        '2027-02-01','2027-02-05','Snapshot de teste','approved');
-
-insert into public.absence_period_assignment_archive(
-  absence_request_id,original_assignment_id,event_id,event_name,event_type,
-  event_date,event_time,event_location,member_id,member_name,role_id,role_name
-) values (
-  '60000000-0000-4000-8000-000000000001',
-  '70000000-0000-4000-8000-000000000001',
-  '40000000-0000-4000-8000-000000000001',
-  'Evento arquivado','Culto','2027-01-15','19:00','Local teste',
-  '20000000-0000-4000-8000-000000000010',
-  'Teste exclusão arquivo',
-  '30000000-0000-4000-8000-000000000001','Guitarra'
-);
-
-insert into public.absence_swap_requests(
-  user_id,member_id,event_id,request_type,status,replacement_member_id
-) values (
-  '10000000-0000-4000-8000-000000000001',
-  '20000000-0000-4000-8000-000000000011',
-  '40000000-0000-4000-8000-000000000001',
-  'swap','pending','20000000-0000-4000-8000-000000000002'
-);
+insert into public.assignments(event_id,member_id,role_id)
+values ('40000000-0000-4000-8000-000000000001',
+        '20000000-0000-4000-8000-000000000007',
+        '30000000-0000-4000-8000-000000000001')
+on conflict do nothing;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
 
--- ACL: somente authenticated recebe EXECUTE; a função valida admin internamente.
+-- Somente authenticated recebe EXECUTE; a função valida admin internamente.
 do $$
 begin
   if has_function_privilege('anon','public.admin_delete_member(uuid)','EXECUTE') then
@@ -99,93 +47,92 @@ begin
   end if;
 end $$;
 
--- Cada uma das cinco categorias de referência bloqueia a exclusão isoladamente.
+-- Exclui logicamente mesmo quando existem escalas, vínculos e conta de acesso.
+do $$
+begin
+  if public.admin_delete_member('20000000-0000-4000-8000-000000000007') is distinct from true then
+    raise exception 'O integrante com histórico não foi marcado como excluído.';
+  end if;
+  if not exists(select 1 from public.members
+      where id='20000000-0000-4000-8000-000000000007'
+        and deleted_at is not null
+        and deleted_by='10000000-0000-4000-8000-000000000001') then
+    raise exception 'O cadastro não preservou deleted_at/deleted_by.';
+  end if;
+  if not exists(select 1 from public.assignments
+      where member_id='20000000-0000-4000-8000-000000000007') then
+    raise exception 'A escala histórica foi removida.';
+  end if;
+  if not exists(select 1 from public.member_roles
+      where member_id='20000000-0000-4000-8000-000000000007') then
+    raise exception 'O vínculo de função foi removido.';
+  end if;
+end $$;
+
+do $$
+begin
+  if public.admin_delete_member('20000000-0000-4000-8000-000000000008') is distinct from true then
+    raise exception 'O integrante com conta vinculada não foi marcado como excluído.';
+  end if;
+  if not exists(select 1 from public.user_profiles
+      where id='10000000-0000-4000-8000-000000000008'
+        and member_id='20000000-0000-4000-8000-000000000008') then
+    raise exception 'A conta de acesso ou seu vínculo foi removido.';
+  end if;
+end $$;
+
+-- Repetição e UUID inexistente não alteram dados.
+do $$
+begin
+  if public.admin_delete_member('20000000-0000-4000-8000-000000000007') is distinct from false then
+    raise exception 'A segunda exclusão deveria retornar false.';
+  end if;
+  if public.admin_delete_member('20000000-0000-4000-8000-000000000099') is distinct from false then
+    raise exception 'UUID inexistente deveria retornar false.';
+  end if;
+end $$;
+
+-- Edição administrativa não pode ressuscitar o cadastro excluído.
+do $$
+declare blocked boolean:=false;
+begin
+  begin
+    perform public.admin_save_member(
+      '20000000-0000-4000-8000-000000000007',
+      'Nome que não deve persistir','11999990000','Ativo','',
+      array['30000000-0000-4000-8000-000000000001'::uuid]
+    );
+  exception when raise_exception then
+    if sqlerrm like 'O integrante não existe ou foi excluído%' then blocked:=true; else raise; end if;
+  end;
+  if not blocked then raise exception 'A edição conseguiu ressuscitar um integrante excluído.'; end if;
+end $$;
+
+-- Referências novas a integrante excluído são rejeitadas.
+do $$
+declare blocked boolean:=false;
+begin
+  begin
+    insert into public.assignments(event_id,member_id,role_id)
+    values ('40000000-0000-4000-8000-000000000001',
+            '20000000-0000-4000-8000-000000000007',
+            '30000000-0000-4000-8000-000000000001');
+  exception when raise_exception then
+    if sqlerrm like 'Este integrante foi excluído%' then blocked:=true; else raise; end if;
+  end;
+  if not blocked then raise exception 'Nova escala para integrante excluído foi aceita.'; end if;
+end $$;
+
+-- Perfil member não pode chamar a operação administrativa.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000008',false);
 do $$
 declare blocked boolean:=false;
 begin
   begin perform public.admin_delete_member('20000000-0000-4000-8000-000000000007');
   exception when raise_exception then
-    if sqlerrm like 'Exclusão bloqueada:%' then blocked:=true; else raise; end if;
-  end;
-  if not blocked or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000007') then
-    raise exception 'A exclusão com assignment não foi bloqueada com preservação.';
-  end if;
-end $$;
-
-do $$
-declare blocked boolean:=false;
-begin
-  begin perform public.admin_delete_member('20000000-0000-4000-8000-000000000008');
-  exception when raise_exception then
-    if sqlerrm like 'Exclusão bloqueada:%' then blocked:=true; else raise; end if;
-  end;
-  if not blocked or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000008') then
-    raise exception 'A exclusão com perfil vinculado não foi bloqueada com preservação.';
-  end if;
-end $$;
-
-do $$
-declare blocked boolean:=false;
-begin
-  begin perform public.admin_delete_member('20000000-0000-4000-8000-000000000009');
-  exception when raise_exception then
-    if sqlerrm like 'Exclusão bloqueada:%' then blocked:=true; else raise; end if;
-  end;
-  if not blocked or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000009') then
-    raise exception 'A exclusão com pedido de ausência não foi bloqueada com preservação.';
-  end if;
-end $$;
-
-do $$
-declare blocked boolean:=false;
-begin
-  begin perform public.admin_delete_member('20000000-0000-4000-8000-000000000010');
-  exception when raise_exception then
-    if sqlerrm like 'Exclusão bloqueada:%' then blocked:=true; else raise; end if;
-  end;
-  if not blocked or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000010') then
-    raise exception 'A exclusão com snapshot arquivado não foi bloqueada com preservação.';
-  end if;
-end $$;
-
-do $$
-declare blocked boolean:=false;
-begin
-  begin perform public.admin_delete_member('20000000-0000-4000-8000-000000000011');
-  exception when raise_exception then
-    if sqlerrm like 'Exclusão bloqueada:%' then blocked:=true; else raise; end if;
-  end;
-  if not blocked or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000011') then
-    raise exception 'A exclusão com solicitação de troca não foi bloqueada com preservação.';
-  end if;
-end $$;
-
--- UUID inexistente retorna false; integrante sem referências pode ser excluído.
-do $$
-begin
-  if public.admin_delete_member('20000000-0000-4000-8000-000000000099') is distinct from false then
-    raise exception 'UUID inexistente não retornou false.';
-  end if;
-  if public.admin_delete_member('20000000-0000-4000-8000-000000000012') is distinct from true then
-    raise exception 'Integrante sem referências não foi excluído.';
-  end if;
-  if exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000012') then
-    raise exception 'Integrante elegível permaneceu no cadastro.';
-  end if;
-end $$;
-
--- Perfil member não pode executar a função administrativa.
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000013',false);
-do $$
-declare blocked boolean:=false;
-begin
-  begin perform public.admin_delete_member('20000000-0000-4000-8000-000000000013');
-  exception when raise_exception then
     if sqlerrm like 'Somente um administrador%' then blocked:=true; else raise; end if;
   end;
-  if not blocked or not exists(select 1 from public.members where id='20000000-0000-4000-8000-000000000013') then
-    raise exception 'Perfil member conseguiu excluir integrante ou perdeu seu cadastro.';
-  end if;
+  if not blocked then raise exception 'Perfil member conseguiu excluir integrante.'; end if;
 end $$;
 
-select 'admin-delete-member-smoke: PASS' as result;
+select 'admin-soft-delete-member-smoke: PASS' as result;
