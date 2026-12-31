@@ -155,6 +155,106 @@ create table public.assignment_write_operations(
   created_at timestamptz not null default now()
 );
 
+-- Gatilhos relevantes do schema real: impedem novos vínculos com membros
+-- excluídos e normalmente recalculam snapshots. A migration de restore deve
+-- preservar dados históricos sem desligar FKs ou CHECK constraints.
+create or replace function public.member_has_approved_absence(
+  p_member_id uuid,p_event_id uuid,p_event_date date
+) returns boolean language sql stable as $
+  select exists(
+    select 1 from public.absence_period_requests r
+    where r.member_id=p_member_id and r.status='approved'
+      and p_event_date between r.start_date and r.end_date
+  );
+$;
+
+create or replace function public.reject_deleted_member_reference()
+returns trigger language plpgsql security definer set search_path=''
+as $
+declare v_member_id uuid; v_replacement_id uuid; v_deleted_at timestamptz;
+begin
+  if current_setting('app.full_backup_restore',true)='on' then return new; end if;
+  v_member_id:=nullif(to_jsonb(new)->>'member_id','')::uuid;
+  if v_member_id is not null then
+    select deleted_at into v_deleted_at from public.members where id=v_member_id for share;
+    if v_deleted_at is not null then raise exception 'Membro excluído'; end if;
+  end if;
+  if tg_table_name='absence_swap_requests' then
+    v_replacement_id:=nullif(to_jsonb(new)->>'replacement_member_id','')::uuid;
+    if v_replacement_id is not null then
+      select deleted_at into v_deleted_at from public.members where id=v_replacement_id for share;
+      if v_deleted_at is not null then raise exception 'Substituto excluído'; end if;
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+create or replace function public.guard_assignment_absence_period()
+returns trigger language plpgsql security definer set search_path=''
+as $
+declare v_event_date date;
+begin
+  if current_setting('app.full_backup_restore',true)='on' then return new; end if;
+  select event_date into v_event_date from public.events where id=new.event_id;
+  if public.member_has_approved_absence(new.member_id,new.event_id,v_event_date) then
+    raise exception 'Ausência aprovada';
+  end if;
+  return new;
+end;
+$;
+
+create or replace function public.set_assignment_history_snapshots()
+returns trigger language plpgsql set search_path=''
+as $
+begin
+  if current_setting('app.full_backup_restore',true)='on' then return new; end if;
+  select name into new.member_name_snapshot from public.members where id=new.member_id;
+  select name into new.role_name_snapshot from public.roles where id=new.role_id;
+  return new;
+end;
+$;
+
+create or replace function public.set_absence_swap_request_role_snapshot()
+returns trigger language plpgsql security definer set search_path=''
+as $
+begin
+  if current_setting('app.full_backup_restore',true)='on' then return new; end if;
+  if new.request_type='absence' then
+    if new.role_id is not null or new.role_snapshot_name is not null then
+      raise exception 'Ausência não deve conter função';
+    end if;
+    return new;
+  end if;
+  if new.role_id is not null then
+    select name into new.role_snapshot_name from public.roles where id=new.role_id;
+  end if;
+  return new;
+end;
+$;
+
+create trigger reject_deleted_member_assignments
+before insert or update of member_id on public.assignments
+for each row execute function public.reject_deleted_member_reference();
+create trigger reject_deleted_member_roles
+before insert or update of member_id on public.member_roles
+for each row execute function public.reject_deleted_member_reference();
+create trigger reject_deleted_member_absence_periods
+before insert or update of member_id on public.absence_period_requests
+for each row execute function public.reject_deleted_member_reference();
+create trigger reject_deleted_member_swap_requests
+before insert or update of member_id,replacement_member_id on public.absence_swap_requests
+for each row execute function public.reject_deleted_member_reference();
+create trigger trg_guard_assignment_absence_period
+before insert or update on public.assignments
+for each row execute function public.guard_assignment_absence_period();
+create trigger trg_set_assignment_history_snapshot
+before insert or update on public.assignments
+for each row execute function public.set_assignment_history_snapshots();
+create trigger trg_set_absence_swap_request_role_snapshot
+before insert on public.absence_swap_requests
+for each row execute function public.set_absence_swap_request_role_snapshot();
+
 insert into auth.users(id) values
 ('10000000-0000-4000-8000-000000000001'),
 ('10000000-0000-4000-8000-000000000002'),
