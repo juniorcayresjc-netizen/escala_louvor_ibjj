@@ -33,24 +33,37 @@ test("toda escrita de participações usa a API transacional", () => {
   assert.match(source, /rpc\(["']admin_review_member_request["']/);
 });
 
-test("UI habilita exportação integral e mantém restauração e limpeza bloqueadas", () => {
+test("UI mantém exportação habilitada, restauração condicionada à validação e limpeza bloqueada", () => {
   const section=html.slice(html.indexOf('<section id="backup"'),html.indexOf("</section>",html.indexOf('<section id="backup"')));
-  assert.match(section,/id="export-backup"[^>]*>Exportar backup completo \(11 tabelas\)/);
+  assert.match(section,/id="export-backup"[^>]*>Exportar backup completo \\(11 tabelas\\)/);
   assert.match(section,/id="export-operational-backup"/);
-  assert.match(section,/id="import-button"[^>]*disabled/);
+  assert.match(section,/id="import-button"[^>]*disabled[^>]*>Restaurar backup \\(aguardando validação\\)/);
+  assert.match(section,/id="select-restore-backup"/);
   assert.match(section,/id="clear-data"[^>]*disabled/);
   assert.match(section,/não inclui senhas, tokens nem credenciais de autenticação/i);
-  assert.match(section,/exportação integral está habilitada/i);
-  assert.match(section,/restauração permanece bloqueada/i);
+  assert.match(section,/validação confere localmente/i);
+  assert.match(section,/após a validação[\\s\\S]*confirmação explícita/i);
 });
 
-test("frontend não conecta botões desabilitados a ações de importação ou limpeza", () => {
-  assert.match(source,/\$\("export-backup"\)\.addEventListener\("click",exportBackup\)/);
-  assert.match(source,/\$\("export-operational-backup"\)\.addEventListener\("click",exportOperationalBackup\)/);
-  assert.doesNotMatch(source,/\$\("import-button"\)\.addEventListener/);
-  assert.doesNotMatch(source,/\$\("clear-data"\)\.addEventListener/);
+test("frontend conecta restauração somente ao fluxo de validação e confirmação, mantendo limpeza sem ação", () => {
+  assert.match(source,/\\$\\("export-backup"\\)\\.addEventListener\\("click",exportBackup\\)/);
+  assert.match(source,/\\$\\("export-operational-backup"\\)\\.addEventListener\\("click",exportOperationalBackup\\)/);
+  assert.match(source,/\\$\\("select-restore-backup"\\)\\.addEventListener\\("click"/);
+  assert.match(source,/\\$\\("import-file"\\)\\.addEventListener\\("change",event=>importBackup/);
+  assert.match(source,/\\$\\("import-button"\\)\\.addEventListener\\("click",executeFullBackupRestore\\)/);
+  assert.doesNotMatch(source,/\\$\\("clear-data"\\)\\.addEventListener/);
+  const validation=source.slice(source.indexOf("function importBackup(file)"),source.indexOf("async function executeFullBackupRestore"));
+  assert.match(validation,/currentUserRole!==["']admin["']/);
+  assert.match(validation,/prepareFullBackupRestoreRequest\\(backup\\)/);
+  assert.match(validation,/pendingFullBackupRestoreRequest=request/);
+  assert.match(validation,/restoreButton.disabled=false/);
+  const execution=source.slice(source.indexOf("async function executeFullBackupRestore"),source.indexOf("function clearData"));
+  assert.match(execution,/currentUserRole!==["']admin["']/);
+  assert.match(execution,/!pendingFullBackupRestoreRequest/);
+  assert.match(execution,/window.confirm\\(/);
+  assert.match(execution,/rpc\\(["']admin_restore_full_backup["']/);
+  assert.match(execution,/button.disabled=true/);
 });
-
 test("exportação completa usa RPC administrativa e confere integridade", () => {
   const block=source.slice(source.indexOf("async function exportBackup"),source.indexOf("async function exportOperationalBackup"));
   assert.match(block,/rpc\("admin_export_full_backup"\)/);
