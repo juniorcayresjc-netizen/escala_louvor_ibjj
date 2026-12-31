@@ -13,10 +13,10 @@ assert.notEqual(end, -1, "a função de exportação deve existir");
 const helpersSource = source.slice(start, end);
 const context = { TextEncoder, Uint8Array };
 vm.runInNewContext(
-  helpersSource + "\nglobalThis.backupHelpers={FULL_BACKUP_TABLES,validateFullBackupPayload,calculateFullBackupChecksum,verifyFullBackupChecksum};",
+  helpersSource + "\nglobalThis.backupHelpers={FULL_BACKUP_TABLES,validateFullBackupPayload,calculateFullBackupChecksum,verifyFullBackupChecksum,prepareFullBackupRestoreRequest};",
   context
 );
-const { FULL_BACKUP_TABLES, validateFullBackupPayload, calculateFullBackupChecksum, verifyFullBackupChecksum } = context.backupHelpers;
+const { FULL_BACKUP_TABLES, validateFullBackupPayload, calculateFullBackupChecksum, verifyFullBackupChecksum, prepareFullBackupRestoreRequest } = context.backupHelpers;
 const subtle = crypto.webcrypto.subtle;
 
 function validPayload(){
@@ -25,6 +25,7 @@ function validPayload(){
   return {
     format: "escala-louvor-full-backup",
     schema_version: 1,
+    generated_at: "2026-12-31T12:00:00.000Z",
     tables,
     counts,
     authentication: { included: false }
@@ -95,4 +96,45 @@ test("rejeita checksum ausente", async () => {
 test("rejeita algoritmo de checksum desconhecido", async () => {
   const backup = { ...validPayload(), integrity: { algorithm: "MD5", checksum: "abc" } };
   await assert.rejects(verifyFullBackupChecksum(backup, subtle), /checksum SHA-256/);
+});
+
+
+test("prepara payload compacto e checksum exatos para a RPC sem executar gravação", async () => {
+  const payload = validPayload();
+  const backup = {
+    ...payload,
+    integrity: {
+      algorithm: "SHA-256",
+      checksum: await calculateFullBackupChecksum(payload, subtle)
+    }
+  };
+  const request = await prepareFullBackupRestoreRequest(backup, subtle);
+  assert.equal(request.p_payload_text, JSON.stringify(payload));
+  assert.equal(request.p_checksum, backup.integrity.checksum);
+  assert.equal(
+    request.p_checksum,
+    crypto.createHash("sha256").update(request.p_payload_text, "utf8").digest("hex")
+  );
+  assert.equal("integrity" in JSON.parse(request.p_payload_text), false);
+});
+
+test("rejeita campos extras no envelope antes de preparar a RPC", async () => {
+  const payload = { ...validPayload(), unexpected: true };
+  const backup = {
+    ...payload,
+    integrity: {
+      algorithm: "SHA-256",
+      checksum: await calculateFullBackupChecksum(payload, subtle)
+    }
+  };
+  await assert.rejects(
+    prepareFullBackupRestoreRequest(backup, subtle),
+    /campos ausentes ou inesperados/
+  );
+});
+
+test("rejeita campos extras nas contagens", () => {
+  const payload = validPayload();
+  payload.counts.unexpected = 0;
+  assert.throws(() => validateFullBackupPayload(payload), /11 tabelas e contagens/);
 });
