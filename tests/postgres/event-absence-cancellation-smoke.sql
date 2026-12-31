@@ -76,6 +76,10 @@ begin
       where id='50000000-0000-4000-8000-000000000002') <> 'approved' then
     raise exception 'A tentativa não autorizada alterou a solicitação.';
   end if;
-end $$;
+end $;
+
+-- Remove apenas a linha de teste que permaneceu aprovada após a tentativa negada.
+delete from public.absence_swap_requests
+where id='50000000-0000-4000-8000-000000000002';
 
 select 'event-absence-cancellation-smoke: PASS' as result;
