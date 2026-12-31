@@ -104,4 +104,4 @@ O arquivo `tests/postgres/restore-rpc-integration.sql` usa exclusivamente identi
 - rejeição e rollback de atribuição em período de ausência aprovada;
 - prevenção de criação de novo administrador e verificação de permissões.
 
-**Status:** os testes da RPC estão sendo executados no GitHub Actions contra PostgreSQL descartável. Aprovação do CI não autoriza aplicação no Supabase real, habilitação da interface, Preview com banco compartilhado ou publicação em produção.
+**Status:** testes automatizados aprovados no GitHub Actions para o commit de implementação `69c4e60c774b3b8abe50a0e8762939c0fd889a60`: execução de backup integral `53008288144`, testes de ausência prolongada `53008288063` e testes PostgreSQL de ausências/exclusão lógica `53008288069`. O commit posterior desta documentação não alterou código. A aprovação comprova o comportamento no PostgreSQL descartável, não uma restauração de dados reais. Ainda é necessária autorização expressa antes de aplicar a migration no Supabase real, habilitar a interface, usar Preview com banco compartilhado ou publicar em produção.
