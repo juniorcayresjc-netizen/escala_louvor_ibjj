@@ -43,7 +43,7 @@ jobs:
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
-      - name: Instalar cliente PostgreSQL
+      - name: Verificar sintaxe JavaScript\n        run: node --check script.js\n      - name: Testar validação do backup no frontend\n        run: node --test tests/full-backup-export.test.cjs\n      - name: Instalar cliente PostgreSQL
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
