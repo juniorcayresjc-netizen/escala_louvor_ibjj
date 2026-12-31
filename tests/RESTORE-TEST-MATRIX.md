@@ -1,6 +1,6 @@
 # Matriz de testes — restauração segura do backup integral
 
-**Escopo:** especificar e preparar testes para futura restauração por mesclagem. Este documento não implementa nem executa restauração.
+**Escopo:** matriz de segurança e testes da restauração por mesclagem. Existe uma primeira RPC versionada na branch de desenvolvimento, mas ela ainda não foi aplicada ao Supabase real nem conectada à interface. A restauração continua indisponível no aplicativo.
 
 **Ambiente obrigatório:** PostgreSQL 16 descartável, isolado do Supabase compartilhado pela produção e pelo Preview. Usar exclusivamente dados fictícios.
 
@@ -69,3 +69,39 @@ A ordem final deve respeitar as FKs efetivas do schema. Como orientação inicia
 ## Critério de aprovação
 
 A matriz só será considerada aprovada quando cada cenário tiver um teste automatizado reproduzível no PostgreSQL descartável e os resultados forem confirmados em CI. Até lá, restauração permanece indisponível. Nenhum teste desta matriz autoriza restaurar dados reais ou publicar em produção.
+
+
+## Implementação técnica em desenvolvimento
+
+A migration `20261231170000_add_full_backup_restore.sql` contém a RPC administrativa `admin_restore_full_backup(text,text)`. Ela ainda não foi aplicada ao projeto Supabase real.
+
+A RPC:
+- recebe o payload compacto e o checksum SHA-256 separadamente;
+- recalcula o SHA-256 no PostgreSQL usando `pgcrypto` antes de gravar;
+- exige exatamente o envelope e as 11 tabelas esperadas, com contagens correspondentes;
+- valida os campos de cada linha contra as colunas reais da tabela;
+- insere apenas registros ausentes e compara o conteúdo de registros já existentes;
+- aborta em conflito de ID, chave única, FK, Auth ou regra de negócio;
+- não importa `auth.users` nem permite criar novos perfis administradores;
+- trata o ciclo `members.deleted_by` / `user_profiles.member_id` inserindo membros novos com `deleted_by` temporariamente nulo e completando somente essas linhas recém-inseridas;
+- preserva snapshots e vínculos históricos de integrantes excluídos sem desligar constraints;
+- mantém ativa a regra que impede uma atribuição conflitante com ausência aprovada;
+- usa uma configuração transacional temporária para os gatilhos que normalmente recalculam snapshots ou bloqueiam vínculos históricos. O modo é restaurado antes do retorno;
+- não executa DELETE e não atualiza registros preexistentes.
+
+### Testes de integração da RPC
+
+O arquivo `tests/postgres/restore-rpc-integration.sql` usa exclusivamente identidades e dados fictícios. Inclui:
+- ciclo de FKs entre integrantes e perfis;
+- repetição idempotente;
+- conflito de mesmo ID com conteúdo diferente;
+- checksum inválido;
+- perfil sem identidade Auth;
+- rollback após falha tardia de FK;
+- bloqueio de usuário não administrador;
+- preservação de vínculos e snapshots de integrantes excluídos;
+- confirmação de que os gatilhos normais continuam ativos após a chamada;
+- rejeição e rollback de atribuição em período de ausência aprovada;
+- prevenção de criação de novo administrador e verificação de permissões.
+
+**Status:** os testes da RPC estão sendo executados no GitHub Actions contra PostgreSQL descartável. Aprovação do CI não autoriza aplicação no Supabase real, habilitação da interface, Preview com banco compartilhado ou publicação em produção.
