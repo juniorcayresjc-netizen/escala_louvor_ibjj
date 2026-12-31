@@ -8,9 +8,6 @@ const DEFAULT_ROLES = [
 
 const STORAGE_KEY = "escala_louvor_v2";
 
-// Desativado até a RPC ser aplicada e validada no Supabase.
-const USE_ATOMIC_MEMBER_DELETE = true;
-
 const $ = id => document.getElementById(id);
 
 let db = {members:[],events:[],roles:[...DEFAULT_ROLES]};
