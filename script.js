@@ -1157,7 +1157,12 @@ function renderMemberRequests(){
       const eventTime = (event?.time || eventDetails?.event_time || request.event_snapshot_time || "").slice(0,5);
       const eventName = event?.name || eventDetails?.name || request.event_snapshot_name || "Evento";
       const approvedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "approved";
-      const declinedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "declined_by_substitute" && !request.deleted_at;
+      const hasAbsenceFollowUp = requests.some(item=>
+        !item.deleted_at&&item.request_type==="absence"&&
+        item.member_id===currentMemberId&&item.event_id===request.event_id&&
+        ["pending","approved"].includes(item.status)
+      );
+      const declinedSwapByCreator = isCreator && request.request_type === "swap" && request.status === "declined_by_substitute" && !request.deleted_at && !hasAbsenceFollowUp;
       const declineGuidance = declinedSwapByCreator
         ? '<p><strong>O substituto recusou esta troca.</strong> Se você não puder participar, volte à sua escala e use a opção <strong>Solicitar ausência</strong>. O pedido será encaminhado à administração para análise. Se não precisar mais da troca, você também pode retirar esta solicitação.</p>' +
           '<button class="btn secondary small" type="button" data-action="open-member-schedule">Ir para minha escala</button>'

@@ -41,7 +41,7 @@ test("mostra aviso ao substituto que precisa responder", async () => {
     role_snapshot_name: "Guitarra"
   }]);
   assert.equal(target.hidden, false);
-  assert.match(target.innerHTML, /precisa da sua resposta/);
+  assert.match(target.innerHTML, /precisa da sua atenção/);
   assert.match(target.innerHTML, /Culto/);
   assert.match(target.innerHTML, /Guitarra/);
   assert.match(target.innerHTML, /data-action="open-member-requests"/);
@@ -87,6 +87,12 @@ test("esconde o aviso quando não há integrante autenticado ou quando a pendên
   assert.equal(noMember.hidden, true);
   const admin = await renderAlert([{ request_type: "swap", replacement_member_id: "member-current", status: "awaiting_substitute" }], "member-current", "admin");
   assert.equal(admin.hidden, true);
+});
+
+test("a solicitação recusada orienta a abrir a escala e solicitar ausência", () => {
+  assert.match(source, /O substituto recusou esta troca/);
+  assert.match(source, /Solicitar ausência/);
+  assert.match(source, /data-action="open-member-schedule"/);
 });
 
 test("o aviso fica na tela inicial e atualiza automaticamente", () => {
