@@ -2995,6 +2995,31 @@ function validateFullBackupPayload(payload){
   return true;
 }
 
+async function calculateFullBackupChecksum(payload, subtle=window.crypto?.subtle){
+  if(!subtle||typeof TextEncoder==="undefined"){
+    throw new Error("Este navegador não oferece o recurso necessário para conferir a integridade do arquivo.");
+  }
+  const digest=await subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(payload))
+  );
+  return Array.from(new Uint8Array(digest))
+    .map(byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+
+async function verifyFullBackupChecksum(backup, subtle=window.crypto?.subtle){
+  if(!backup||typeof backup!=="object"||backup.integrity?.algorithm!=="SHA-256"||
+     typeof backup.integrity.checksum!=="string"){
+    throw new Error("O arquivo não contém um checksum SHA-256 válido.");
+  }
+  const {integrity,...payload}=backup;
+  const actual=await calculateFullBackupChecksum(payload,subtle);
+  if(actual!==integrity.checksum){
+    throw new Error("A verificação de integridade do backup falhou.");
+  }
+  return true;
+}
+
 async function exportBackup(){
   if(!window.supabaseClient||currentUserRole!=="admin"){
     alert("Entre como administrador para gerar o backup completo.");
@@ -3009,16 +3034,7 @@ async function exportBackup(){
     const payload=Array.isArray(data)?data[0]:data;
     validateFullBackupPayload(payload);
 
-    if(!window.crypto?.subtle||typeof TextEncoder==="undefined"){
-      throw new Error("Este navegador não oferece o recurso necessário para conferir a integridade do arquivo.");
-    }
-    const serialized=JSON.stringify(payload,null,2);
-    const digest=await window.crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(JSON.stringify(payload))
-    );
-    const checksum=Array.from(new Uint8Array(digest))
-      .map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    const checksum=await calculateFullBackupChecksum(payload);
     const backup={
       ...payload,
       integrity:{algorithm:"SHA-256",checksum}
