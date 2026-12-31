@@ -52,6 +52,8 @@ jobs:
         run: node --check script.js
       - name: Testar cancelamento de solicitações
         run: node --test tests/member-request-cancellation.test.js
+      - name: Testar exclusão lógica de integrantes no frontend
+        run: node --test tests/member-soft-delete.test.cjs
       - name: Testar API de escrita de escalas
         run: node --test tests/assignment-write-api.test.cjs
       - name: Testar gerador automático
