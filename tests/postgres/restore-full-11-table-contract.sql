@@ -32,7 +32,7 @@ begin
     from unnest(p_key_columns) with ordinality as k(c,ord);
   execute format('select to_jsonb(t) from %s t where %s', p_table, v_where)
     into v_existing using p_row;
-  if found then
+  if v_existing is not null then
     execute format('select to_jsonb(jsonb_populate_record(null::%s,$1))', p_table)
       into v_normalized using p_row;
     if v_existing <> v_normalized then
