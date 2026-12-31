@@ -110,3 +110,47 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/swap-replacement-eligibility-smoke.sql
       - name: Verificar migrações e permissões RPC
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/production-migrations-smoke.sql
+
+
+  full-backup-tests:
+    runs-on: ubuntu-latest
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verificar sintaxe JavaScript
+        run: node --check script.js
+      - name: Testar validação do backup no frontend
+        run: node --test tests/full-backup-export.test.cjs
+      - name: Instalar cliente PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Preparar banco descartável com as 11 tabelas
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/full-backup-fixture.sql
+      - name: Aplicar RPC de exportação integral somente no banco descartável
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261231090000_add_full_backup_export.sql
+      - name: Verificar exportação, integridade estrutural e permissões
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/full-backup-smoke.sql
