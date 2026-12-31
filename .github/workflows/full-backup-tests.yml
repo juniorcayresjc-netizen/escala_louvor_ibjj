@@ -1,10 +1,14 @@
 name: Testes de backup integral
+
 on:
   push:
     branches:
       - desenvolvimento/usuarios-acessos
     paths:
       - "supabase/migrations/**"
+      - "script.js"
+      - "index.html"
+      - "tests/full-backup-export.test.cjs"
       - "tests/postgres/full-backup-**"
       - ".github/workflows/full-backup-tests.yml"
   pull_request:
@@ -12,6 +16,9 @@ on:
       - main
     paths:
       - "supabase/migrations/**"
+      - "script.js"
+      - "index.html"
+      - "tests/full-backup-export.test.cjs"
       - "tests/postgres/full-backup-**"
       - ".github/workflows/full-backup-tests.yml"
 
@@ -43,7 +50,11 @@ jobs:
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
-      - name: Verificar sintaxe JavaScript\n        run: node --check script.js\n      - name: Testar validação do backup no frontend\n        run: node --test tests/full-backup-export.test.cjs\n      - name: Instalar cliente PostgreSQL
+      - name: Verificar sintaxe JavaScript
+        run: node --check script.js
+      - name: Testar validação do backup no frontend
+        run: node --test tests/full-backup-export.test.cjs
+      - name: Instalar cliente PostgreSQL
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
