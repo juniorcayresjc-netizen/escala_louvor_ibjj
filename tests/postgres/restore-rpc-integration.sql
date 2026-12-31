@@ -197,7 +197,7 @@ end $$;
 
 -- RST-RPC-08: gatilhos de operação normal não bloqueiam nem reescrevem
 -- vínculos e snapshots que já existiam no backup, inclusive membro excluído.
-do $
+do $test$
 declare
   v_payload text;
   v_checksum text;
@@ -282,11 +282,11 @@ begin
      or not exists(select 1 from public.absence_swap_requests where id='70000000-0000-4000-8000-000000000098' and role_snapshot_name='Função histórica preservada') then
     raise exception 'RST-RPC-08: gatilhos alteraram ou bloquearam dados históricos.';
   end if;
-end $;
+end $test$;
 
 -- RST-RPC-09: o modo especial termina com a chamada; gatilhos normais
 -- continuam protegendo novos vínculos e calculando snapshots em operações comuns.
-do $
+do $test$
 declare
   v_rejected boolean := false;
 begin
@@ -345,7 +345,7 @@ begin
      or (select role_snapshot_name from public.absence_swap_requests where id='70000000-0000-4000-8000-000000000096') <> 'Guitarra' then
     raise exception 'RST-RPC-09: modo de restauração permaneceu ativo ou gatilho normal não calculou snapshot.';
   end if;
-end $;
+end $test$;
 
 -- RST-RPC-07: usuário autenticado sem perfil admin não pode restaurar.
 set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
