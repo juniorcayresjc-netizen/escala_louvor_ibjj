@@ -121,6 +121,199 @@ $function$;
 revoke all on function private.restore_insert_if_missing(text,text[],jsonb,jsonb)
   from public, anon, authenticated, service_role;
 
+-- Durante a restauração administrativa, preserva os valores do backup
+-- sem permitir que gatilhos de criação normal reescrevam snapshots ou rejeitem
+-- referências históricas a integrantes excluídos logicamente. FKs e CHECKs seguem ativos.
+create or replace function public.reject_deleted_member_reference()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_member_id uuid;
+  v_replacement_id uuid;
+  v_deleted_at timestamptz;
+begin
+  if current_setting('app.full_backup_restore',true) = 'on' then
+    return new;
+  end if;
+
+  v_member_id := nullif(to_jsonb(new)->>'member_id','')::uuid;
+  if v_member_id is not null then
+    select m.deleted_at into v_deleted_at
+    from public.members m where m.id=v_member_id
+    for share;
+    if v_deleted_at is not null then
+      raise exception 'Este integrante foi excluído e não pode receber novos vínculos ou solicitações.';
+    end if;
+  end if;
+
+  if tg_table_name='absence_swap_requests' then
+    v_replacement_id := nullif(to_jsonb(new)->>'replacement_member_id','')::uuid;
+    if v_replacement_id is not null then
+      select m.deleted_at into v_deleted_at
+      from public.members m where m.id=v_replacement_id
+      for share;
+      if v_deleted_at is not null then
+        raise exception 'O substituto selecionado foi excluído e não está mais disponível.';
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+create or replace function public.guard_assignment_absence_period()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_event_date date;
+begin
+  if current_setting('app.full_backup_restore',true) = 'on' then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and old.member_id is distinct from new.member_id then
+    perform 1 from public.members m
+    where m.id in (old.member_id, new.member_id)
+    order by m.id
+    for update;
+  else
+    perform 1 from public.members m where m.id = new.member_id for update;
+  end if;
+
+  select e.event_date into v_event_date
+  from public.events e where e.id = new.event_id;
+
+  if v_event_date is null then
+    raise exception 'A escala informada não foi encontrada.';
+  end if;
+
+  if public.member_has_approved_absence(new.member_id,new.event_id,v_event_date) then
+    raise exception 'Este integrante possui ausência aprovada nesta data e não pode ser escalado.';
+  end if;
+
+  return new;
+end;
+$function$;
+
+create or replace function public.set_assignment_history_snapshots()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if current_setting('app.full_backup_restore',true) = 'on' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    select m.name into new.member_name_snapshot
+    from public.members m
+    where m.id = new.member_id;
+
+    if not found then
+      raise exception 'Integrante não encontrado para registrar o histórico.';
+    end if;
+
+    select r.name into new.role_name_snapshot
+    from public.roles r
+    where r.id = new.role_id;
+
+    if not found then
+      raise exception 'Função não encontrada para registrar o histórico.';
+    end if;
+  else
+    if new.member_id is distinct from old.member_id then
+      select m.name into new.member_name_snapshot
+      from public.members m
+      where m.id = new.member_id;
+
+      if not found then
+        raise exception 'Integrante não encontrado para atualizar o histórico.';
+      end if;
+    else
+      new.member_name_snapshot := old.member_name_snapshot;
+    end if;
+
+    if new.role_id is distinct from old.role_id then
+      select r.name into new.role_name_snapshot
+      from public.roles r
+      where r.id = new.role_id;
+
+      if not found then
+        raise exception 'Função não encontrada para atualizar o histórico.';
+      end if;
+    else
+      new.role_name_snapshot := old.role_name_snapshot;
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+
+create or replace function public.set_absence_swap_request_role_snapshot()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_member_id uuid;
+  v_role_name text;
+begin
+  if current_setting('app.full_backup_restore',true) = 'on' then
+    return new;
+  end if;
+
+  if new.request_type = 'absence' then
+    if new.role_id is not null or new.role_snapshot_name is not null then
+      raise exception 'Solicitações de ausência não podem conter função específica.';
+    end if;
+    return new;
+  end if;
+
+  if new.request_type <> 'swap' then
+    raise exception 'Tipo de solicitação inválido.';
+  end if;
+
+  if new.role_id is null then
+    new.role_snapshot_name := null;
+    return new;
+  end if;
+
+  select up.member_id into v_member_id
+  from public.user_profiles up
+  where up.id = (select auth.uid())
+    and up.access_role = 'member';
+
+  if v_member_id is null
+     or new.user_id is distinct from (select auth.uid())
+     or new.member_id is distinct from v_member_id then
+    raise exception 'Solicitante inválido para esta troca.';
+  end if;
+
+  select r.name into v_role_name
+  from public.assignments a
+  join public.roles r on r.id = a.role_id
+  where a.event_id = new.event_id
+    and a.member_id = new.member_id
+    and a.role_id = new.role_id;
+
+  if v_role_name is null then
+    raise exception 'Você não está escalado nesta função para este evento.';
+  end if;
+
+  new.role_snapshot_name := v_role_name;
+  return new;
+end;
+$function$;
+
 create or replace function public.admin_restore_full_backup(
   p_payload_text text,
   p_checksum text
@@ -157,6 +350,7 @@ declare
   v_inserted integer := 0;
   v_deleted_by uuid;
   v_member_id uuid;
+  v_previous_restore_mode text;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -271,6 +465,9 @@ begin
   -- A relação members.deleted_by <-> user_profiles.member_id é circular e
   -- ambas as FKs são imediatas. Só os membros novos são inseridos com
   -- deleted_by temporariamente nulo; depois o vínculo é concluído.
+  v_previous_restore_mode := current_setting('app.full_backup_restore',true);
+  perform set_config('app.full_backup_restore','on',true);
+
   drop table if exists pg_temp.restore_new_members;
   create temporary table restore_new_members(
     id uuid primary key,
@@ -316,13 +513,13 @@ begin
       v_inserted := v_inserted+1;
     end if;
   end loop;
-  for v_row in select value from jsonb_array_elements(v_tables->'assignments') loop
-    if private.restore_insert_if_missing('assignments',array['id'],v_row,v_row) then
+  for v_row in select value from jsonb_array_elements(v_tables->'absence_period_requests') loop
+    if private.restore_insert_if_missing('absence_period_requests',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
-  for v_row in select value from jsonb_array_elements(v_tables->'absence_period_requests') loop
-    if private.restore_insert_if_missing('absence_period_requests',array['id'],v_row,v_row) then
+  for v_row in select value from jsonb_array_elements(v_tables->'assignments') loop
+    if private.restore_insert_if_missing('assignments',array['id'],v_row,v_row) then
       v_inserted := v_inserted+1;
     end if;
   end loop;
@@ -346,6 +543,12 @@ begin
       v_inserted := v_inserted+1;
     end if;
   end loop;
+
+  perform set_config(
+    'app.full_backup_restore',
+    coalesce(v_previous_restore_mode,''),
+    true
+  );
 
   return jsonb_build_object(
     'success',true,
