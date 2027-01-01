@@ -200,11 +200,7 @@ begin
   from public.members m where m.id=p_member_id;
   if v_member_status <> 'Ativo' then raise exception 'Somente integrantes ativos podem ser escalados.'; end if;
 
-  if exists (
-    select 1 from public.absence_period_requests apr
-    where apr.member_id=p_member_id and apr.status='approved'
-      and v_event_date between apr.start_date and apr.end_date
-  ) then
+  if public.member_has_approved_absence(p_member_id,p_event_id,v_event_date) then
     raise exception 'Este integrante possui ausência aprovada nesta data e não pode ser escalado.';
   end if;
 
@@ -220,10 +216,8 @@ begin
       raise exception 'Não foi possível localizar o outro integrante do par Jairo/Tiane.';
     end if;
 
-    v_partner_absent := exists (
-      select 1 from public.absence_period_requests apr
-      where apr.member_id=v_partner_id and apr.status='approved'
-        and v_event_date between apr.start_date and apr.end_date
+    v_partner_absent := public.member_has_approved_absence(
+      v_partner_id,p_event_id,v_event_date
     );
 
     if v_partner_absent then
