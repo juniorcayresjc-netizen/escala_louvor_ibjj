@@ -35,6 +35,7 @@ as $function$
     );
 $function$;
 
+-- Bloco de verificações do contrato de rodízio.
 do $
 declare
   fn text;
