@@ -1861,16 +1861,22 @@ const weekdayNames=["domingo","segunda-feira","terça-feira","quarta-feira","qui
 function dateKeyFromParts(year,month,day){
   return String(year).padStart(4,"0")+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
 }
+
+// Retorna o domingo âncora quando a data é o domingo do rodízio
+// ou a quinta-feira imediatamente anterior; caso contrário, retorna null.
+function getPairRotationSundayDate(date){
+  if(!isValidAbsenceDate(date))return null;
+  const value=new Date(date+"T00:00:00Z");
+  const weekday=value.getUTCDay();
+  if(weekday===4)value.setUTCDate(value.getUTCDate()-4);
+  else if(weekday!==0)return null;
+  const sundayDate=value.toISOString().slice(0,10);
+  const anchor=new Date("2027-01-03T00:00:00Z");
+  return Math.round((value-anchor)/86400000)%21===0?sundayDate:null;
+}
 function generateAutomaticSchedules(event,absencePeriods){
   if(!Array.isArray(absencePeriods))throw new Error("As ausências aprovadas não foram carregadas. Atualize o aplicativo antes de gerar escalas.");
-  // Âncora fixa para o ciclo de 21 dias: 03/01/2027 é a primeira escala do par.
-  const isPairRotationSunday=date=>{
-    if(!isValidAbsenceDate(date))return false;
-    const value=new Date(date+"T00:00:00Z");
-    if(value.getUTCDay()!==0)return false;
-    const anchor=new Date("2027-01-03T00:00:00Z");
-    return Math.round((value-anchor)/86400000)%21===0;
-  };
+  const isPairRotationSunday=date=>getPairRotationSundayDate(date)===date;
   const parseDateParts=value=>{
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||""));
     if(!match)throw new Error("Data inválida. Confira as datas inicial e final.");
@@ -2134,13 +2140,7 @@ function validateAutomaticScheduleRules(events,absencePeriods,members){
   if(!Array.isArray(events)||!Array.isArray(absencePeriods)||!Array.isArray(members)){
     return {valid:false,reason:"Não foi possível validar as regras da escala: dados ausentes."};
   }
-  const isPairRotationSunday=date=>{
-    if(!isValidAbsenceDate(date))return false;
-    const value=new Date(date+"T00:00:00Z");
-    if(value.getUTCDay()!==0)return false;
-    const anchor=new Date("2027-01-03T00:00:00Z");
-    return Math.round((value-anchor)/86400000)%21===0;
-  };
+  const isPairRotationSunday=date=>getPairRotationSundayDate(date)===date;
   const normalizeName=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
   const jairo=members.find(member=>normalizeName(member.name)==="jairo");
   const tiane=members.find(member=>normalizeName(member.name)==="tiane");
