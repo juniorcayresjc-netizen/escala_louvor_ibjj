@@ -6,9 +6,10 @@
 --
 -- O REVOKE ALL remove de PUBLIC, anon e authenticated todos os privilégios
 -- de tabela, inclusive MAINTAIN, REFERENCES e TRIGGER. Em seguida, authenticated
--- recebe somente SELECT. service_role não é alvo dos REVOKEs; seus privilégios
--- explícitos preexistentes (TRUNCATE, REFERENCES, TRIGGER e MAINTAIN) são
--- verificados abaixo e devem permanecer inalterados.
+-- recebe somente SELECT. service_role não é alvo dos REVOKEs. A verificação abaixo confirma que os
+-- quatro privilégios explícitos observados previamente (TRUNCATE, REFERENCES,
+-- TRIGGER e MAINTAIN) continuam presentes; ela não compara toda a ACL antes
+-- e depois nem afirma que todos os demais privilégios são idênticos.
 
 begin;
 
