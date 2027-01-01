@@ -231,6 +231,81 @@ begin
   end if;
 end $soft_deleted_pair$;
 
+-- Nomes duplicados entre integrantes ativos não podem ser resolvidos arbitrariamente.
+do $duplicate_pair_names$
+declare
+  fn text;
+  blocked boolean:=false;
+begin
+  fn := pg_get_functiondef('public.guard_pair_rotation_assignment()'::regprocedure);
+  if position('v_member_name_count' in fn)=0
+     or position('v_partner_name_count' in fn)=0 then
+    raise exception 'O trigger de participações não verifica a unicidade dos dois nomes ativos.';
+  end if;
+
+  fn := pg_get_functiondef('public.guard_pair_rotation_event_date()'::regprocedure);
+  if position('v_jairo_count' in fn)=0
+     or position('v_tiane_count' in fn)=0 then
+    raise exception 'O trigger de data não verifica separadamente a unicidade de Jairo e Tiane.';
+  end if;
+
+  fn := pg_get_functiondef('public.admin_validate_event_pair_rotation(uuid)'::regprocedure);
+  if position('v_jairo_count' in fn)=0
+     or position('v_tiane_count' in fn)=0 then
+    raise exception 'A validação final não verifica separadamente a unicidade de Jairo e Tiane.';
+  end if;
+
+  fn := pg_get_functiondef('public.admin_create_schedules_batch(uuid,jsonb)'::regprocedure);
+  if position('v_jairo_count' in fn)=0
+     or position('v_tiane_count' in fn)=0 then
+    raise exception 'A geração em lote não verifica separadamente a unicidade de Jairo e Tiane.';
+  end if;
+
+  -- Com duas pessoas chamadas Jairo e nenhuma Tiane, o total continua sendo
+  -- dois. A validação deve rejeitar a composição incorreta, não apenas contar.
+  update public.members
+  set deleted_at=now()
+  where id='20000000-0000-4000-8000-000000000006';
+  insert into public.members(id,name,status,deleted_at)
+  values ('20000000-0000-4000-8000-000000000011','Jairo','Ativo',null);
+
+  begin
+    perform public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000001');
+  exception when raise_exception then
+    blocked:=true;
+  end;
+  if not blocked then
+    raise exception 'A validação final aceitou dois Jairos ativos e nenhuma Tiane.';
+  end if;
+
+  delete from public.members where id='20000000-0000-4000-8000-000000000011';
+  update public.members
+  set deleted_at=null
+  where id='20000000-0000-4000-8000-000000000006';
+
+  -- O trigger de atribuições também deve recusar um parceiro ambíguo.
+  insert into public.members(id,name,status,deleted_at)
+  values ('20000000-0000-4000-8000-000000000012','Tiane','Ativo',null);
+  blocked:=false;
+  begin
+    perform public.admin_add_event_assignment(
+      '60000000-0000-4000-8000-000000000005',
+      '20000000-0000-4000-8000-000000000005',
+      '30000000-0000-4000-8000-000000000001',
+      null);
+  exception when raise_exception then
+    blocked:=true;
+  end;
+  if not blocked then
+    raise exception 'O trigger aceitou um par com duas Tiane ativas.';
+  end if;
+  if exists(select 1 from public.assignments
+    where event_id='60000000-0000-4000-8000-000000000005') then
+    raise exception 'A tentativa com nome duplicado deixou participação gravada.';
+  end if;
+  delete from public.members where id='20000000-0000-4000-8000-000000000012';
+end $duplicate_pair_names$;
+
 -- Conclusão manual exige equipe completa no domingo do rodízio,
 -- permite o membro disponível na exceção de ausência e aceita a quinta correspondente.
 do $$
