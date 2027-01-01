@@ -25,5 +25,7 @@ jobs:
           node-version: "22"
       - name: Verificar sintaxe do aplicativo
         run: node --check script.js
-      - name: Testar contratos de autenticação e sessão
-        run: node --test tests/auth-session-contract.test.cjs tests/auth-session-behavior.test.cjs
+      - name: Testar contratos estáticos de autenticação e sessão
+        run: node --test tests/auth-session-contract.test.cjs
+      - name: Testar comportamentos simulados de autenticação
+        run: node --test tests/auth-session-behavior.test.cjs
