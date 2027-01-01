@@ -1,0 +1,28 @@
+name: Contratos de autenticação e sessão
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "script.js"
+      - "tests/auth-session-contract.test.cjs"
+      - ".github/workflows/auth-session-contract-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  auth-session-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verificar sintaxe do aplicativo
+        run: node --check script.js
+      - name: Testar contratos de autenticação e sessão
+        run: node --test tests/auth-session-contract.test.cjs
