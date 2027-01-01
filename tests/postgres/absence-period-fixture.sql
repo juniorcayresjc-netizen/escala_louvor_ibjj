@@ -77,37 +77,6 @@ create table public.absence_swap_requests (
   event_snapshot_location text
 );
 
--- Reproduz no PostgreSQL descartável a função de disponibilidade existente
--- no Supabase hospedado, incluindo ausência por período e por evento.
-create or replace function public.member_has_approved_absence(
-  p_member_id uuid,
-  p_event_id uuid,
-  p_event_date date
-)
-returns boolean
-language sql
-stable
-security definer
-set search_path to ''
-as $function$
-  select
-    exists (
-      select 1
-      from public.absence_period_requests apr
-      where apr.member_id = p_member_id
-        and apr.status = 'approved'
-        and p_event_date between apr.start_date and apr.end_date
-    )
-    or exists (
-      select 1
-      from public.absence_swap_requests ar
-      where ar.member_id = p_member_id
-        and ar.event_id = p_event_id
-        and ar.request_type = 'absence'
-        and ar.status = 'approved'
-        and ar.deleted_at is null
-    );
-$function$;
 create or replace function public.test_preserve_requests_before_event_delete()
 returns trigger language plpgsql as $body$
 begin
