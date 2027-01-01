@@ -161,6 +161,14 @@ test("montagem manual sincroniza o par Jairo/Tiane pelo backend", () => {
   assert.match(source, /await loadCloudEvents\(\);\s*saveDB\(\);\s*renderAssignments\(\);/);
 });
 
+test("montagem manual só é concluída após validação administrativa do rodízio", () => {
+  assert.match(html, /id="assign-finish">Concluir montagem/);
+  assert.match(source, /rpc\(["']admin_validate_event_pair_rotation["']/);
+  assert.match(source, /\$\("assign-finish"\)\.addEventListener\("click",completeAssignmentSetup\)/);
+  assert.match(source, /\$\("assign-dialog"\)\.addEventListener\("cancel"/);
+  assert.match(source, /if\(button\.closest\("#assign-dialog"\)\)\{\s*completeAssignmentSetup\(\)/);
+});
+
 
 test("rascunho de exclusão transacional bloqueia referências antes do DELETE", () => {
   assert.ok(memberDeleteDraft.includes("create or replace function public.admin_delete_member(p_member_id uuid)"));
