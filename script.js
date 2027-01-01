@@ -2850,6 +2850,8 @@ async function completeAssignmentSetup(){
   }
 }
 
+$("assign-finish").addEventListener("click",completeAssignmentSetup);
+
 function renderAssignments(){
   const item=db.events.find(e=>e.id===currentEventId);
   if(!item)return;
