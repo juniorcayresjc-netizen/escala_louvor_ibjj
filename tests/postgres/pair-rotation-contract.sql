@@ -70,7 +70,7 @@ begin
     where event_id='60000000-0000-4000-8000-000000000001') then
     raise exception 'A tentativa manual inválida deixou participações gravadas.';
   end if;
-end $;
+end $$;
 
 -- A exceção de ausência aprovada continua permitindo somente o integrante disponível.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',false);
@@ -84,7 +84,7 @@ select public.admin_add_event_assignment(
   '30000000-0000-4000-8000-000000000002',
   null);
 
-do $
+do $pair$
 begin
   if (select count(*) from public.assignments
       where event_id='60000000-0000-4000-8000-000000000001')<>1
@@ -93,7 +93,7 @@ begin
          and member_id='20000000-0000-4000-8000-000000000006') then
     raise exception 'A ausência aprovada não permitiu escalar somente o integrante disponível.';
   end if;
-end $;
+end $pair$;
 
 -- A inclusão manual é permitida no domingo previsto e na quinta correspondente.
 select public.admin_add_event_assignment(
