@@ -124,7 +124,7 @@ end $$;
 
 -- Conclusão manual exige equipe completa no domingo do rodízio,
 -- permite o membro disponível na exceção de ausência e aceita a quinta correspondente.
-do $
+do $$
 declare blocked boolean:=false;
 begin
   if public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000001') is distinct from true
@@ -140,7 +140,7 @@ begin
   if not blocked then
     raise exception 'A conclusão manual aceitou uma escala prevista do rodízio sem Jairo e Tiane.';
   end if;
-end $;
+end $$;
 
 -- Alterar a data de evento com o par para domingo fora do ciclo deve falhar
 -- e reverter integralmente a alteração.
