@@ -13,11 +13,11 @@ begin
   end if;
 
   if not public.is_pair_rotation_date(date '2027-01-03')
-     or public.is_pair_rotation_date(date '2027-01-10')
+     or public.is_pair_rotation_date(date '2027-02-07')
      or public.is_pair_rotation_date(date '2027-01-17')
-     or not public.is_pair_rotation_date(date '2027-01-24')
-     or not public.is_pair_rotation_date(date '2027-01-28')
-     or public.is_pair_rotation_date(date '2027-01-31')
+     or not public.is_pair_rotation_date(date '2027-02-14')
+     or not public.is_pair_rotation_date(date '2027-02-18')
+     or public.is_pair_rotation_date(date '2027-02-21')
      or not public.is_pair_rotation_date(date '2027-02-18')
      or public.is_pair_rotation_date(date '2027-02-21') then
     raise exception 'A função central não respeita domingos de três em três semanas e a quinta correspondente.';
@@ -45,10 +45,10 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001'
 
 insert into public.events(id,name,event_type,event_date,event_time)
 values
- ('60000000-0000-4000-8000-000000000001','Teste domingo de descanso','Culto','2027-01-10','19:00'),
- ('60000000-0000-4000-8000-000000000002','Teste domingo do rodízio','Culto','2027-01-24','19:00'),
- ('60000000-0000-4000-8000-000000000003','Teste quinta correspondente','Culto','2027-01-28','20:00'),
- ('60000000-0000-4000-8000-000000000004','Teste domingo fora do ciclo','Culto','2027-01-31','19:00');
+ ('60000000-0000-4000-8000-000000000001','Teste domingo de descanso','Culto','2027-02-07','19:00'),
+ ('60000000-0000-4000-8000-000000000002','Teste domingo do rodízio','Culto','2027-02-14','19:00'),
+ ('60000000-0000-4000-8000-000000000003','Teste quinta correspondente','Culto','2027-02-18','20:00'),
+ ('60000000-0000-4000-8000-000000000004','Teste domingo fora do ciclo','Culto','2027-02-21','19:00');
 
 -- Inclusão manual: a dupla não pode ser escalada em domingo de descanso.
 do $$
@@ -102,7 +102,7 @@ begin
   begin
     perform public.admin_upsert_event(
       '60000000-0000-4000-8000-000000000002',
-      'Tentativa de mover evento','Culto','2027-01-31','19:00',null,null);
+      'Tentativa de mover evento','Culto','2027-02-21','19:00',null,null);
   exception when raise_exception then
     blocked:=true;
   end;
@@ -110,7 +110,7 @@ begin
     raise exception 'A edição de evento permitiu manter o par em domingo fora do ciclo.';
   end if;
   if (select event_date from public.events
-      where id='60000000-0000-4000-8000-000000000002')<>date '2027-01-24' then
+      where id='60000000-0000-4000-8000-000000000002')<>date '2027-02-14' then
     raise exception 'A edição inválida alterou a data do evento.';
   end if;
 end $$;
@@ -123,7 +123,7 @@ begin
     'client_ref','rotation-off-cycle',
     'name','Lote fora do ciclo',
     'event_type','Culto',
-    'event_date','2027-01-31',
+    'event_date','2027-02-21',
     'event_time','19:00',
     'assignments',jsonb_build_array(
       jsonb_build_object('member_id','20000000-0000-4000-8000-000000000005',
