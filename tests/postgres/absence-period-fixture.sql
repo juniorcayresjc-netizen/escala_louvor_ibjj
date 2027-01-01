@@ -44,6 +44,10 @@ create table public.assignments (
   created_at timestamptz not null default now(),
   constraint assignments_event_member_role_unique unique(event_id,member_id,role_id)
 );
+-- Simula o privilégio de TRUNCATE que já existe para service_role no projeto hospedado.
+-- O rascunho de revogação não deve alterá-lo.
+grant truncate on table public.events, public.assignments to service_role;
+
 create table public.absence_swap_requests (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
