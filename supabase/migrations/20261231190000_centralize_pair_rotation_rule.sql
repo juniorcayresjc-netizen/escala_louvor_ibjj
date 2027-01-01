@@ -174,14 +174,102 @@ create trigger guard_pair_rotation_event_date
 before update of event_date on public.events
 for each row execute function public.guard_pair_rotation_event_date();
 
+-- Confirma a equipe manual completa no encerramento da montagem.
+-- A montagem continua incremental; a regra de presença obrigatória é aplicada
+-- quando o administrador conclui a equipe, não no primeiro integrante inserido.
+create or replace function public.admin_validate_event_pair_rotation(p_event_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_event_date date;
+  v_jairo_id uuid;
+  v_tiane_id uuid;
+  v_pair_count integer;
+  v_jairo_absent boolean;
+  v_tiane_absent boolean;
+  v_jairo_assigned boolean;
+  v_tiane_assigned boolean;
+begin
+  if auth.uid() is null or not exists (
+    select 1 from public.user_profiles up
+    where up.id=auth.uid() and up.access_role='admin'
+  ) then
+    raise exception 'Somente um administrador pode concluir a montagem da equipe.';
+  end if;
+
+  select e.event_date into v_event_date
+  from public.events e where e.id=p_event_id for update;
+  if not found then
+    raise exception 'A escala não foi encontrada.';
+  end if;
+
+  select count(*) into v_pair_count from public.members m
+  where lower(trim(m.name)) in ('jairo','tiane');
+  if v_pair_count<>2 then
+    raise exception 'Não foi possível localizar exatamente Jairo e Tiane no cadastro.';
+  end if;
+
+  select m.id into v_jairo_id from public.members m
+  where lower(trim(m.name))='jairo';
+  select m.id into v_tiane_id from public.members m
+  where lower(trim(m.name))='tiane';
+
+  v_jairo_absent := exists (
+    select 1 from public.absence_period_requests apr
+    where apr.member_id=v_jairo_id and apr.status='approved'
+      and v_event_date between apr.start_date and apr.end_date
+  );
+  v_tiane_absent := exists (
+    select 1 from public.absence_period_requests apr
+    where apr.member_id=v_tiane_id and apr.status='approved'
+      and v_event_date between apr.start_date and apr.end_date
+  );
+
+  select exists(select 1 from public.assignments a
+    where a.event_id=p_event_id and a.member_id=v_jairo_id)
+    into v_jairo_assigned;
+  select exists(select 1 from public.assignments a
+    where a.event_id=p_event_id and a.member_id=v_tiane_id)
+    into v_tiane_assigned;
+
+  if v_jairo_absent and v_tiane_absent then
+    if v_jairo_assigned or v_tiane_assigned then
+      raise exception 'Jairo e Tiane possuem ausência aprovada nesta data e não podem ser escalados.';
+    end if;
+  elsif v_jairo_absent then
+    if v_jairo_assigned or not v_tiane_assigned then
+      raise exception 'Com a ausência aprovada de Jairo, somente Tiane deve permanecer escalada.';
+    end if;
+  elsif v_tiane_absent then
+    if v_tiane_assigned or not v_jairo_assigned then
+      raise exception 'Com a ausência aprovada de Tiane, somente Jairo deve permanecer escalado.';
+    end if;
+  elsif public.is_pair_rotation_date(v_event_date) then
+    if not v_jairo_assigned or not v_tiane_assigned then
+      raise exception 'Jairo e Tiane devem estar escalados juntos nesta data prevista do rodízio.';
+    end if;
+  elsif v_jairo_assigned or v_tiane_assigned then
+    raise exception 'Jairo e Tiane devem descansar fora da data prevista do rodízio.';
+  end if;
+
+  return true;
+end
+$function$;
+
 alter function public.pair_rotation_sunday(date) owner to postgres;
 alter function public.is_pair_rotation_date(date) owner to postgres;
 alter function public.guard_pair_rotation_assignment() owner to postgres;
 alter function public.guard_pair_rotation_event_date() owner to postgres;
+alter function public.admin_validate_event_pair_rotation(uuid) owner to postgres;
 revoke all on function public.pair_rotation_sunday(date) from public, anon, authenticated;
 revoke all on function public.is_pair_rotation_date(date) from public, anon, authenticated;
 revoke all on function public.guard_pair_rotation_assignment() from public, anon, authenticated;
 revoke all on function public.guard_pair_rotation_event_date() from public, anon, authenticated;
+revoke all on function public.admin_validate_event_pair_rotation(uuid) from public, anon;
+grant execute on function public.admin_validate_event_pair_rotation(uuid) to authenticated;
 
 create or replace function public.admin_create_schedules_batch(
   p_operation_id uuid,
