@@ -46,7 +46,7 @@ create table public.assignments (
 );
 -- Simula os privilégios existentes de service_role observados no projeto hospedado.
 -- O rascunho de revogação não deve alterá-los nem conceder privilégios novos.
-grant truncate, references, trigger on table public.events, public.assignments to service_role;
+grant truncate, references, trigger, maintain on table public.events, public.assignments to service_role;
 
 create table public.absence_swap_requests (
   id uuid primary key default gen_random_uuid(),
