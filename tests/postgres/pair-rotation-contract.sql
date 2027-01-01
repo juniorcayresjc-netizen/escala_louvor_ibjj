@@ -1,0 +1,147 @@
+\set ON_ERROR_STOP on
+
+-- Contrato da regra centralizada de rodízio Jairo/Tiane.
+-- Executar somente depois da fixture, dos drafts e das migrations do workflow,
+-- em PostgreSQL descartável. Este arquivo não acessa o projeto Supabase hospedado.
+
+do $$
+declare
+  fn text;
+begin
+  if to_regprocedure('public.is_pair_rotation_date(date)') is null then
+    raise exception 'Falta a função central public.is_pair_rotation_date(date).';
+  end if;
+
+  if not public.is_pair_rotation_date(date '2027-01-03')
+     or public.is_pair_rotation_date(date '2027-01-10')
+     or public.is_pair_rotation_date(date '2027-01-17')
+     or not public.is_pair_rotation_date(date '2027-01-24')
+     or not public.is_pair_rotation_date(date '2027-01-28')
+     or public.is_pair_rotation_date(date '2027-01-31')
+     or not public.is_pair_rotation_date(date '2027-02-18')
+     or public.is_pair_rotation_date(date '2027-02-21') then
+    raise exception 'A função central não respeita domingos de três em três semanas e a quinta correspondente.';
+  end if;
+
+  fn := pg_get_functiondef('public.admin_add_event_assignment(uuid,uuid,uuid,uuid)'::regprocedure);
+  if position('is_pair_rotation_date' in fn)=0 then
+    raise exception 'A inclusão manual não consulta a regra central do rodízio.';
+  end if;
+
+  fn := pg_get_functiondef('public.admin_upsert_event(uuid,text,text,date,time without time zone,text,text)'::regprocedure);
+  if position('is_pair_rotation_date' in fn)=0 then
+    raise exception 'A atualização de evento não consulta a regra central do rodízio.';
+  end if;
+
+  fn := pg_get_functiondef('public.admin_create_schedules_batch(uuid,jsonb)'::regprocedure);
+  if position('is_pair_rotation_date' in fn)=0 then
+    raise exception 'A geração em lote não consulta a regra central do rodízio.';
+  end if;
+end $$;
+
+insert into public.events(id,name,event_type,event_date,event_time)
+values
+ ('60000000-0000-4000-8000-000000000001','Teste domingo de descanso','Culto','2027-01-10','19:00'),
+ ('60000000-0000-4000-8000-000000000002','Teste domingo do rodízio','Culto','2027-01-24','19:00'),
+ ('60000000-0000-4000-8000-000000000003','Teste quinta correspondente','Culto','2027-01-28','20:00'),
+ ('60000000-0000-4000-8000-000000000004','Teste domingo fora do ciclo','Culto','2027-01-31','19:00');
+
+-- Inclusão manual: a dupla não pode ser escalada em domingo de descanso.
+do $$
+declare blocked boolean:=false;
+begin
+  begin
+    perform public.admin_add_event_assignment(
+      '60000000-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000005',
+      '30000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000002');
+  exception when raise_exception then
+    blocked:=true;
+  end;
+  if not blocked then
+    raise exception 'A inclusão manual aceitou Jairo e Tiane em domingo de descanso.';
+  end if;
+  if exists(select 1 from public.assignments
+    where event_id='60000000-0000-4000-8000-000000000001') then
+    raise exception 'A tentativa manual inválida deixou participações gravadas.';
+  end if;
+end $$;
+
+-- A inclusão manual é permitida no domingo previsto e na quinta correspondente.
+select public.admin_add_event_assignment(
+  '60000000-0000-4000-8000-000000000002',
+  '20000000-0000-4000-8000-000000000005',
+  '30000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000002');
+
+select public.admin_add_event_assignment(
+  '60000000-0000-4000-8000-000000000003',
+  '20000000-0000-4000-8000-000000000005',
+  '30000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000002');
+
+do $$
+begin
+  if (select count(*) from public.assignments
+      where event_id in ('60000000-0000-4000-8000-000000000002',
+                         '60000000-0000-4000-8000-000000000003'))<>4 then
+    raise exception 'A inclusão manual não preservou o par nas datas permitidas.';
+  end if;
+end $$;
+
+-- Alterar a data de evento com o par para domingo fora do ciclo deve falhar
+-- e reverter integralmente a alteração.
+do $$
+declare blocked boolean:=false;
+begin
+  begin
+    perform public.admin_upsert_event(
+      '60000000-0000-4000-8000-000000000002',
+      'Tentativa de mover evento','Culto','2027-01-31','19:00',null,null);
+  exception when raise_exception then
+    blocked:=true;
+  end;
+  if not blocked then
+    raise exception 'A edição de evento permitiu manter o par em domingo fora do ciclo.';
+  end if;
+  if (select event_date from public.events
+      where id='60000000-0000-4000-8000-000000000002')<>date '2027-01-24' then
+    raise exception 'A edição inválida alterou a data do evento.';
+  end if;
+end $$;
+
+-- O lote também deve rejeitar a dupla em domingo fora do ciclo e fazer rollback.
+do $$
+declare payload jsonb; blocked boolean:=false;
+begin
+  payload:=jsonb_build_array(jsonb_build_object(
+    'client_ref','rotation-off-cycle',
+    'name','Lote fora do ciclo',
+    'event_type','Culto',
+    'event_date','2027-01-31',
+    'event_time','19:00',
+    'assignments',jsonb_build_array(
+      jsonb_build_object('member_id','20000000-0000-4000-8000-000000000005',
+                         'role_id','30000000-0000-4000-8000-000000000001'),
+      jsonb_build_object('member_id','20000000-0000-4000-8000-000000000006',
+                         'role_id','30000000-0000-4000-8000-000000000002')
+    )
+  ));
+  begin
+    perform public.admin_create_schedules_batch(
+      '60000000-0000-4000-8000-000000000005',payload);
+  exception when raise_exception then
+    blocked:=true;
+  end;
+  if not blocked then
+    raise exception 'O lote aceitou Jairo e Tiane em domingo fora do ciclo.';
+  end if;
+  if exists(select 1 from public.events where name='Lote fora do ciclo')
+     or exists(select 1 from public.assignment_write_operations
+       where operation_id='60000000-0000-4000-8000-000000000005') then
+    raise exception 'O lote inválido não foi revertido integralmente.';
+  end if;
+end $$;
+
+select 'pair-rotation-contract: PASS' as result;
