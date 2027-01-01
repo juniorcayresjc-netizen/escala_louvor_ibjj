@@ -891,7 +891,18 @@ function closeDialogs(){
 }
 
 document.querySelectorAll("[data-close]").forEach(button=>{
-  button.addEventListener("click",closeDialogs);
+  button.addEventListener("click",()=>{
+    if(button.closest("#assign-dialog")){
+      completeAssignmentSetup();
+      return;
+    }
+    closeDialogs();
+  });
+});
+
+$("assign-dialog").addEventListener("cancel",event=>{
+  event.preventDefault();
+  completeAssignmentSetup();
 });
 
 window.addEventListener("focus", async () => {
@@ -2814,6 +2825,30 @@ $("assign-form").addEventListener("submit",async event=>{
     alert("Não foi possível salvar a designação no banco: "+error.message);
   }
 });
+
+async function completeAssignmentSetup(){
+  const button=$("assign-finish");
+  if(!currentEventId||!cloudDirectoryReady){
+    alert("Não foi possível confirmar a equipe. Atualize a página e tente novamente.");
+    return;
+  }
+  if(button)button.disabled=true;
+  try{
+    const {data,error}=await window.supabaseClient.rpc("admin_validate_event_pair_rotation",{
+      p_event_id:currentEventId
+    });
+    if(error)throw error;
+    if(data!==true)throw new Error("O banco não confirmou a conclusão da equipe.");
+    $("assign-dialog").close();
+    currentEventId=null;
+    alert("Montagem da equipe concluída e regra do rodízio conferida.");
+  }catch(error){
+    console.error("Não foi possível concluir a montagem da equipe:",error);
+    alert("A equipe ainda não pode ser concluída: "+error.message);
+  }finally{
+    if(button)button.disabled=false;
+  }
+}
 
 function renderAssignments(){
   const item=db.events.find(e=>e.id===currentEventId);
