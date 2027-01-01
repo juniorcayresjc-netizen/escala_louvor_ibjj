@@ -26,6 +26,7 @@ function extractFunction(name) {
 const functionNames = [
   "dateKeyFromParts",
   "isValidAbsenceDate",
+  "getPairRotationSundayDate",
   "isMemberUnavailableOnDate",
   "getAvailableMembersForDate",
   "validateAssignmentsAgainstAbsence",
@@ -72,6 +73,17 @@ function validate(context, events, absences = []) {
   return context.validateAutomaticScheduleRules(events, absences, members);
 }
 
+
+test("regra central identifica somente domingo do rodízio e quinta anterior correspondente", () => {
+  const context = buildContext();
+  assert.equal(context.getPairRotationSundayDate("2027-01-03"), "2027-01-03");
+  assert.equal(context.getPairRotationSundayDate("2027-01-07"), "2027-01-03");
+  assert.equal(context.getPairRotationSundayDate("2027-01-10"), null);
+  assert.equal(context.getPairRotationSundayDate("2027-01-14"), null);
+  assert.equal(context.getPairRotationSundayDate("2027-01-24"), "2027-01-24");
+  assert.equal(context.getPairRotationSundayDate("2027-01-28"), "2027-01-24");
+  assert.equal(context.getPairRotationSundayDate("2027-01-31"), null);
+});
 
 test("botão apagar prévia limpa somente a montagem temporária e invalida a operação", () => {
   assert.match(html,/id="auto-clear-preview"[^>]*>Apagar prévia/);
