@@ -45,10 +45,17 @@ begin
      or has_table_privilege('anon','public.assignments','SELECT') then
     raise exception 'anon recebeu SELECT indevido.';
   end if;
-  -- O rascunho não deve revogar privilégios preexistentes de service_role.
+  -- O rascunho não deve revogar nenhum dos privilégios preexistentes
+  -- observados para service_role no projeto hospedado.
   if not has_table_privilege('service_role','public.events','TRUNCATE')
-     or not has_table_privilege('service_role','public.assignments','TRUNCATE') then
-    raise exception 'O privilégio preexistente de TRUNCATE de service_role foi removido.';
+     or not has_table_privilege('service_role','public.assignments','TRUNCATE')
+     or not has_table_privilege('service_role','public.events','REFERENCES')
+     or not has_table_privilege('service_role','public.assignments','REFERENCES')
+     or not has_table_privilege('service_role','public.events','TRIGGER')
+     or not has_table_privilege('service_role','public.assignments','TRIGGER')
+     or not has_table_privilege('service_role','public.events','MAINTAIN')
+     or not has_table_privilege('service_role','public.assignments','MAINTAIN') then
+    raise exception 'Um privilégio preexistente de service_role foi removido.';
   end if;
 end $$;
 
