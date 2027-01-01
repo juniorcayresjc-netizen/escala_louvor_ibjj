@@ -954,13 +954,9 @@ async function refreshMemberScheduleRequests(){
 
 async function loadMemberRequests(){
   const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)";
-  const auditColumns=baseColumns+",cancelled_at,cancelled_by,cancellation_reason";
   const buildQuery=columns=>window.supabaseClient.from("absence_swap_requests")
     .select(columns).is("deleted_at",null).order("created_at",{ascending:false});
-  let {data,error}=await buildQuery(auditColumns);
-  if(error && /cancelled_at|cancelled_by|cancellation_reason|column/i.test(error.message||"")){
-    ({data,error}=await buildQuery(baseColumns));
-  }
+  let {data,error}=await buildQuery(baseColumns);
   if(error)throw error;
   return data||[];
 }
@@ -1352,15 +1348,10 @@ async function renderAdminRequests(){
   if(!target || currentUserRole !== "admin") return;
   target.innerHTML = '<div class="empty">Carregando solicitações...</div>';
   const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at";
-  const auditColumns=baseColumns+",cancelled_at,cancelled_by,cancellation_reason";
   const buildQuery=columns=>window.supabaseClient.from("absence_swap_requests")
     .select(columns).is("deleted_at",null).order("created_at",{ascending:false});
-  let cancellationSchemaReady=true;
-  let {data,error}=await buildQuery(auditColumns);
-  if(error && /cancelled_at|cancelled_by|cancellation_reason|column/i.test(error.message||"")){
-    cancellationSchemaReady=false;
-    ({data,error}=await buildQuery(baseColumns));
-  }
+  const cancellationSchemaReady=false;
+  let {data,error}=await buildQuery(baseColumns);
   if(error){
     target.innerHTML='<div class="empty">Erro ao carregar: '+esc(error.message)+'</div>';
     await renderAdminAbsencePeriodRequests();
@@ -1417,14 +1408,9 @@ async function renderAdminRequestHistory(){
   const records=[];
   try{
     for(let offset=0;;offset+=1000){
-      let pageResult=await window.supabaseClient.from("absence_swap_requests")
-        .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at,cancelled_at,cancelled_by,cancellation_reason")
+      const pageResult=await window.supabaseClient.from("absence_swap_requests")
+        .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at")
         .order("created_at",{ascending:false}).range(offset,offset+999);
-      if(pageResult.error && /cancelled_at|cancelled_by|cancellation_reason|column/i.test(pageResult.error.message||"")){
-        pageResult=await window.supabaseClient.from("absence_swap_requests")
-          .select("id,member_id,event_id,event_snapshot_name,event_snapshot_date,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,deleted_at,deleted_by_role,deletion_reason,created_at")
-          .order("created_at",{ascending:false}).range(offset,offset+999);
-      }
       const {data,error}=pageResult;
       if(error)throw error;
       if(!Array.isArray(data))throw new Error("O banco não retornou uma lista válida.");
