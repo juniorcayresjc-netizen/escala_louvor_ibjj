@@ -86,7 +86,7 @@ values
  ('60000000-0000-4000-8000-000000000003','Teste quinta correspondente','Culto','2027-02-18','20:00'),
  ('60000000-0000-4000-8000-000000000004','Teste domingo fora do ciclo','Culto','2027-02-21','19:00'),
  ('60000000-0000-4000-8000-000000000005','Teste montagem incompleta','Culto','2027-03-07','19:00'),
- ('60000000-0000-4000-8000-000000000006','Teste ausência pontual do par','Culto','2027-02-07','19:00');
+ ('60000000-0000-4000-8000-000000000006','Teste ausência pontual do par','Culto','2027-02-14','19:00');
 
 -- Inclusão manual: a dupla não pode ser escalada em domingo de descanso.
 do $$
