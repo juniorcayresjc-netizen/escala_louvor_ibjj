@@ -7,6 +7,7 @@ on:
     paths:
       - "script.js"
       - "tests/auth-session-contract.test.cjs"
+      - "tests/auth-session-behavior.test.cjs"
       - ".github/workflows/auth-session-contract-tests.yml"
 
 permissions:
@@ -25,4 +26,4 @@ jobs:
       - name: Verificar sintaxe do aplicativo
         run: node --check script.js
       - name: Testar contratos de autenticação e sessão
-        run: node --test tests/auth-session-contract.test.cjs
+        run: node --test tests/auth-session-contract.test.cjs tests/auth-session-behavior.test.cjs
