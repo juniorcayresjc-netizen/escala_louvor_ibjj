@@ -82,8 +82,6 @@ function harness({ signInResult, profileResult, signOutResult = { error: null },
     "};"
   ].join("\n");
   vm.runInContext(authSource + "\n" + expose, context);
-  context.__setDirectoryReady = value => vm.runInContext("__setDirectoryReady(" + Boolean(value) + ")", context);
-  context.__setScheduleReady = value => vm.runInContext("__setScheduleReady(" + Boolean(value) + ")", context);
   return { context, elements, calls };
 }
 
