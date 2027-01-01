@@ -36,7 +36,7 @@ as $function$
 $function$;
 
 -- Bloco de verificações do contrato de rodízio.
-do $
+do $$
 declare
   fn text;
 begin
