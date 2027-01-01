@@ -75,7 +75,7 @@ end $;
 -- A exceção de ausência aprovada continua permitindo somente o integrante disponível.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',false);
 select public.create_absence_period_request(
-  '2027-02-07','2027-02-07','Ausência isolada para teste do rodízio') as pair_absence_id \\gset
+  '2027-02-07','2027-02-07','Ausência isolada para teste do rodízio') as pair_absence_id \gset
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
 select public.review_absence_period_request(:'pair_absence_id'::uuid,'approved','Aprovada no teste isolado');
 select public.admin_add_event_assignment(
