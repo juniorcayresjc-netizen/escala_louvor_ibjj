@@ -122,6 +122,23 @@ begin
     raise exception 'A transação não restaurou os vínculos anteriores.';
   end if;
 end $test$;
+-- Falha durante a criação também deve reverter a linha recém-inserida.
+do $test$
+declare blocked boolean := false;
+begin
+  begin
+    perform public.admin_save_member(
+      null,'Cadastro que deve sofrer rollback','11666665555','Ativo','',
+      array['30000000-0000-4000-8000-000000000001'::uuid]
+    );
+  exception when raise_exception then
+    if sqlerrm like 'Falha simulada ao inserir função%' then blocked:=true; else raise; end if;
+  end;
+  if not blocked then raise exception 'A falha de vínculo na criação não foi propagada.'; end if;
+  if exists(select 1 from public.members where name='Cadastro que deve sofrer rollback') then
+    raise exception 'A falha deixou um integrante criado sem vínculo.';
+  end if;
+end $test$;
 select set_config('test.fail_member_role_insert','off',false);
 drop trigger test_fail_member_role_insert on public.member_roles;
 drop function public.test_fail_member_role_insert();
@@ -163,6 +180,53 @@ begin
   if not blocked then raise exception 'Perfil member conseguiu salvar integrante.'; end if;
 end $$;
 
+-- Sem identidade autenticada, a RPC deve falhar fechada.
+select set_config('request.jwt.claim.sub','',false);
+do $test$
+declare blocked boolean := false;
+begin
+  begin
+    perform public.admin_save_member(
+      current_setting('test.created_member_id')::uuid,
+      'Tentativa sem sessão','', 'Ativo','',
+      array['30000000-0000-4000-8000-000000000001'::uuid]
+    );
+  exception when raise_exception then
+    if sqlerrm like 'Somente um administrador%' then blocked:=true; else raise; end if;
+  end;
+  if not blocked then raise exception 'A RPC aceitou chamada sem identidade autenticada.'; end if;
+end $test$;
+
+-- Um integrante excluído logicamente não pode ser reativado pela edição.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+update public.members
+set deleted_at=clock_timestamp()
+where id=current_setting('test.created_member_id')::uuid;
+do $test$
+declare blocked boolean := false;
+begin
+  begin
+    perform public.admin_save_member(
+      current_setting('test.created_member_id')::uuid,
+      'Tentativa de reativação','', 'Ativo','',
+      array['30000000-0000-4000-8000-000000000001'::uuid]
+    );
+  exception when raise_exception then
+    if sqlerrm like 'O integrante não existe ou foi excluído%' then blocked:=true; else raise; end if;
+  end;
+  if not blocked then raise exception 'A RPC editou integrante excluído logicamente.'; end if;
+  if not exists(
+    select 1 from public.members
+    where id=current_setting('test.created_member_id')::uuid
+      and deleted_at is not null and name='Cadastro editado'
+  ) then
+    raise exception 'A tentativa de reativação alterou os dados preservados.';
+  end if;
+  if (select count(*) from public.member_roles
+      where member_id=current_setting('test.created_member_id')::uuid) <> 1 then
+    raise exception 'A tentativa de reativação alterou os vínculos preservados.';
+  end if;
+end $test$;
+
 delete from public.members where id=current_setting('test.created_member_id')::uuid;
 select 'admin-save-member-smoke: PASS' as result;
