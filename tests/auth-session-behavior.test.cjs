@@ -91,7 +91,8 @@ test("login aceito valida o perfil e libera o painel administrativo", async () =
   const h = harness();
   await h.elements["login-form"].listeners.submit({ preventDefault() {} });
   assert.equal(h.calls.signIn.length, 1);
-  assert.deepEqual(h.calls.signIn[0], { email: "teste@example.invalid", password: "senha-ficticia" });
+  assert.equal(h.calls.signIn[0].email, "teste@example.invalid");
+  assert.equal(h.calls.signIn[0].password, "senha-ficticia");
   assert.equal(h.calls.profile, 1);
   assert.equal(h.calls.directory, 1);
   assert.equal(h.context.__authTest.getRole(), "admin");
@@ -121,7 +122,8 @@ test("integrante carrega agenda e é direcionado à própria página", async () 
   const h = harness({ member: true });
   await h.elements["login-form"].listeners.submit({ preventDefault() {} });
   assert.equal(h.calls.schedule, 1);
-  assert.deepEqual(h.calls.navigation, ["my-schedule"]);
+  assert.equal(h.calls.navigation.length, 1);
+  assert.equal(h.calls.navigation[0], "my-schedule");
   assert.equal(h.context.__authTest.getRole(), "member");
   assert.equal(h.context.__authTest.getMemberId(), "member-1");
   assert.equal(h.elements["auth-screen"].hidden, true);
