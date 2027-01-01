@@ -4,7 +4,38 @@
 -- Executar somente depois da fixture, dos drafts e das migrations do workflow,
 -- em PostgreSQL descartável. Este arquivo não acessa o projeto Supabase hospedado.
 
-do $$
+-- Este helper já existe no Supabase hospedado. A fixture mínima não o cria,
+-- então o contrato define uma réplica fiel para exercitar os dois tipos de ausência.
+create or replace function public.member_has_approved_absence(
+  p_member_id uuid,
+  p_event_id uuid,
+  p_event_date date
+)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $function$
+  select
+    exists (
+      select 1
+      from public.absence_period_requests apr
+      where apr.member_id=p_member_id
+        and apr.status='approved'
+        and p_event_date between apr.start_date and apr.end_date
+    )
+    or exists (
+      select 1
+      from public.absence_swap_requests asr
+      where asr.member_id=p_member_id
+        and asr.event_id=p_event_id
+        and asr.request_type='absence'
+        and asr.status='approved'
+        and asr.deleted_at is null
+    );
+$function$;
+
+do $
 declare
   fn text;
 begin
@@ -53,7 +84,8 @@ values
  ('60000000-0000-4000-8000-000000000002','Teste domingo do rodízio','Culto','2027-02-14','19:00'),
  ('60000000-0000-4000-8000-000000000003','Teste quinta correspondente','Culto','2027-02-18','20:00'),
  ('60000000-0000-4000-8000-000000000004','Teste domingo fora do ciclo','Culto','2027-02-21','19:00'),
- ('60000000-0000-4000-8000-000000000005','Teste montagem incompleta','Culto','2027-03-07','19:00');
+ ('60000000-0000-4000-8000-000000000005','Teste montagem incompleta','Culto','2027-03-07','19:00'),
+ ('60000000-0000-4000-8000-000000000006','Teste ausência pontual do par','Culto','2027-02-07','19:00');
 
 -- Inclusão manual: a dupla não pode ser escalada em domingo de descanso.
 do $$
@@ -99,6 +131,43 @@ begin
     raise exception 'A ausência aprovada não permitiu escalar somente o integrante disponível.';
   end if;
 end $pair$;
+
+-- Ausência pontual aprovada também deve liberar somente o integrante disponível.
+insert into public.absence_swap_requests(
+  id,user_id,member_id,event_id,request_type,status
+) values (
+  '70000000-0000-4000-8000-000000000006',
+  '10000000-0000-4000-8000-000000000006',
+  '20000000-0000-4000-8000-000000000006',
+  '60000000-0000-4000-8000-000000000006',
+  'absence','approved'
+);
+
+select public.admin_add_event_assignment(
+  '60000000-0000-4000-8000-000000000006',
+  '20000000-0000-4000-8000-000000000005',
+  '30000000-0000-4000-8000-000000000001',
+  null);
+
+do $event_absence$
+declare blocked boolean:=false;
+begin
+  begin
+    perform public.admin_add_event_assignment(
+      '60000000-0000-4000-8000-000000000006',
+      '20000000-0000-4000-8000-000000000006',
+      '30000000-0000-4000-8000-000000000002',
+      null);
+  exception when raise_exception then
+    blocked:=true;
+  end;
+  if not blocked then
+    raise exception 'A inclusão manual escalou integrante com ausência pontual aprovada.';
+  end if;
+  if public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000006') is distinct from true then
+    raise exception 'A validação final não reconheceu a ausência pontual aprovada.';
+  end if;
+end $event_absence$;
 
 -- A inclusão manual é permitida no domingo previsto e na quinta correspondente.
 select public.admin_add_event_assignment(
