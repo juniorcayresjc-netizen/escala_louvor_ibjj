@@ -192,6 +192,44 @@ begin
   end if;
 end $$;
 
+-- Duplicatas antigas excluídas logicamente não podem participar da resolução do par.
+insert into public.members(id,name,status,deleted_at)
+values
+ ('20000000-0000-4000-8000-000000000009','Jairo','Inativo',now()),
+ ('20000000-0000-4000-8000-000000000010','Tiane','Inativo',now());
+
+do $soft_deleted_pair$
+declare
+  fn text;
+begin
+  select count(*) into strict fn
+  from public.members m
+  where m.deleted_at is null
+    and lower(trim(m.name)) in ('jairo','tiane');
+  if fn::integer<>2 then
+    raise exception 'O cadastro ativo do par não foi resolvido corretamente.';
+  end if;
+
+  fn := pg_get_functiondef('public.guard_pair_rotation_assignment()'::regprocedure);
+  if position('deleted_at is null' in fn)=0 then
+    raise exception 'O trigger de participações não ignora integrantes excluídos logicamente.';
+  end if;
+
+  fn := pg_get_functiondef('public.guard_pair_rotation_event_date()'::regprocedure);
+  if position('deleted_at is null' in fn)=0 then
+    raise exception 'O trigger de data do evento não ignora integrantes excluídos logicamente.';
+  end if;
+
+  fn := pg_get_functiondef('public.admin_create_schedules_batch(uuid,jsonb)'::regprocedure);
+  if position('deleted_at is null' in fn)=0 then
+    raise exception 'A geração em lote não ignora integrantes excluídos logicamente.';
+  end if;
+
+  if public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000002') is distinct from true then
+    raise exception 'Integrantes excluídos logicamente interferiram na validação do rodízio.';
+  end if;
+end $soft_deleted_pair$;
+
 -- Conclusão manual exige equipe completa no domingo do rodízio,
 -- permite o membro disponível na exceção de ausência e aceita a quinta correspondente.
 do $$
