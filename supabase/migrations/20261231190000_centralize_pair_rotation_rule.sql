@@ -28,6 +28,7 @@ as $function$
   select public.pair_rotation_sunday(p_event_date) is not null
 $function$;
 
+-- O par é resolvido somente entre integrantes não excluídos logicamente (deleted_at IS NULL).
 -- Proteção central de qualquer caminho de gravação, inclusive RPC manual,
 -- geração em lote e eventual DML administrativo autorizado.
 create or replace function public.guard_pair_rotation_assignment()
@@ -61,10 +62,10 @@ begin
 
   if lower(trim(v_member_name))='jairo' then
     select m.id into v_partner_id from public.members m
-    where lower(trim(m.name))='tiane' order by m.id limit 1;
+    where m.deleted_at is null and lower(trim(m.name))='tiane' order by m.id limit 1;
   elsif lower(trim(v_member_name))='tiane' then
     select m.id into v_partner_id from public.members m
-    where lower(trim(m.name))='jairo' order by m.id limit 1;
+    where m.deleted_at is null and lower(trim(m.name))='jairo' order by m.id limit 1;
   else
     return new;
   end if;
@@ -111,9 +112,9 @@ begin
   end if;
 
   select m.id into v_jairo_id from public.members m
-  where lower(trim(m.name))='jairo' order by m.id limit 1;
+  where m.deleted_at is null and lower(trim(m.name))='jairo' order by m.id limit 1;
   select m.id into v_tiane_id from public.members m
-  where lower(trim(m.name))='tiane' order by m.id limit 1;
+  where m.deleted_at is null and lower(trim(m.name))='tiane' order by m.id limit 1;
 
   if v_jairo_id is null or v_tiane_id is null then
     if exists(select 1 from public.assignments a
@@ -195,15 +196,15 @@ begin
   end if;
 
   select count(*) into v_pair_count from public.members m
-  where lower(trim(m.name)) in ('jairo','tiane');
+  where m.deleted_at is null and lower(trim(m.name)) in ('jairo','tiane');
   if v_pair_count<>2 then
     raise exception 'Não foi possível localizar exatamente Jairo e Tiane no cadastro.';
   end if;
 
   select m.id into v_jairo_id from public.members m
-  where lower(trim(m.name))='jairo';
+  where m.deleted_at is null and lower(trim(m.name))='jairo';
   select m.id into v_tiane_id from public.members m
-  where lower(trim(m.name))='tiane';
+  where m.deleted_at is null and lower(trim(m.name))='tiane';
 
   v_jairo_absent := public.member_has_approved_absence(v_jairo_id,p_event_id,v_event_date);
   v_tiane_absent := public.member_has_approved_absence(v_tiane_id,p_event_id,v_event_date);
@@ -432,15 +433,15 @@ begin
 
     select count(*) into v_pair_count
     from public.members m
-    where lower(trim(m.name)) in ('jairo','tiane');
+    where m.deleted_at is null and lower(trim(m.name)) in ('jairo','tiane');
     if v_pair_count<>2 then
       raise exception 'Não foi possível localizar exatamente Jairo e Tiane no cadastro.';
     end if;
 
     select m.id,m.status into v_jairo_id,v_jairo_status
-    from public.members m where lower(trim(m.name))='jairo';
+    from public.members m where m.deleted_at is null and lower(trim(m.name))='jairo';
     select m.id,m.status into v_tiane_id,v_tiane_status
-    from public.members m where lower(trim(m.name))='tiane';
+    from public.members m where m.deleted_at is null and lower(trim(m.name))='tiane';
 
     v_jairo_absent := public.member_has_approved_absence(v_jairo_id,v_event_id,v_event_date);
     v_tiane_absent := public.member_has_approved_absence(v_tiane_id,v_event_id,v_event_date);
