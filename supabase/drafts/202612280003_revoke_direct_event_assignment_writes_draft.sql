@@ -4,10 +4,11 @@
 -- As RPCs SECURITY DEFINER verificam auth.uid()/perfil admin e passam a ser
 -- a única superfície de escrita para authenticated.
 --
--- Importante: os grants explícitos atuais de service_role (TRUNCATE, REFERENCES
--- e TRIGGER) são preservados: os REVOKE abaixo não o incluem. Não concedemos
--- privilégios novos a service_role. O teste abaixo falha e reverte a transação
--- se os privilégios esperados não forem preservados.
+-- O REVOKE ALL remove de PUBLIC, anon e authenticated todos os privilégios
+-- de tabela, inclusive MAINTAIN, REFERENCES e TRIGGER. Em seguida, authenticated
+-- recebe somente SELECT. service_role não é alvo dos REVOKEs; seus privilégios
+-- explícitos preexistentes (TRUNCATE, REFERENCES, TRIGGER e MAINTAIN) são
+-- verificados abaixo e devem permanecer inalterados.
 
 begin;
 
@@ -20,32 +21,50 @@ grant select on table public.events to authenticated;
 do $$
 declare
   v_table text;
+  v_privilege text;
 begin
   foreach v_table in array array['public.assignments', 'public.events']
   loop
-    if not has_table_privilege('authenticated', v_table, 'SELECT')
-       or has_table_privilege('authenticated', v_table, 'INSERT')
-       or has_table_privilege('authenticated', v_table, 'UPDATE')
-       or has_table_privilege('authenticated', v_table, 'DELETE')
-       or has_table_privilege('authenticated', v_table, 'TRUNCATE')
-       or has_table_privilege('anon', v_table, 'SELECT')
-       or has_table_privilege('anon', v_table, 'INSERT')
-       or has_table_privilege('anon', v_table, 'UPDATE')
-       or has_table_privilege('anon', v_table, 'DELETE')
-       or has_table_privilege('anon', v_table, 'TRUNCATE') then
-      raise exception 'Privilege verification failed for %', v_table;
+    -- authenticated deve manter apenas SELECT.
+    if not has_table_privilege('authenticated', v_table, 'SELECT') then
+      raise exception 'authenticated perdeu SELECT em %', v_table;
     end if;
+
+    foreach v_privilege in array array[
+      'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+      'REFERENCES', 'TRIGGER', 'MAINTAIN'
+    ]
+    loop
+      if has_table_privilege('authenticated', v_table, v_privilege) then
+        raise exception 'authenticated ainda possui % em %', v_privilege, v_table;
+      end if;
+    end loop;
+
+    -- anon não deve manter nenhum privilégio de tabela.
+    foreach v_privilege in array array[
+      'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+      'REFERENCES', 'TRIGGER', 'MAINTAIN'
+    ]
+    loop
+      if has_table_privilege('anon', v_table, v_privilege) then
+        raise exception 'anon ainda possui % em %', v_privilege, v_table;
+      end if;
+    end loop;
   end loop;
 
-  -- Preserve only the service_role privileges already present in the live ACL.
-  if not has_table_privilege('service_role', 'public.assignments', 'TRUNCATE')
-     or not has_table_privilege('service_role', 'public.assignments', 'REFERENCES')
-     or not has_table_privilege('service_role', 'public.assignments', 'TRIGGER')
-     or not has_table_privilege('service_role', 'public.events', 'TRUNCATE')
-     or not has_table_privilege('service_role', 'public.events', 'REFERENCES')
-     or not has_table_privilege('service_role', 'public.events', 'TRIGGER') then
-    raise exception 'service_role privilege preservation verification failed';
-  end if;
+  -- Preserva e verifica os quatro privilégios explícitos já existentes
+  -- para service_role em ambas as tabelas; nenhum grant novo é concedido.
+  foreach v_table in array array['public.assignments', 'public.events']
+  loop
+    foreach v_privilege in array array[
+      'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'
+    ]
+    loop
+      if not has_table_privilege('service_role', v_table, v_privilege) then
+        raise exception 'service_role perdeu % em %', v_privilege, v_table;
+      end if;
+    end loop;
+  end loop;
 end;
 $$;
 
@@ -57,4 +76,5 @@ commit;
 --    tabelas. As RPCs devem continuar validando auth.uid() e perfil admin.
 -- 3. Confirmar RLS SELECT e EXECUTE das RPCs para authenticated.
 -- 4. Revisar owner, SECURITY DEFINER, search_path vazio e EXECUTE restrito.
--- 5. Aplicar apenas após autorização específica no projeto compartilhado.
+-- 5. Confirmar que anon não precisa de nenhum privilégio de tabela nessas APIs.
+-- 6. Aplicar apenas após autorização específica no projeto compartilhado.
