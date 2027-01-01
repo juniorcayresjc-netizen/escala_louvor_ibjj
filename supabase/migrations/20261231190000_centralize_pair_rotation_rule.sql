@@ -42,6 +42,11 @@ declare
   v_partner_id uuid;
   v_partner_absent boolean;
 begin
+  -- Restauração mescla snapshots já exportados e preserva registros históricos.
+  if current_setting('app.full_backup_restore',true) = 'on' then
+    return new;
+  end if;
+
   select e.event_date into v_event_date
   from public.events e where e.id=new.event_id;
   if not found then
@@ -92,7 +97,7 @@ $function$;
 
 drop trigger if exists guard_pair_rotation_assignment on public.assignments;
 create trigger guard_pair_rotation_assignment
-before insert or update of event_id,member_id on public.assignments
+before insert or update on public.assignments
 for each row execute function public.guard_pair_rotation_assignment();
 
 create or replace function public.guard_pair_rotation_event_date()
