@@ -59,7 +59,8 @@ begin
     end loop;
   end loop;
 
-  -- service_role conserva exatamente os privilégios preexistentes relevantes.
+  -- Verifica a presença dos quatro privilégios preexistentes relevantes de service_role;
+-- não é uma comparação integral da ACL antes e depois.
   foreach v_table in array array['public.events', 'public.assignments']
   loop
     foreach v_privilege in array array[
