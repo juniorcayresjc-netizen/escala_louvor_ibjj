@@ -1,5 +1,5 @@
 name: Testes PostgreSQL de ausências e exclusão lógica
-# End-to-end checks run against an isolated PostgreSQL 16 service; never the hosted project.
+# End-to-end checks run against an isolated PostgreSQL 17 service; never the hosted project.
 # Pair-rotation contract is part of this isolated PostgreSQL smoke suite.
 
 on:
@@ -33,7 +33,7 @@ jobs:
       PGDATABASE: postgres
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
