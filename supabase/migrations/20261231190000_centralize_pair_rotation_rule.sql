@@ -417,11 +417,7 @@ begin
         raise exception 'Um integrante do lote não possui vínculo com a função selecionada.';
       end if;
 
-      if exists (
-        select 1 from public.absence_period_requests apr
-        where apr.member_id=v_member_id and apr.status='approved'
-          and v_event_date between apr.start_date and apr.end_date
-      ) then
+      if public.member_has_approved_absence(v_member_id,v_event_id,v_event_date) then
         raise exception 'Um integrante do lote possui ausência aprovada na data da escala.';
       end if;
 
