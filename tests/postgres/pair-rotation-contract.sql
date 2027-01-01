@@ -23,14 +23,16 @@ begin
     raise exception 'A função central não respeita domingos de três em três semanas e a quinta correspondente.';
   end if;
 
-  fn := pg_get_functiondef('public.admin_add_event_assignment(uuid,uuid,uuid,uuid)'::regprocedure);
-  if position('is_pair_rotation_date' in fn)=0 then
-    raise exception 'A inclusão manual não consulta a regra central do rodízio.';
+  if not exists(select 1 from pg_trigger
+    where tgrelid='public.assignments'::regclass
+      and tgname='guard_pair_rotation_assignment' and not tgisinternal) then
+    raise exception 'A inclusão manual e o lote não possuem proteção central de participações.';
   end if;
 
-  fn := pg_get_functiondef('public.admin_upsert_event(uuid,text,text,date,time without time zone,text,text)'::regprocedure);
-  if position('is_pair_rotation_date' in fn)=0 then
-    raise exception 'A atualização de evento não consulta a regra central do rodízio.';
+  if not exists(select 1 from pg_trigger
+    where tgrelid='public.events'::regclass
+      and tgname='guard_pair_rotation_event_date' and not tgisinternal) then
+    raise exception 'A edição de data do evento não possui proteção central do rodízio.';
   end if;
 
   fn := pg_get_functiondef('public.admin_create_schedules_batch(uuid,jsonb)'::regprocedure);
@@ -38,6 +40,8 @@ begin
     raise exception 'A geração em lote não consulta a regra central do rodízio.';
   end if;
 end $$;
+
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
 
 insert into public.events(id,name,event_type,event_date,event_time)
 values
