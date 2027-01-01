@@ -42,6 +42,8 @@ declare
   v_member_name text;
   v_partner_id uuid;
   v_partner_absent boolean;
+  v_member_name_count integer;
+  v_partner_name_count integer;
 begin
   -- Restauração mescla snapshots já exportados e preserva registros históricos.
   if current_setting('app.full_backup_restore',true) = 'on' then
@@ -61,17 +63,27 @@ begin
   end if;
 
   if lower(trim(v_member_name))='jairo' then
+    select count(*) into v_member_name_count from public.members m
+    where m.deleted_at is null and lower(trim(m.name))='jairo';
+    select count(*) into v_partner_name_count from public.members m
+    where m.deleted_at is null and lower(trim(m.name))='tiane';
+    if v_member_name_count<>1 or v_partner_name_count<>1 then
+      raise exception 'É necessário haver exatamente um Jairo e uma Tiane ativos no cadastro.';
+    end if;
     select m.id into v_partner_id from public.members m
-    where m.deleted_at is null and lower(trim(m.name))='tiane' order by m.id limit 1;
+    where m.deleted_at is null and lower(trim(m.name))='tiane';
   elsif lower(trim(v_member_name))='tiane' then
+    select count(*) into v_member_name_count from public.members m
+    where m.deleted_at is null and lower(trim(m.name))='tiane';
+    select count(*) into v_partner_name_count from public.members m
+    where m.deleted_at is null and lower(trim(m.name))='jairo';
+    if v_member_name_count<>1 or v_partner_name_count<>1 then
+      raise exception 'É necessário haver exatamente um Jairo e uma Tiane ativos no cadastro.';
+    end if;
     select m.id into v_partner_id from public.members m
-    where m.deleted_at is null and lower(trim(m.name))='jairo' order by m.id limit 1;
+    where m.deleted_at is null and lower(trim(m.name))='jairo';
   else
     return new;
-  end if;
-
-  if v_partner_id is null then
-    raise exception 'Não foi possível localizar o outro integrante do par Jairo/Tiane.';
   end if;
 
   if public.member_has_approved_absence(new.member_id,new.event_id,v_event_date) then
@@ -106,23 +118,40 @@ declare
   v_tiane_assigned boolean;
   v_jairo_absent boolean;
   v_tiane_absent boolean;
+  v_jairo_count integer;
+  v_tiane_count integer;
+  v_pair_assigned boolean;
 begin
   if new.event_date is not distinct from old.event_date then
     return new;
   end if;
 
-  select m.id into v_jairo_id from public.members m
-  where m.deleted_at is null and lower(trim(m.name))='jairo' order by m.id limit 1;
-  select m.id into v_tiane_id from public.members m
-  where m.deleted_at is null and lower(trim(m.name))='tiane' order by m.id limit 1;
+  select count(*) into v_jairo_count from public.members m
+  where m.deleted_at is null and lower(trim(m.name))='jairo';
+  select count(*) into v_tiane_count from public.members m
+  where m.deleted_at is null and lower(trim(m.name))='tiane';
 
-  if v_jairo_id is null or v_tiane_id is null then
-    if exists(select 1 from public.assignments a
-      where a.event_id=old.id and a.member_id in (v_jairo_id,v_tiane_id)) then
-      raise exception 'Não foi possível validar o par Jairo/Tiane nesta escala.';
-    end if;
+  select exists(
+    select 1
+    from public.assignments a
+    join public.members m on m.id=a.member_id
+    where a.event_id=old.id
+      and m.deleted_at is null
+      and lower(trim(m.name)) in ('jairo','tiane')
+  ) into v_pair_assigned;
+
+  if not v_pair_assigned then
     return new;
   end if;
+
+  if v_jairo_count<>1 or v_tiane_count<>1 then
+    raise exception 'É necessário haver exatamente um Jairo e uma Tiane ativos para alterar a data desta escala.';
+  end if;
+
+  select m.id into v_jairo_id from public.members m
+  where m.deleted_at is null and lower(trim(m.name))='jairo';
+  select m.id into v_tiane_id from public.members m
+  where m.deleted_at is null and lower(trim(m.name))='tiane';
 
   select exists(select 1 from public.assignments a
     where a.event_id=old.id and a.member_id=v_jairo_id) into v_jairo_assigned;
@@ -181,6 +210,8 @@ declare
   v_tiane_absent boolean;
   v_jairo_assigned boolean;
   v_tiane_assigned boolean;
+  v_jairo_count integer;
+  v_tiane_count integer;
 begin
   if auth.uid() is null or not exists (
     select 1 from public.user_profiles up
@@ -195,10 +226,12 @@ begin
     raise exception 'A escala não foi encontrada.';
   end if;
 
-  select count(*) into v_pair_count from public.members m
-  where m.deleted_at is null and lower(trim(m.name)) in ('jairo','tiane');
-  if v_pair_count<>2 then
-    raise exception 'Não foi possível localizar exatamente Jairo e Tiane no cadastro.';
+  select count(*) into v_jairo_count from public.members m
+  where m.deleted_at is null and lower(trim(m.name))='jairo';
+  select count(*) into v_tiane_count from public.members m
+  where m.deleted_at is null and lower(trim(m.name))='tiane';
+  if v_jairo_count<>1 or v_tiane_count<>1 then
+    raise exception 'É necessário haver exatamente um Jairo e uma Tiane ativos no cadastro.';
   end if;
 
   select m.id into v_jairo_id from public.members m
@@ -286,6 +319,8 @@ declare
   v_jairo_absent boolean;
   v_tiane_absent boolean;
   v_pair_count integer;
+  v_jairo_count integer;
+  v_tiane_count integer;
   v_pair_expected boolean;
 begin
   if auth.uid() is null or not exists (
@@ -431,11 +466,14 @@ begin
       ));
     end loop;
 
-    select count(*) into v_pair_count
+    select count(*) into v_jairo_count
     from public.members m
-    where m.deleted_at is null and lower(trim(m.name)) in ('jairo','tiane');
-    if v_pair_count<>2 then
-      raise exception 'Não foi possível localizar exatamente Jairo e Tiane no cadastro.';
+    where m.deleted_at is null and lower(trim(m.name))='jairo';
+    select count(*) into v_tiane_count
+    from public.members m
+    where m.deleted_at is null and lower(trim(m.name))='tiane';
+    if v_jairo_count<>1 or v_tiane_count<>1 then
+      raise exception 'É necessário haver exatamente um Jairo e uma Tiane ativos no cadastro.';
     end if;
 
     select m.id,m.status into v_jairo_id,v_jairo_status
