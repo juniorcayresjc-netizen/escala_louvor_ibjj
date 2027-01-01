@@ -26,37 +26,51 @@ begin
   end if;
 end $block$;
 
--- O papel authenticated mantém leitura, mas não escrita direta.
+-- authenticated mantém somente SELECT; anon não mantém privilégios de tabela.
 do $$
+declare
+  v_table text;
+  v_privilege text;
 begin
-  if not has_table_privilege('authenticated','public.events','SELECT')
-     or not has_table_privilege('authenticated','public.assignments','SELECT') then
-    raise exception 'authenticated perdeu SELECT em eventos ou participações.';
-  end if;
-  if has_table_privilege('authenticated','public.events','INSERT')
-     or has_table_privilege('authenticated','public.events','UPDATE')
-     or has_table_privilege('authenticated','public.events','DELETE')
-     or has_table_privilege('authenticated','public.assignments','INSERT')
-     or has_table_privilege('authenticated','public.assignments','UPDATE')
-     or has_table_privilege('authenticated','public.assignments','DELETE') then
-    raise exception 'authenticated ainda possui escrita direta em eventos ou participações.';
-  end if;
-  if has_table_privilege('anon','public.events','SELECT')
-     or has_table_privilege('anon','public.assignments','SELECT') then
-    raise exception 'anon recebeu SELECT indevido.';
-  end if;
-  -- O rascunho não deve revogar nenhum dos privilégios preexistentes
-  -- observados para service_role no projeto hospedado.
-  if not has_table_privilege('service_role','public.events','TRUNCATE')
-     or not has_table_privilege('service_role','public.assignments','TRUNCATE')
-     or not has_table_privilege('service_role','public.events','REFERENCES')
-     or not has_table_privilege('service_role','public.assignments','REFERENCES')
-     or not has_table_privilege('service_role','public.events','TRIGGER')
-     or not has_table_privilege('service_role','public.assignments','TRIGGER')
-     or not has_table_privilege('service_role','public.events','MAINTAIN')
-     or not has_table_privilege('service_role','public.assignments','MAINTAIN') then
-    raise exception 'Um privilégio preexistente de service_role foi removido.';
-  end if;
+  foreach v_table in array array['public.events', 'public.assignments']
+  loop
+    if not has_table_privilege('authenticated', v_table, 'SELECT') then
+      raise exception 'authenticated perdeu SELECT em %', v_table;
+    end if;
+
+    foreach v_privilege in array array[
+      'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+      'REFERENCES', 'TRIGGER', 'MAINTAIN'
+    ]
+    loop
+      if has_table_privilege('authenticated', v_table, v_privilege) then
+        raise exception 'authenticated ainda possui % em %', v_privilege, v_table;
+      end if;
+    end loop;
+
+    foreach v_privilege in array array[
+      'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+      'REFERENCES', 'TRIGGER', 'MAINTAIN'
+    ]
+    loop
+      if has_table_privilege('anon', v_table, v_privilege) then
+        raise exception 'anon ainda possui % em %', v_privilege, v_table;
+      end if;
+    end loop;
+  end loop;
+
+  -- service_role conserva exatamente os privilégios preexistentes relevantes.
+  foreach v_table in array array['public.events', 'public.assignments']
+  loop
+    foreach v_privilege in array array[
+      'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'
+    ]
+    loop
+      if not has_table_privilege('service_role', v_table, v_privilege) then
+        raise exception 'service_role perdeu % em %', v_privilege, v_table;
+      end if;
+    end loop;
+  end loop;
 end $$;
 
 -- A role autenticada admin ainda consegue gravar usando a RPC central.
