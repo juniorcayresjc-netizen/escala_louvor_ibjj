@@ -201,12 +201,13 @@ values
 do $soft_deleted_pair$
 declare
   fn text;
+  pair_count integer;
 begin
-  select count(*) into strict fn
+  select count(*) into pair_count
   from public.members m
   where m.deleted_at is null
     and lower(trim(m.name)) in ('jairo','tiane');
-  if fn::integer<>2 then
+  if pair_count<>2 then
     raise exception 'O cadastro ativo do par não foi resolvido corretamente.';
   end if;
 
