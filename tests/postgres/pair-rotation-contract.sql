@@ -39,6 +39,10 @@ begin
   if position('is_pair_rotation_date' in fn)=0 then
     raise exception 'A geração em lote não consulta a regra central do rodízio.';
   end if;
+
+  if to_regprocedure('public.admin_validate_event_pair_rotation(uuid)') is null then
+    raise exception 'Falta a validação final da montagem manual.';
+  end if;
 end $$;
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
@@ -48,7 +52,8 @@ values
  ('60000000-0000-4000-8000-000000000001','Teste domingo de descanso','Culto','2027-02-07','19:00'),
  ('60000000-0000-4000-8000-000000000002','Teste domingo do rodízio','Culto','2027-02-14','19:00'),
  ('60000000-0000-4000-8000-000000000003','Teste quinta correspondente','Culto','2027-02-18','20:00'),
- ('60000000-0000-4000-8000-000000000004','Teste domingo fora do ciclo','Culto','2027-02-21','19:00');
+ ('60000000-0000-4000-8000-000000000004','Teste domingo fora do ciclo','Culto','2027-02-21','19:00'),
+ ('60000000-0000-4000-8000-000000000005','Teste montagem incompleta','Culto','2027-03-07','19:00');
 
 -- Inclusão manual: a dupla não pode ser escalada em domingo de descanso.
 do $$
@@ -116,6 +121,26 @@ begin
     raise exception 'A inclusão manual não preservou o par nas datas permitidas.';
   end if;
 end $$;
+
+-- Conclusão manual exige equipe completa no domingo do rodízio,
+-- permite o membro disponível na exceção de ausência e aceita a quinta correspondente.
+do $
+declare blocked boolean:=false;
+begin
+  if public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000001') is distinct from true
+     or public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000002') is distinct from true
+     or public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000003') is distinct from true then
+    raise exception 'A validação final rejeitou uma equipe válida ou a exceção de ausência aprovada.';
+  end if;
+  begin
+    perform public.admin_validate_event_pair_rotation('60000000-0000-4000-8000-000000000005');
+  exception when raise_exception then
+    blocked:=true;
+  end;
+  if not blocked then
+    raise exception 'A conclusão manual aceitou uma escala prevista do rodízio sem Jairo e Tiane.';
+  end if;
+end $;
 
 -- Alterar a data de evento com o par para domingo fora do ciclo deve falhar
 -- e reverter integralmente a alteração.
