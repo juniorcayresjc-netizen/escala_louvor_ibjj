@@ -1,6 +1,6 @@
 -- Centraliza o calendário do rodízio Jairo/Tiane.
 -- A âncora é o domingo 03/01/2027; a dupla atua a cada 21 dias.
--- A quinta correspondente é a quinta-feira imediatamente anterior ao domingo.
+-- A quinta correspondente é a quinta-feira imediatamente posterior ao domingo (quatro dias depois).
 create or replace function public.pair_rotation_sunday(p_event_date date)
 returns date
 language sql
@@ -73,19 +73,11 @@ begin
     raise exception 'Não foi possível localizar o outro integrante do par Jairo/Tiane.';
   end if;
 
-  if exists (
-    select 1 from public.absence_period_requests apr
-    where apr.member_id=new.member_id and apr.status='approved'
-      and v_event_date between apr.start_date and apr.end_date
-  ) then
+  if public.member_has_approved_absence(new.member_id,new.event_id,v_event_date) then
     raise exception 'O integrante possui ausência aprovada nesta data e não pode ser escalado.';
   end if;
 
-  v_partner_absent := exists (
-    select 1 from public.absence_period_requests apr
-    where apr.member_id=v_partner_id and apr.status='approved'
-      and v_event_date between apr.start_date and apr.end_date
-  );
+  v_partner_absent := public.member_has_approved_absence(v_partner_id,new.event_id,v_event_date);
 
   if not v_partner_absent and not public.is_pair_rotation_date(v_event_date) then
     raise exception 'Jairo e Tiane só podem ser escalados juntos no domingo previsto do ciclo e na quinta-feira correspondente.';
@@ -140,12 +132,8 @@ begin
     return new;
   end if;
 
-  v_jairo_absent := exists(select 1 from public.absence_period_requests apr
-    where apr.member_id=v_jairo_id and apr.status='approved'
-      and new.event_date between apr.start_date and apr.end_date);
-  v_tiane_absent := exists(select 1 from public.absence_period_requests apr
-    where apr.member_id=v_tiane_id and apr.status='approved'
-      and new.event_date between apr.start_date and apr.end_date);
+  v_jairo_absent := public.member_has_approved_absence(v_jairo_id,old.id,new.event_date);
+  v_tiane_absent := public.member_has_approved_absence(v_tiane_id,old.id,new.event_date);
 
   if v_jairo_assigned and v_jairo_absent then
     raise exception 'Jairo possui ausência aprovada na nova data e não pode permanecer escalado.';
@@ -217,16 +205,8 @@ begin
   select m.id into v_tiane_id from public.members m
   where lower(trim(m.name))='tiane';
 
-  v_jairo_absent := exists (
-    select 1 from public.absence_period_requests apr
-    where apr.member_id=v_jairo_id and apr.status='approved'
-      and v_event_date between apr.start_date and apr.end_date
-  );
-  v_tiane_absent := exists (
-    select 1 from public.absence_period_requests apr
-    where apr.member_id=v_tiane_id and apr.status='approved'
-      and v_event_date between apr.start_date and apr.end_date
-  );
+  v_jairo_absent := public.member_has_approved_absence(v_jairo_id,p_event_id,v_event_date);
+  v_tiane_absent := public.member_has_approved_absence(v_tiane_id,p_event_id,v_event_date);
 
   select exists(select 1 from public.assignments a
     where a.event_id=p_event_id and a.member_id=v_jairo_id)
@@ -527,3 +507,6 @@ $function$;
 
 revoke all on function public.admin_create_schedules_batch(uuid,jsonb) from public, anon;
 grant execute on function public.admin_create_schedules_batch(uuid,jsonb) to authenticated;
+
+-- Atualiza o cache do PostgREST para expor a RPC recém-criada.
+notify pgrst, 'reload schema';
