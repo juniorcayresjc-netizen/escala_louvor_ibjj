@@ -69,7 +69,7 @@ begin
     raise exception 'Integrante não autorizado conseguiu responder.';
   exception
     when raise_exception then
-      if sqlerrm = 'Integrante não autorizado conseguiu responder.' then
+      if sqlerrm <> 'Somente o integrante substituto pode responder à solicitação.' then
         raise;
       end if;
   end;
@@ -105,7 +105,7 @@ begin
     raise exception 'Solicitante conseguiu excluir solicitação tratada.';
   exception
     when raise_exception then
-      if sqlerrm = 'Solicitante conseguiu excluir solicitação tratada.' then
+      if sqlerrm <> 'O solicitante só pode retirar a própria solicitação enquanto ela não foi tratada.' then
         raise;
       end if;
   end;
