@@ -57,7 +57,7 @@ insert into public.absence_swap_requests(
 );
 
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
-do $$$
+do $$
 begin
   if exists (
     select 1 from public.get_active_members_for_swap_role(
@@ -76,7 +76,7 @@ select public.cancel_approved_event_absence_request(
   'Cancelamento de teste para liberar disponibilidade'
 );
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
-do $$$
+do $$
 begin
   if (
     select count(*) from public.get_active_members_for_swap_role(
