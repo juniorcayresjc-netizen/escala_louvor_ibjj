@@ -6,26 +6,6 @@ begin;
 alter table public.absence_period_assignment_archive
   add column if not exists original_created_at timestamptz;
 
--- Garante os snapshots usados pelo arquivo histórico em ambientes que ainda
--- não tenham recebido a migração de snapshots de assignments.
-alter table public.assignments
-  add column if not exists member_name_snapshot text;
-alter table public.assignments
-  add column if not exists role_name_snapshot text;
-
-update public.assignments a
-set member_name_snapshot = coalesce(a.member_name_snapshot, m.name),
-    role_name_snapshot = coalesce(a.role_name_snapshot, r.name)
-from public.members m, public.roles r
-where m.id = a.member_id
-  and r.id = a.role_id
-  and (a.member_name_snapshot is null or a.role_name_snapshot is null);
-
-alter table public.assignments
-  alter column member_name_snapshot set not null;
-alter table public.assignments
-  alter column role_name_snapshot set not null;
-
 create or replace function public.review_absence_period_request(
   p_request_id uuid,
   p_decision text,
