@@ -964,7 +964,7 @@ async function refreshMemberScheduleRequests(){
 }
 
 async function loadMemberRequests(){
-  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)";
+  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time),member:members!absence_swap_requests_member_id_fkey(name),replacement:members!absence_swap_requests_replacement_member_id_fkey(name)";
   const buildQuery=columns=>window.supabaseClient.from("absence_swap_requests")
     .select(columns).is("deleted_at",null).order("created_at",{ascending:false});
   let {data,error}=await buildQuery(baseColumns);
@@ -1142,7 +1142,8 @@ function renderMemberRequests(){
       const requesterAssignment = event?.assignments?.find(item =>
         item.memberId === request.member_id && (!request.role_id || item.roleId === request.role_id)
       );
-      const requesterName = requesterAssignment?.memberName || "Nome do solicitante não disponível";
+      const requesterName = request.member?.name || requesterAssignment?.memberName || "Nome do solicitante não disponível";
+      const replacementName = request.replacement?.name || replacement?.name || "Nome do substituto não disponível";
       const requestRoleName = request.role_snapshot_name || "Função não registrada";
       const eventDetails = request.event || null;
       const eventDate = event?.date || eventDetails?.event_date || request.event_snapshot_date;
@@ -1171,19 +1172,20 @@ function renderMemberRequests(){
           (request.cancellation_reason ? '<p><strong>Motivo do cancelamento:</strong> ' + esc(request.cancellation_reason) + '</p>' : '') +
           (request.cancelled_at ? '<small>Cancelada em ' + new Date(request.cancelled_at).toLocaleString("pt-BR") + '</small>' : '')
         : "";
-      const requestDetails = isReplacement && request.request_type === "swap" && ["awaiting_substitute","pending"].includes(request.status)
-        ? '<p><strong>Você foi escolhido como substituto.</strong></p>' +
+      const isSwapParticipant = request.request_type === "swap" && (isCreator || isReplacement);
+      const requestDetails = isSwapParticipant
+        ? (isReplacement && !approvedSwapByCreator ? '<p><strong>Você foi escolhido como substituto.</strong></p>' : '') +
           '<p><strong>Solicitante:</strong> ' + esc(requesterName) + '</p>' +
+          '<p><strong>Substituto:</strong> ' + esc(replacementName) + '</p>' +
+          '<p><strong>Evento:</strong> ' + esc(eventName) + '</p>' +
           '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
           '<p><strong>Horário:</strong> ' + esc(eventTime || "Não informado") + '</p>' +
-          '<p><strong>Função:</strong> ' + esc(requestRoleName) + '</p>'
-        : approvedSwapByCreator
-          ? '<p><strong>Evento:</strong> ' + esc(eventName) + '</p>' +
-            '<p><strong>Data:</strong> ' + esc(eventDateLabel) + '</p>' +
-            '<p><strong>Horário:</strong> ' + esc(eventTime || "Não informado") + '</p>' +
-            '<p>A troca foi aprovada e concluída. Você não precisa mais cumprir esta escala.</p>'
-          : '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
-            (replacement ? ' · Substituto: ' + esc(replacement.name) : isReplacement ? ' · Você foi escolhido como substituto' : "") + '</p>';
+          '<p><strong>Função:</strong> ' + esc(requestRoleName) + '</p>' +
+          (approvedSwapByCreator || (isReplacement && request.status === "approved")
+            ? '<p>A troca foi aprovada e concluída.</p>'
+            : '')
+        : '<p>' + (request.request_type === "absence" ? "Pedido de ausência" : "Pedido de troca") +
+            (replacement ? ' · Substituto: ' + esc(replacementName) : isReplacement ? ' · Você foi escolhido como substituto' : "") + '</p>';
       const statusLabel = approvedSwapByCreator ? "Troca aprovada e concluída" : requestStatusLabel(request.status);
       return '<article class="request-item"><div class="request-heading"><strong>' + esc(eventName) + '</strong>' +
         '<span class="tag ' + (request.status === "approved" ? "green" : request.status === "rejected" || request.status === "declined_by_substitute" || request.status === "cancelled" ? "red" : "") + '">' + esc(statusLabel) + '</span></div>' +
@@ -1341,7 +1343,7 @@ async function renderAdminRequests(){
   const target = $("admin-requests-list");
   if(!target || currentUserRole !== "admin") return;
   target.innerHTML = '<div class="empty">Carregando solicitações...</div>';
-  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at";
+  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,member:members!absence_swap_requests_member_id_fkey(name),replacement:members!absence_swap_requests_replacement_member_id_fkey(name)";
   const cancellationColumns=baseColumns+",cancelled_at,cancelled_by,cancellation_reason";
   const buildQuery=columns=>window.supabaseClient.from("absence_swap_requests")
     .select(columns).is("deleted_at",null).order("created_at",{ascending:false});
@@ -1358,12 +1360,12 @@ async function renderAdminRequests(){
     return;
   }
   target.innerHTML = data?.length ? data.map(request => {
-    const member = db.members.find(item => item.id === request.member_id);
+    const member = request.member || db.members.find(item => item.id === request.member_id);
     const event = db.events.find(item => item.id === request.event_id);
     const roleName = request.request_type === "swap"
       ? (request.role_snapshot_name || "Função não registrada")
       : "";
-    const replacement = db.members.find(item => item.id === request.replacement_member_id);
+    const replacement = request.replacement || db.members.find(item => item.id === request.replacement_member_id);
     const controls = [];
     if(request.status === "pending"){
       controls.push('<div class="request-actions"><button class="btn small" data-action="approve-request" data-id="'+esc(request.id)+'">Aprovar</button><button class="btn danger small" data-action="reject-request" data-id="'+esc(request.id)+'">Recusar</button></div>');
