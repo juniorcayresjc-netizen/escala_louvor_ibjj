@@ -256,9 +256,30 @@ begin
 end;
 $function$;
 
-revoke all on function public.cancel_approved_absence_period(uuid,text) from public, anon, authenticated;
+-- Mantém compatibilidade com versões já publicadas do aplicativo: a RPC antiga
+-- passa a executar a mesma operação atômica, sem oferecer um caminho de cancelamento
+-- que ignore a restauração.
+create or replace function public.cancel_approved_absence_period(
+  p_request_id uuid,
+  p_cancellation_reason text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  perform public.cancel_approved_absence_period_and_restore(
+    p_request_id,
+    p_cancellation_reason
+  );
+end;
+$function$;
+
 revoke all on function public.cancel_approved_absence_period_and_restore(uuid,text) from public, anon;
 grant execute on function public.cancel_approved_absence_period_and_restore(uuid,text) to authenticated;
 
 comment on function public.cancel_approved_absence_period_and_restore(uuid,text) is
   'Cancela ausência aprovada e restaura todas as participações arquivadas em uma única transação; qualquer inconsistência reverte tudo.';
+comment on function public.cancel_approved_absence_period(uuid,text) is
+  'Compatibilidade: delega ao cancelamento atômico com restauração integral das participações arquivadas.';
