@@ -68,3 +68,12 @@ test("frontend não executa UPDATE direto em absence_swap_requests", () => {
     "alterações de solicitações devem passar pelas RPCs protegidas"
   );
 });
+
+test("solicitante não recebe botão para excluir solicitação já tratada", () => {
+  assert.doesNotMatch(
+    source,
+    /if\(requestIsTreated && isCreator\)/,
+    "solicitações tratadas são excluídas pelo administrador ou substituto, não pelo solicitante"
+  );
+  assert.match(source, /if\(requestIsTreated && isReplacement\)/);
+});
