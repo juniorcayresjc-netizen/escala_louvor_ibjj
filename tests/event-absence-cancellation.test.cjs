@@ -4,7 +4,7 @@ const vm = require("node:vm");
 const test = require("node:test");
 
 const source = fs.readFileSync("script.js", "utf8");
-const migration = fs.readFileSync("supabase/migrations/20261231033000_add_event_absence_cancellation.sql", "utf8");
+const migration = fs.readFileSync("supabase/migrations/20270102163401_add_approved_event_absence_cancellation.sql", "utf8");
 const start = source.indexOf("async function cancelApprovedEventAbsenceRequest(");
 const end = source.indexOf("\n$(\"absence-period-form\")", start);
 assert.notEqual(start, -1, "handler de cancelamento deve existir");
