@@ -3,9 +3,10 @@
 -- A aplicação no banco real permanece separada desta preparação.
 --
 -- O frontend mantém INSERT para criar solicitações e SELECT para leitura.
--- UPDATE, DELETE e TRUNCATE diretos de PUBLIC/anon/authenticated são revogados;
--- TRUNCATE também é removido de service_role, que não precisa truncar esta tabela.
--- INSERT/SELECT necessários permanecem; alterações passam pelas RPCs protegidas.
+-- UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER e MAINTAIN diretos são
+-- revogados de PUBLIC/anon/authenticated/service_role nesta tabela.
+-- INSERT/SELECT necessários permanecem para authenticated; alterações passam
+-- pelas RPCs protegidas. service_role não precisa desses privilégios nesta tabela.
 -- A RPC administrativa admin_review_member_request permanece como única via
 -- de aprovação/recusa administrativa.
 --
@@ -165,30 +166,28 @@ grant execute on function public.respond_to_absence_swap_request(uuid,text)
 grant execute on function public.soft_delete_absence_swap_request(uuid)
   to authenticated;
 
--- Remove a superfície de UPDATE direto dos clientes. Não concede nem revoga
--- privilégios de service_role; a RPC administrativa continua operando no banco.
-revoke update, delete, truncate on table public.absence_swap_requests
-  from public, anon, authenticated;
-revoke truncate on table public.absence_swap_requests from service_role;
+-- Remove privilégios de escrita/DDL desnecessários de todos os papéis de cliente
+-- e service_role. Mantém apenas SELECT/INSERT para authenticated.
+revoke update, delete, truncate, references, trigger, maintain
+  on table public.absence_swap_requests
+  from public, anon, authenticated, service_role;
 
 do $$
 declare
   v_role text;
   v_privilege text;
 begin
-  foreach v_role in array array['anon','authenticated']
+  foreach v_role in array array['anon','authenticated','service_role']
   loop
-    foreach v_privilege in array array['UPDATE','DELETE','TRUNCATE']
+    foreach v_privilege in array array[
+      'UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'
+    ]
     loop
       if has_table_privilege(v_role,'public.absence_swap_requests',v_privilege) then
         raise exception '% ainda possui % direto em absence_swap_requests.', v_role, v_privilege;
       end if;
     end loop;
   end loop;
-
-  if has_table_privilege('service_role','public.absence_swap_requests','TRUNCATE') then
-    raise exception 'service_role ainda possui TRUNCATE em absence_swap_requests.';
-  end if;
 
   if not has_table_privilege('authenticated','public.absence_swap_requests','SELECT')
      or not has_table_privilege('authenticated','public.absence_swap_requests','INSERT') then
