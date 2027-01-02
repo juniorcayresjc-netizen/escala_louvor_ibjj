@@ -1,5 +1,5 @@
--- DRAFT ONLY: cancelamento auditável de ausência pontual aprovada.
--- Não aplicar ao banco sem revisão e autorização específica.
+-- Cancelamento auditável de ausência pontual aprovada.
+-- Migration aplicada no Supabase em 2027-01-02.
 -- Preserva as regras atuais de guard_absence_swap_request_update e acrescenta
 -- apenas a transição aprovada -> cancelled para request_type='absence'.
 --
