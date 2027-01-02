@@ -69,11 +69,13 @@ test("frontend não executa UPDATE direto em absence_swap_requests", () => {
   );
 });
 
-test("solicitante não recebe botão para excluir solicitação já tratada", () => {
-  assert.doesNotMatch(
-    source,
-    /if\(requestIsTreated && isCreator\)/,
-    "solicitações tratadas são excluídas pelo administrador ou substituto, não pelo solicitante"
-  );
-  assert.match(source, /if\(requestIsTreated && isReplacement\)/);
+test("solicitante e substituto recebem exclusão conforme a etapa da troca", () => {
+  assert.match(source, /if\(treatedSwap && isCreator\)/,
+    "o solicitante pode excluir logicamente uma troca já tratada");
+  assert.match(source, /if\(treatedSwap && isReplacement && request\.status === "approved"\)/,
+    "o substituto só recebe exclusão após aprovação administrativa");
+  assert.match(source, /data-action="admin-cancel-request"/,
+    "a administração recebe a ação de cancelamento antes da tratativa");
+  assert.match(source, /\["pending","awaiting_substitute","declined_by_substitute"\]\.includes\(request\.status\)/,
+    "o cancelamento administrativo só aparece antes da decisão");
 });
