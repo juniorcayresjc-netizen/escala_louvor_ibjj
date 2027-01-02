@@ -157,7 +157,7 @@ select public.soft_delete_absence_swap_request(
 
 reset role;
 
-do $
+do $$
 declare
   v_role text;
   v_privilege text;
