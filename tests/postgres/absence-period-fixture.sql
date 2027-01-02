@@ -77,8 +77,11 @@ create table public.absence_swap_requests (
   event_snapshot_location text
 );
 -- Simula os grants amplos observados no projeto hospedado antes do rascunho.
-grant select, insert, update, delete on table public.absence_swap_requests to authenticated;
-grant truncate on table public.absence_swap_requests to service_role;
+-- Reproduz a ACL observada no Supabase real antes das revogações.
+grant select, insert, update, delete, truncate, references, trigger, maintain
+  on table public.absence_swap_requests to authenticated;
+grant truncate, references, trigger, maintain
+  on table public.absence_swap_requests to anon, service_role;
 
 
 create or replace function public.test_preserve_requests_before_event_delete()
