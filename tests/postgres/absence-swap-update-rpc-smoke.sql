@@ -172,6 +172,9 @@ begin
   if not has_table_privilege('authenticated','public.absence_swap_requests','INSERT') then
     raise exception 'INSERT de solicitações deixou de estar disponível.';
   end if;
+  if has_table_privilege('service_role','public.absence_swap_requests','TRUNCATE') then
+    raise exception 'service_role ainda possui TRUNCATE direto.';
+  end if;
   if not has_table_privilege('authenticated','public.absence_swap_requests','SELECT') then
     raise exception 'SELECT de solicitações deixou de estar disponível.';
   end if;
