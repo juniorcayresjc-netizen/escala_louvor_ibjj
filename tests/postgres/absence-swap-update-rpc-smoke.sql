@@ -225,6 +225,7 @@ select public.soft_delete_absence_swap_request(
 );
 
 -- Após aprovação administrativa, o substituto pode excluir logicamente.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
 select public.soft_delete_absence_swap_request(
   '5a000000-0000-4000-8000-000000000009'
 );
