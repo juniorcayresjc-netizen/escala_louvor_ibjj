@@ -106,7 +106,7 @@ begin
         or new.deleted_at is null
         or old.request_type <> 'swap'
         or old.status <> 'approved'
-        or old.replacement_response <> 'accepted'
+        or old.replacement_response is distinct from 'accepted'
         or new.status <> old.status
         or new.deleted_by is distinct from (select auth.uid())
         or new.deleted_by_role is distinct from 'replacement'
