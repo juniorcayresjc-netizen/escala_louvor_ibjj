@@ -1069,8 +1069,9 @@ function requestStatusLabel(status){
 async function softDeleteRequest(request, role){
   const messages = {
     creator:"Deseja retirar sua solicitação? Ela sairá da lista, mas ficará preservada no histórico.",
-    replacement:"Deseja excluir esta solicitação após sua resposta? O registro será preservado no histórico.",
-    admin:"Deseja excluir esta solicitação já tratada? O registro será preservado no histórico."
+    replacement:"Deseja excluir esta troca aprovada? Ela sairá da lista, mas ficará preservada no histórico.",
+    admin:"Deseja excluir esta solicitação já tratada? O registro será preservado no histórico.",
+    "admin-cancel":"Deseja cancelar esta solicitação antes da decisão administrativa? Ela sairá das listas dos envolvidos, mas ficará preservada no histórico."
   };
   if(!confirm(messages[role])) return;
   const { error } = await window.supabaseClient.rpc("soft_delete_absence_swap_request", {
@@ -1130,8 +1131,12 @@ function renderMemberRequests(){
       if(creatorCanWithdraw){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Retirar solicitação</button>');
       }
-      const requestIsTreated = ["approved","rejected"].includes(request.status) && !request.deleted_at;
-      if(requestIsTreated && isReplacement){
+      const treatedSwap = request.request_type === "swap" &&
+        ["approved","rejected"].includes(request.status) && !request.deleted_at;
+      if(treatedSwap && isCreator){
+        controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
+      }
+      if(treatedSwap && isReplacement && request.status === "approved"){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="replacement" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
       }
       const requesterAssignment = event?.assignments?.find(item =>
@@ -1365,6 +1370,9 @@ async function renderAdminRequests(){
     if(["approved","rejected"].includes(request.status) && !request.deleted_at &&
        !(request.request_type==="absence" && request.status==="approved")){
       controls.push('<button class="btn danger small" data-action="delete-request" data-role="admin" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
+    }
+    if(["pending","awaiting_substitute","declined_by_substitute"].includes(request.status) && !request.deleted_at){
+      controls.push('<button class="btn danger small" data-action="admin-cancel-request" data-id="'+esc(request.id)+'">Cancelar solicitação</button>');
     }
     if(cancellationSchemaReady && request.request_type==="absence" && request.status==="approved" && !request.deleted_at){
       controls.push('<div class="request-actions"><button class="btn danger small" data-action="cancel-approved-event-absence" data-id="'+esc(request.id)+'">Cancelar ausência aprovada</button></div>');
@@ -3271,6 +3279,7 @@ document.addEventListener("click",event=>{
     case "accept-swap":respondToSwapRequest(id,"accepted");break;
     case "decline-swap":respondToSwapRequest(id,"declined");break;
     case "delete-request":loadMemberRequests().then(requests=>{const request=requests.find(item=>item.id===id);if(request)softDeleteRequest(request,button.dataset.role);});break;
+    case "admin-cancel-request":softDeleteRequest({id},"admin-cancel");break;
     case "toggle-event-members":{
       const card=button.closest(".event-card");
       const panel=card?.querySelector("[data-event-members]");
