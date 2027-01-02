@@ -4,40 +4,35 @@
 begin;
 
 insert into public.absence_swap_requests
-  (id,user_id,member_id,event_id,request_type,status,replacement_member_id)
+  (id,user_id,member_id,event_id,request_type,status,replacement_member_id,
+   replacement_response,replacement_responded_at,admin_response)
 values
   ('50000000-0000-4000-8000-000000000001',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'swap','awaiting_substitute',
-   '20000000-0000-4000-8000-000000000002'),
+   '20000000-0000-4000-8000-000000000002',
+   null,null,null),
   ('50000000-0000-4000-8000-000000000002',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
-   'absence','pending',null),
+   'absence','pending',null,
+   null,null,null),
   ('50000000-0000-4000-8000-000000000003',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'swap','pending',
-   '20000000-0000-4000-8000-000000000002'),
+   '20000000-0000-4000-8000-000000000002',
+   'accepted',now(),'Solicitação analisada.'),
   ('50000000-0000-4000-8000-000000000004',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
-   'absence','rejected',null);
-
-update public.absence_swap_requests
-set replacement_response='accepted',
-    replacement_responded_at=now(),
-    admin_response='Solicitação analisada.'
-where id='50000000-0000-4000-8000-000000000003';
-
-update public.absence_swap_requests
-set admin_response='Solicitação recusada.'
-where id='50000000-0000-4000-8000-000000000004';
+   'absence','rejected',null,
+   null,null,'Solicitação recusada.');
 
 -- A role authenticated não pode mais executar UPDATE direto.
 set local role authenticated;
