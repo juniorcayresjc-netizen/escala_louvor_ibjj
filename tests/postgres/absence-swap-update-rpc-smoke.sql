@@ -96,7 +96,7 @@ select public.soft_delete_absence_swap_request(
 
 -- O solicitante não pode excluir uma solicitação já tratada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -110,7 +110,7 @@ begin
       end if;
   end;
 end;
-$;
+$$;
 
 -- O administrador pode excluir uma solicitação tratada, sem ocultar ausência aprovada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
