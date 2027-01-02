@@ -362,12 +362,13 @@ begin
   if not exists (
     select 1 from public.absence_swap_requests
     where id='5a000000-0000-4000-8000-000000000006'
-      and status='declined_by_substitute'
       and replacement_response='declined'
       and replacement_responded_at is not null
-      and deleted_at is null
+      and status='cancelled'
+      and deleted_at is not null
+      and deleted_by_role='admin'
   ) then
-    raise exception 'A recusa do substituto não foi registrada corretamente.';
+    raise exception 'A recusa do substituto ou o cancelamento administrativo não foi preservado corretamente.';
   end if;
 
   if not exists (
