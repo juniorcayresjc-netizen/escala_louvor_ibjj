@@ -37,19 +37,22 @@ function makeContext({currentUserRole = "member", rpcError = null} = {}) {
 test("soft delete usa RPC e não envia identidade ou papel confiados ao navegador", async () => {
   const {context, calls} = makeContext();
   await context.softDeleteRequest({id: "request-1", user_id: "user-1"}, "creator");
-  assert.deepEqual(calls, [{
-    name: "soft_delete_absence_swap_request",
-    args: {p_request_id: "request-1"}
-  }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "soft_delete_absence_swap_request");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].args)), {
+    p_request_id: "request-1"
+  });
 });
 
 test("resposta do substituto usa RPC com somente ID e decisão permitida", async () => {
   const {context, calls} = makeContext();
   await context.respondToSwapRequest("request-2", "accepted");
-  assert.deepEqual(calls, [{
-    name: "respond_to_absence_swap_request",
-    args: {p_request_id: "request-2", p_response: "accepted"}
-  }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "respond_to_absence_swap_request");
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].args)), {
+    p_request_id: "request-2",
+    p_response: "accepted"
+  });
 });
 
 test("resposta inválida não chama o backend", async () => {
