@@ -4,6 +4,26 @@
 alter table public.absence_period_assignment_archive
   add column if not exists original_created_at timestamptz;
 
+-- Garante os snapshots usados pelo arquivo histórico em ambientes que ainda
+-- não tenham recebido a migração de snapshots de assignments.
+alter table public.assignments
+  add column if not exists member_name_snapshot text;
+alter table public.assignments
+  add column if not exists role_name_snapshot text;
+
+update public.assignments a
+set member_name_snapshot = coalesce(a.member_name_snapshot, m.name),
+    role_name_snapshot = coalesce(a.role_name_snapshot, r.name)
+from public.members m, public.roles r
+where m.id = a.member_id
+  and r.id = a.role_id
+  and (a.member_name_snapshot is null or a.role_name_snapshot is null);
+
+alter table public.assignments
+  alter column member_name_snapshot set not null;
+alter table public.assignments
+  alter column role_name_snapshot set not null;
+
 create or replace function public.review_absence_period_request(
   p_request_id uuid,
   p_decision text,
@@ -184,6 +204,23 @@ begin
   return new;
 end;
 $function$;
+
+do $migration$
+begin
+  if not exists (
+    select 1
+    from pg_trigger t
+    where t.tgrelid = 'public.assignments'::regclass
+      and t.tgname = 'trg_set_assignment_history_snapshot'
+      and not t.tgisinternal
+  ) then
+    create trigger trg_set_assignment_history_snapshot
+    before insert or update of member_id, role_id, member_name_snapshot, role_name_snapshot
+    on public.assignments
+    for each row execute function public.set_assignment_history_snapshots();
+  end if;
+end;
+$migration$;
 
 create or replace function public.cancel_approved_absence_period_and_restore(
   p_request_id uuid,
