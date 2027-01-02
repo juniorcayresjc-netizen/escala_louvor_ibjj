@@ -121,6 +121,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202701020001_secure_absence_swap_request_updates_draft.sql
       - name: Testar permissões e fluxos das RPCs de solicitações
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-swap-update-rpc-smoke.sql
+      - name: Aplicar restauração de ausência somente no PostgreSQL descartável
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270102190000_restore_absence_period_assignments_on_cancel.sql
+      - name: Testar restauração histórica e rollback integral
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-cancel-restore-smoke.sql
 
 
   full-backup-tests:
