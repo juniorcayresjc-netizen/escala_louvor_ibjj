@@ -42,8 +42,65 @@ create table public.assignments (
   member_id uuid not null references public.members(id) on delete restrict,
   role_id uuid not null references public.roles(id) on delete restrict,
   created_at timestamptz not null default now(),
+  member_name_snapshot text not null,
+  role_name_snapshot text not null,
   constraint assignments_event_member_role_unique unique(event_id,member_id,role_id)
 );
+
+-- O esquema descartável espelha os snapshots de produção; a migration nova
+-- substituirá esta implementação simples pela recuperação do arquivo histórico.
+create or replace function public.set_assignment_history_snapshots()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if current_setting('app.full_backup_restore',true) = 'on' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    select m.name into new.member_name_snapshot
+    from public.members m where m.id = new.member_id;
+    if not found then
+      raise exception 'Integrante não encontrado para registrar o histórico.';
+    end if;
+
+    select r.name into new.role_name_snapshot
+    from public.roles r where r.id = new.role_id;
+    if not found then
+      raise exception 'Função não encontrada para registrar o histórico.';
+    end if;
+  else
+    if new.member_id is distinct from old.member_id then
+      select m.name into new.member_name_snapshot
+      from public.members m where m.id = new.member_id;
+      if not found then
+        raise exception 'Integrante não encontrado para atualizar o histórico.';
+      end if;
+    else
+      new.member_name_snapshot := old.member_name_snapshot;
+    end if;
+
+    if new.role_id is distinct from old.role_id then
+      select r.name into new.role_name_snapshot
+      from public.roles r where r.id = new.role_id;
+      if not found then
+        raise exception 'Função não encontrada para atualizar o histórico.';
+      end if;
+    else
+      new.role_name_snapshot := old.role_name_snapshot;
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+
+create trigger trg_set_assignment_history_snapshot
+before insert or update of member_id, role_id, member_name_snapshot, role_name_snapshot
+on public.assignments
+for each row execute function public.set_assignment_history_snapshots();
 -- Simula os privilégios existentes de service_role observados no projeto hospedado.
 -- O rascunho de revogação não deve alterá-los nem conceder privilégios novos.
 grant truncate, references, trigger, maintain on table public.events, public.assignments to service_role;
