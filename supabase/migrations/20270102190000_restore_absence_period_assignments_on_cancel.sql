@@ -108,6 +108,65 @@ begin
 end;
 $function$;
 
+-- Permite que a RPC de restauração insira os snapshots históricos originais,
+-- sem desativar os demais gatilhos de integridade da tabela assignments.
+create or replace function public.set_assignment_history_snapshots()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if current_setting('app.full_backup_restore',true) = 'on'
+     or current_setting('app.restore_assignment_snapshots',true) = 'on' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    select m.name into new.member_name_snapshot
+    from public.members m
+    where m.id = new.member_id;
+
+    if not found then
+      raise exception 'Integrante não encontrado para registrar o histórico.';
+    end if;
+
+    select r.name into new.role_name_snapshot
+    from public.roles r
+    where r.id = new.role_id;
+
+    if not found then
+      raise exception 'Função não encontrada para registrar o histórico.';
+    end if;
+  else
+    if new.member_id is distinct from old.member_id then
+      select m.name into new.member_name_snapshot
+      from public.members m
+      where m.id = new.member_id;
+
+      if not found then
+        raise exception 'Integrante não encontrado para atualizar o histórico.';
+      end if;
+    else
+      new.member_name_snapshot := old.member_name_snapshot;
+    end if;
+
+    if new.role_id is distinct from old.role_id then
+      select r.name into new.role_name_snapshot
+      from public.roles r
+      where r.id = new.role_id;
+
+      if not found then
+        raise exception 'Função não encontrada para atualizar o histórico.';
+      end if;
+    else
+      new.role_name_snapshot := old.role_name_snapshot;
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+
 create or replace function public.cancel_approved_absence_period_and_restore(
   p_request_id uuid,
   p_cancellation_reason text
@@ -226,6 +285,8 @@ begin
       updated_at = now()
   where id = v_request.id;
 
+  perform set_config('app.restore_assignment_snapshots', 'on', true);
+
   insert into public.assignments (
     id, event_id, member_id, role_id, created_at,
     member_name_snapshot, role_name_snapshot
@@ -241,6 +302,8 @@ begin
   from public.absence_period_assignment_archive ar
   where ar.absence_request_id = v_request.id
   order by ar.event_date, ar.event_time, ar.event_id, ar.role_id;
+
+  perform set_config('app.restore_assignment_snapshots', 'off', true);
 
   get diagnostics v_restored_count = row_count;
 
