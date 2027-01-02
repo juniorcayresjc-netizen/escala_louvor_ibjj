@@ -79,3 +79,30 @@ test("solicitante e substituto recebem exclusão conforme a etapa da troca", () 
   assert.match(source, /\["pending","awaiting_substitute","declined_by_substitute"\]\.includes\(request\.status\)/,
     "o cancelamento administrativo só aparece antes da decisão");
 });
+
+test("detalhes da troca permanecem visíveis após aprovação para os dois envolvidos", () => {
+  assert.match(source, /member:members!absence_swap_requests_member_id_fkey\(name\)/,
+    "o nome do solicitante deve vir do relacionamento persistente");
+  assert.match(source, /replacement:members!absence_swap_requests_replacement_member_id_fkey\(name\)/,
+    "o nome do substituto deve vir do relacionamento persistente");
+  assert.match(source, /const isSwapParticipant = request\.request_type === "swap" && \(isCreator \|\| isReplacement\)/,
+    "solicitante e substituto devem receber os detalhes da troca");
+  for (const field of ["Solicitante:", "Substituto:", "Evento:", "Data:", "Horário:", "Função:"]) {
+    assert.ok(source.includes(field), "detalhe ausente na tela: " + field);
+  }
+});
+
+test("RPC de aprovação mantém bloqueios para serializar decisões e transferências concorrentes", () => {
+  const draft = fs.readFileSync(
+    "supabase/drafts/202701020001_secure_absence_swap_request_updates_draft.sql",
+    "utf8"
+  );
+  assert.match(draft, /where r\.id\s*=\s*p_request_id[\s\S]{0,120}for update/i,
+    "a solicitação precisa ser bloqueada durante a decisão");
+  assert.match(draft, /where m\.id in \([\s\S]{0,350}order by m\.id\s+for update/i,
+    "os integrantes envolvidos precisam ser bloqueados em ordem estável");
+  assert.match(draft, /where a\.id\s*=\s*v_assignment_id[\s\S]{0,100}for update/i,
+    "a participação original precisa ser bloqueada antes da transferência");
+  assert.match(draft, /update public\.assignments\s+set member_id\s*=\s*v_request\.replacement_member_id/i,
+    "a aprovação deve transferir a participação existente, sem criar outra vaga");
+});
