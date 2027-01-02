@@ -1,0 +1,165 @@
+\set ON_ERROR_STOP on
+
+-- Testa as RPCs e a revogação de UPDATE somente no PostgreSQL descartável.
+begin;
+
+insert into public.absence_swap_requests
+  (id,user_id,member_id,event_id,request_type,status,replacement_member_id)
+values
+  ('50000000-0000-4000-8000-000000000001',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'swap','awaiting_substitute',
+   '20000000-0000-4000-8000-000000000002'),
+  ('50000000-0000-4000-8000-000000000002',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'absence','pending',null),
+  ('50000000-0000-4000-8000-000000000003',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'swap','pending',
+   '20000000-0000-4000-8000-000000000002'),
+  ('50000000-0000-4000-8000-000000000004',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'absence','rejected',null);
+
+update public.absence_swap_requests
+set replacement_response='accepted',
+    replacement_responded_at=now(),
+    admin_response='Solicitação analisada.'
+where id='50000000-0000-4000-8000-000000000003';
+
+update public.absence_swap_requests
+set admin_response='Solicitação recusada.'
+where id='50000000-0000-4000-8000-000000000004';
+
+-- A role authenticated não pode mais executar UPDATE direto.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+
+do $$
+begin
+  begin
+    update public.absence_swap_requests
+    set status='approved'
+    where id='50000000-0000-4000-8000-000000000001';
+    raise exception 'UPDATE direto inesperadamente permitido.';
+  exception
+    when insufficient_privilege then
+      null;
+  end;
+end;
+$$;
+
+-- Um integrante que não é o substituto não pode responder.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+do $$
+begin
+  begin
+    perform public.respond_to_absence_swap_request(
+      '50000000-0000-4000-8000-000000000001','accepted'
+    );
+    raise exception 'Integrante não autorizado conseguiu responder.';
+  exception
+    when raise_exception then
+      if sqlerrm = 'Integrante não autorizado conseguiu responder.' then
+        raise;
+      end if;
+  end;
+end;
+$$;
+
+-- O substituto vinculado pode aceitar; a RPC define status e timestamps.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+select public.respond_to_absence_swap_request(
+  '50000000-0000-4000-8000-000000000001','accepted'
+);
+
+-- O solicitante pode retirar a própria solicitação não tratada.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select public.soft_delete_absence_swap_request(
+  '50000000-0000-4000-8000-000000000002'
+);
+
+-- O substituto pode excluir logicamente após registrar a resposta.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+select public.soft_delete_absence_swap_request(
+  '50000000-0000-4000-8000-000000000003'
+);
+
+-- O administrador pode excluir uma solicitação tratada, sem ocultar ausência aprovada.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+select public.soft_delete_absence_swap_request(
+  '50000000-0000-4000-8000-000000000004'
+);
+
+reset role;
+
+do $$
+begin
+  if has_table_privilege('authenticated','public.absence_swap_requests','UPDATE') then
+    raise exception 'authenticated ainda possui UPDATE direto.';
+  end if;
+  if not has_table_privilege('authenticated','public.absence_swap_requests','INSERT') then
+    raise exception 'INSERT de solicitações deixou de estar disponível.';
+  end if;
+  if not has_table_privilege('authenticated','public.absence_swap_requests','SELECT') then
+    raise exception 'SELECT de solicitações deixou de estar disponível.';
+  end if;
+  if has_function_privilege('anon','public.respond_to_absence_swap_request(uuid,text)','EXECUTE')
+     or has_function_privilege('anon','public.soft_delete_absence_swap_request(uuid)','EXECUTE') then
+    raise exception 'anon recebeu EXECUTE em uma RPC protegida.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='50000000-0000-4000-8000-000000000001'
+      and status='pending'
+      and replacement_response='accepted'
+      and replacement_responded_at is not null
+      and deleted_at is null
+  ) then
+    raise exception 'A resposta aceita do substituto não foi registrada corretamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='50000000-0000-4000-8000-000000000002'
+      and status='cancelled'
+      and deleted_at is not null
+      and deleted_by_role='creator'
+  ) then
+    raise exception 'A retirada pelo solicitante não foi preservada corretamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='50000000-0000-4000-8000-000000000003'
+      and status='pending'
+      and deleted_at is not null
+      and deleted_by_role='replacement'
+  ) then
+    raise exception 'A exclusão lógica pelo substituto não foi preservada corretamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='50000000-0000-4000-8000-000000000004'
+      and status='rejected'
+      and deleted_at is not null
+      and deleted_by_role='admin'
+  ) then
+    raise exception 'A exclusão lógica administrativa não foi preservada corretamente.';
+  end if;
+end;
+$$;
+
+rollback;
+
+select 'RPCs de solicitações e revogação de UPDATE aprovadas no PostgreSQL descartável.' as result;
