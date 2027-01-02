@@ -116,12 +116,30 @@ language plpgsql
 set search_path = ''
 as $function$
 begin
-  if current_setting('app.full_backup_restore',true) = 'on'
-     or current_setting('app.restore_assignment_snapshots',true) = 'on' then
+  if current_setting('app.full_backup_restore',true) = 'on' then
     return new;
   end if;
 
   if tg_op = 'INSERT' then
+    -- Ao restaurar um ID arquivado, recupera os snapshots do histórico original.
+    -- A solicitação já foi marcada como cancelled dentro da mesma transação.
+    select ar.member_name, ar.role_name
+      into new.member_name_snapshot, new.role_name_snapshot
+    from public.absence_period_assignment_archive ar
+    join public.absence_period_requests apr
+      on apr.id = ar.absence_request_id
+    where ar.original_assignment_id = new.id
+      and ar.event_id = new.event_id
+      and ar.member_id = new.member_id
+      and ar.role_id = new.role_id
+      and apr.status = 'cancelled'
+    order by ar.archived_at desc
+    limit 1;
+
+    if found then
+      return new;
+    end if;
+
     select m.name into new.member_name_snapshot
     from public.members m
     where m.id = new.member_id;
@@ -285,8 +303,6 @@ begin
       updated_at = now()
   where id = v_request.id;
 
-  perform set_config('app.restore_assignment_snapshots', 'on', true);
-
   insert into public.assignments (
     id, event_id, member_id, role_id, created_at,
     member_name_snapshot, role_name_snapshot
@@ -302,8 +318,6 @@ begin
   from public.absence_period_assignment_archive ar
   where ar.absence_request_id = v_request.id
   order by ar.event_date, ar.event_time, ar.event_id, ar.role_id;
-
-  perform set_config('app.restore_assignment_snapshots', 'off', true);
 
   get diagnostics v_restored_count = row_count;
 
