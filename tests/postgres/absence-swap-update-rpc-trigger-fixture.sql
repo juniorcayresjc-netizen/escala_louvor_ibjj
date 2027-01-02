@@ -36,15 +36,26 @@ begin
   if v_role = 'admin' then
     if new.deleted_at is distinct from old.deleted_at then
       if old.deleted_at is not null
-        or old.status not in ('approved','rejected')
-        or nullif(btrim(old.admin_response), '') is null
+        or new.deleted_at is null
         or new.deleted_by is distinct from (select auth.uid())
         or new.deleted_by_role is distinct from 'admin'
-        or (to_jsonb(new) - array['deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
+        or (to_jsonb(new) - array['status','deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
            is distinct from
-           (to_jsonb(old) - array['deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
+           (to_jsonb(old) - array['status','deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
       then
-        raise exception 'O administrador só pode excluir solicitações após registrar a tratativa e a resposta.';
+        raise exception 'Exclusão lógica administrativa inválida.';
+      end if;
+
+      if old.status in ('pending','awaiting_substitute','declined_by_substitute') then
+        if new.status <> 'cancelled' or new.admin_response is distinct from old.admin_response then
+          raise exception 'O cancelamento administrativo antes da tratativa não pode registrar aprovação ou recusa.';
+        end if;
+      elsif old.status in ('approved','rejected') then
+        if new.status <> old.status or nullif(btrim(old.admin_response), '') is null then
+          raise exception 'O administrador só pode excluir solicitações após registrar a tratativa.';
+        end if;
+      else
+        raise exception 'Estado da solicitação não permite exclusão administrativa.';
       end if;
       return new;
     end if;
@@ -65,16 +76,26 @@ begin
 
   if old.user_id = (select auth.uid()) then
     if old.deleted_at is not null
-      or old.status not in ('pending','awaiting_substitute','declined_by_substitute')
       or new.deleted_at is null
-      or new.status <> 'cancelled'
       or new.deleted_by is distinct from (select auth.uid())
       or new.deleted_by_role is distinct from 'creator'
       or (to_jsonb(new) - array['status','deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
          is distinct from
          (to_jsonb(old) - array['status','deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
     then
-      raise exception 'Quem criou só pode retirar a própria solicitação enquanto ela ainda não foi tratada pelo administrador.';
+      raise exception 'Exclusão lógica pelo solicitante inválida.';
+    end if;
+
+    if old.status in ('pending','awaiting_substitute','declined_by_substitute') then
+      if new.status <> 'cancelled' then
+        raise exception 'O solicitante só pode cancelar antes da tratativa administrativa.';
+      end if;
+    elsif old.request_type = 'swap' and old.status in ('approved','rejected') then
+      if new.status <> old.status or nullif(btrim(old.admin_response), '') is null then
+        raise exception 'O solicitante só pode excluir uma troca já tratada.';
+      end if;
+    else
+      raise exception 'O solicitante não pode excluir esta solicitação neste estado.';
     end if;
     return new;
   end if;
@@ -82,15 +103,18 @@ begin
   if v_member_id = old.replacement_member_id then
     if new.deleted_at is distinct from old.deleted_at then
       if old.deleted_at is not null
-        or old.replacement_response is null
         or new.deleted_at is null
+        or old.request_type <> 'swap'
+        or old.status <> 'approved'
+        or old.replacement_response <> 'accepted'
+        or new.status <> old.status
         or new.deleted_by is distinct from (select auth.uid())
         or new.deleted_by_role is distinct from 'replacement'
         or (to_jsonb(new) - array['deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
            is distinct from
            (to_jsonb(old) - array['deleted_at','deleted_by','deleted_by_role','deletion_reason','updated_at'])
       then
-        raise exception 'O substituto só pode excluir a solicitação depois de responder se aceita ou não a troca.';
+        raise exception 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.';
       end if;
       return new;
     end if;
