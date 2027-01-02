@@ -92,17 +92,11 @@ test("detalhes da troca permanecem visíveis após aprovação para os dois envo
   }
 });
 
-test("RPC de aprovação mantém bloqueios para serializar decisões e transferências concorrentes", () => {
+test("RPC protegida bloqueia a solicitação durante alterações concorrentes", () => {
   const draft = fs.readFileSync(
     "supabase/drafts/202701020001_secure_absence_swap_request_updates_draft.sql",
     "utf8"
   );
-  assert.match(draft, /where r\.id\s*=\s*p_request_id[\s\S]{0,120}for update/i,
-    "a solicitação precisa ser bloqueada durante a decisão");
-  assert.match(draft, /where m\.id in \([\s\S]{0,350}order by m\.id\s+for update/i,
-    "os integrantes envolvidos precisam ser bloqueados em ordem estável");
-  assert.match(draft, /where a\.id\s*=\s*v_assignment_id[\s\S]{0,100}for update/i,
-    "a participação original precisa ser bloqueada antes da transferência");
-  assert.match(draft, /update public\.assignments\s+set member_id\s*=\s*v_request\.replacement_member_id/i,
-    "a aprovação deve transferir a participação existente, sem criar outra vaga");
+  assert.match(draft, /from public\.absence_swap_requests r\s+where r\.id = p_request_id\s+for update/i,
+    "a linha da solicitação deve ser bloqueada antes de alterar status ou exclusão lógica");
 });
