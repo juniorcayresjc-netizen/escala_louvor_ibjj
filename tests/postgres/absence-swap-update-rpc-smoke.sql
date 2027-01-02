@@ -261,7 +261,7 @@ begin
     raise exception 'Solicitante conseguiu excluir solicitação tratada.';
   exception
     when raise_exception then
-      if sqlerrm <> 'O solicitante só pode retirar a própria solicitação enquanto ela não foi tratada.' then
+      if sqlerrm <> 'O solicitante só pode retirar a própria solicitação antes da tratativa ou excluir uma troca já tratada.' then
         raise;
       end if;
   end;
@@ -278,7 +278,7 @@ begin
     );
     raise exception 'Administrador conseguiu excluir ausência aprovada.';
   exception when raise_exception then
-    if sqlerrm <> 'O administrador só pode excluir solicitações tratadas que não mantenham uma ausência aprovada ativa.' then raise; end if;
+    if sqlerrm <> 'O administrador só pode cancelar solicitações não tratadas ou excluir solicitações tratadas que não mantenham uma ausência aprovada ativa.' then raise; end if;
   end;
 end;
 $$;
