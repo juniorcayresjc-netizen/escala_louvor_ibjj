@@ -2,16 +2,20 @@
 -- Não aplicar ao banco sem revisão e autorização específica.
 -- Preserva as regras atuais de guard_absence_swap_request_update e acrescenta
 -- apenas a transição aprovada -> cancelled para request_type='absence'.
+--
+-- cancelled_by é mantido como UUID sem FK intencionalmente: a trilha de auditoria
+-- deve preservar o identificador do administrador mesmo se a conta Auth for removida.
+-- Isso também evita que ON DELETE SET NULL tente atualizar a linha protegida pelo trigger.
 
 alter table public.absence_swap_requests
   add column if not exists cancelled_at timestamptz,
-  add column if not exists cancelled_by uuid references auth.users(id) on delete set null,
+  add column if not exists cancelled_by uuid,
   add column if not exists cancellation_reason text;
 
 comment on column public.absence_swap_requests.cancelled_at is
   'Data e hora em que uma ausência pontual aprovada foi cancelada pelo administrador.';
 comment on column public.absence_swap_requests.cancelled_by is
-  'Usuário administrador que cancelou a ausência pontual.';
+  'UUID do usuário administrador que cancelou a ausência pontual; preservado para auditoria.';
 comment on column public.absence_swap_requests.cancellation_reason is
   'Motivo administrativo do cancelamento da ausência pontual.';
 
