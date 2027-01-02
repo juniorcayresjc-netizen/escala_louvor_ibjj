@@ -1131,9 +1131,6 @@ function renderMemberRequests(){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Retirar solicitação</button>');
       }
       const requestIsTreated = ["approved","rejected"].includes(request.status) && !request.deleted_at;
-      if(requestIsTreated && isCreator){
-        controls.push('<button class="btn danger small" data-action="delete-request" data-role="creator" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
-      }
       if(requestIsTreated && isReplacement){
         controls.push('<button class="btn danger small" data-action="delete-request" data-role="replacement" data-id="'+esc(request.id)+'">Excluir solicitação tratada</button>');
       }
