@@ -243,6 +243,20 @@ select public.soft_delete_absence_swap_request(
   '5a000000-0000-4000-8000-000000000004'
 );
 
+-- Uma segunda exclusão da mesma solicitação deve ser rejeitada.
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000004'
+    );
+    raise exception 'RPC permitiu excluir novamente uma solicitação já excluída.';
+  exception when raise_exception then
+    if sqlerrm <> 'A solicitação não foi encontrada ou já foi excluída.' then raise; end if;
+  end;
+end;
+$;
+
 reset role;
 
 do $$
@@ -272,20 +286,6 @@ begin
      or has_function_privilege('anon','public.soft_delete_absence_swap_request(uuid)','EXECUTE') then
     raise exception 'anon recebeu EXECUTE em uma RPC protegida.';
   end if;
-
--- Uma segunda exclusão da mesma solicitação deve ser rejeitada.
-do $$
-begin
-  begin
-    perform public.soft_delete_absence_swap_request(
-      '5a000000-0000-4000-8000-000000000004'
-    );
-    raise exception 'RPC permitiu excluir novamente uma solicitação já excluída.';
-  exception when raise_exception then
-    if sqlerrm <> 'A solicitação não foi encontrada ou já foi excluída.' then raise; end if;
-  end;
-end;
-$$;
 
   if not exists (
     select 1 from public.absence_swap_requests
