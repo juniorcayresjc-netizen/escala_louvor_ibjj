@@ -1461,28 +1461,44 @@ async function cancelApprovedAbsencePeriodRequest(requestId){
     alert("O motivo do cancelamento deve ter no máximo 2.000 caracteres.");
     return;
   }
-  if(!confirm("Confirma cancelar esta ausência aprovada? O integrante ficará disponível para novas escalas nas datas do período. As participações arquivadas não serão restauradas automaticamente e o histórico será preservado."))return;
-  const {error}=await window.supabaseClient.rpc("cancel_approved_absence_period",{
-    p_request_id:requestId,
-    p_cancellation_reason:reason.trim()
-  });
-  if(error){
-    alert("Não foi possível cancelar a ausência: "+error.message);
-    await renderAdminAbsencePeriodRequests();
-    return;
-  }
+  if(!confirm("Confirma cancelar esta ausência aprovada e restaurar todas as participações arquivadas? A operação só será concluída se todos os eventos, integrantes e funções ainda existirem e não houver conflitos. Se qualquer validação falhar, o cancelamento e a restauração serão revertidos integralmente."))return;
+  const button=document.querySelector('[data-action="cancel-absence-period"][data-id="'+CSS.escape(requestId)+'"]');
+  if(button)button.disabled=true;
   try{
-    await loadApprovedAbsencePeriods();
-    await loadCloudEvents();
-    saveDB();
-  }catch(refreshError){
-    console.error("O cancelamento foi registrado, mas a agenda não pôde ser atualizada:",refreshError);
-    alert("O cancelamento foi registrado. Atualize a página para recarregar a agenda.");
+    const {data,error}=await window.supabaseClient.rpc("cancel_approved_absence_period_and_restore",{
+      p_request_id:requestId,
+      p_cancellation_reason:reason.trim()
+    });
+    if(error)throw error;
+    const result=Array.isArray(data)?data[0]:data;
+    if(!result||result.success!==true||
+       !Number.isInteger(result.restored_assignments)||
+       !Number.isInteger(result.archived_assignments)){
+      throw new Error("O banco não confirmou a restauração integral. Verifique o estado da solicitação antes de tentar novamente.");
+    }
+    try{
+      await loadApprovedAbsencePeriods();
+      await loadCloudEvents();
+      saveDB();
+    }catch(refreshError){
+      console.error("O cancelamento foi concluído, mas a agenda não pôde ser atualizada:",refreshError);
+      alert("Cancelamento e restauração concluídos no banco ("+result.restored_assignments+" participação(ões)). Atualize a página para recarregar a agenda.");
+    }
+    await renderAdminAbsencePeriodRequests();
+    renderHistory();
+    refreshDashboardRequestCount();
+    if(!result.restored_assignments){
+      alert("Ausência cancelada. Não havia participações arquivadas para restaurar.");
+    }else{
+      alert("Ausência cancelada e "+result.restored_assignments+" participação(ões) restaurada(s) com sucesso. O histórico original foi preservado.");
+    }
+  }catch(error){
+    console.error("Falha ao cancelar/restaurar ausência por período:",error);
+    alert("Não foi possível cancelar a ausência e restaurar as participações: "+(error.message||String(error))+". Nenhuma parte da operação deve ser repetida até conferirmos o estado da solicitação.");
+    await renderAdminAbsencePeriodRequests();
+  }finally{
+    if(button)button.disabled=false;
   }
-  await renderAdminAbsencePeriodRequests();
-  renderHistory();
-  refreshDashboardRequestCount();
-  alert("Ausência cancelada. O integrante está disponível novamente para novas escalas; o histórico original foi preservado.");
 }
 
 async function reviewAbsencePeriodRequest(requestId,decision){
