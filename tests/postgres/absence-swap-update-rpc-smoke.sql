@@ -69,7 +69,7 @@ begin
     raise exception 'Integrante não autorizado conseguiu responder.';
   exception
     when raise_exception then
-      if sqlerrm <> 'Somente o integrante substituto pode responder à solicitação.' then
+      if sqlerrm <> 'A solicitação não está aguardando sua resposta ou não pertence a este integrante.' then
         raise;
       end if;
   end;
