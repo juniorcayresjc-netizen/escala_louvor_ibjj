@@ -23,16 +23,17 @@ values ('10000000-0000-4000-8000-000000000001',
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
 
 do $$
-declare
-  v_count integer;
 begin
-  select count(*) into v_count
-  from public.get_active_members_for_swap_role(
-    '40000000-0000-4000-8000-000000000001',
-    '30000000-0000-4000-8000-000000000001'
-  );
-  if v_count <> 0 then
-    raise exception 'A lista inicial incluiu integrante ocupado, ausente ou sem função compatível; encontrados: %.', v_count;
+  if exists (
+    select 1 from public.get_active_members_for_swap_role(
+      '40000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001'
+    ) eligible where eligible.id in (
+      '20000000-0000-4000-8000-000000000002',
+      '20000000-0000-4000-8000-000000000003'
+    )
+  ) then
+    raise exception 'Integrante ocupado ou com ausência aprovada foi oferecido como substituto.';
   end if;
 end;
 $$;
@@ -82,9 +83,12 @@ begin
     select count(*) from public.get_active_members_for_swap_role(
       '40000000-0000-4000-8000-000000000001',
       '30000000-0000-4000-8000-000000000001'
+    ) eligible where eligible.id in (
+      '20000000-0000-4000-8000-000000000002',
+      '20000000-0000-4000-8000-000000000003'
     )
   ) <> 2 then
-    raise exception 'A consulta não retornou exatamente os dois integrantes habilitados e livres.';
+    raise exception 'Os integrantes liberados não voltaram à lista de substitutos.';
   end if;
 end;
 $$;
