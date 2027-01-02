@@ -106,32 +106,46 @@ begin
   end if;
 
   if v_access_role = 'admin' then
-    if v_request.status not in ('approved','rejected')
-       or nullif(btrim(v_request.admin_response),'') is null
-       or (v_request.request_type = 'absence' and v_request.status = 'approved') then
-      raise exception 'O administrador só pode excluir solicitações tratadas que não mantenham uma ausência aprovada ativa.';
+    if v_request.status in ('pending','awaiting_substitute','declined_by_substitute') then
+      -- Cancelamento administrativo antes da decisão: exclusão lógica sem aprovação/recusa.
+      v_deleted_by_role := 'admin';
+      v_next_status := 'cancelled';
+      v_reason := 'Cancelada pelo administrador antes da tratativa';
+    elsif v_request.status in ('approved','rejected')
+       and nullif(btrim(v_request.admin_response),'') is not null
+       and not (v_request.request_type = 'absence' and v_request.status = 'approved') then
+      v_deleted_by_role := 'admin';
+      v_next_status := v_request.status;
+      v_reason := 'Excluída pelo administrador após tratativa';
+    else
+      raise exception 'O administrador só pode cancelar solicitações não tratadas ou excluir solicitações tratadas que não mantenham uma ausência aprovada ativa.';
     end if;
-    v_deleted_by_role := 'admin';
-    v_next_status := v_request.status;
-    v_reason := 'Excluída pelo administrador após tratativa';
 
   elsif v_access_role = 'member'
         and v_request.user_id = auth.uid() then
-    if v_request.status not in ('pending','awaiting_substitute','declined_by_substitute') then
-      raise exception 'O solicitante só pode retirar a própria solicitação enquanto ela não foi tratada.';
+    if v_request.status in ('pending','awaiting_substitute','declined_by_substitute') then
+      v_deleted_by_role := 'creator';
+      v_next_status := 'cancelled';
+      v_reason := 'Retirada pelo autor antes da tratativa';
+    elsif v_request.request_type = 'swap'
+       and v_request.status in ('approved','rejected')
+       and nullif(btrim(v_request.admin_response),'') is not null then
+      v_deleted_by_role := 'creator';
+      v_next_status := v_request.status;
+      v_reason := 'Excluída pelo solicitante após tratativa';
+    else
+      raise exception 'O solicitante só pode retirar a própria solicitação antes da tratativa ou excluir uma troca já tratada.';
     end if;
-    v_deleted_by_role := 'creator';
-    v_next_status := 'cancelled';
-    v_reason := 'Retirada pelo autor';
 
   elsif v_access_role = 'member'
         and v_request.replacement_member_id = v_member_id then
-    if v_request.replacement_response is null then
-      raise exception 'O substituto só pode excluir a solicitação depois de registrar sua resposta.';
+    if v_request.request_type <> 'swap' or v_request.status <> 'approved'
+       or v_request.replacement_response <> 'accepted' then
+      raise exception 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.';
     end if;
     v_deleted_by_role := 'replacement';
     v_next_status := v_request.status;
-    v_reason := 'Excluída pelo substituto após resposta';
+    v_reason := 'Excluída pelo substituto após aprovação administrativa';
 
   else
     raise exception 'Você não tem permissão para excluir esta solicitação.';
