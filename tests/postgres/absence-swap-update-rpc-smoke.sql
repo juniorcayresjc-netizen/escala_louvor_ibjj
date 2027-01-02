@@ -38,7 +38,21 @@ values
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'absence','rejected',null,
-   null,null,'Solicitação recusada.');
+   null,null,'Solicitação recusada.'),
+
+  ('5a000000-0000-4000-8000-000000000006',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'swap','awaiting_substitute',
+   '20000000-0000-4000-8000-000000000002',
+   null,null,null),
+  ('5a000000-0000-4000-8000-000000000008',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'absence','approved',null,
+   null,null,'Ausência aprovada; deve permanecer ativa.');
 
 -- A role authenticated não pode mais executar UPDATE direto.
 set local role authenticated;
@@ -95,6 +109,44 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
 
+-- RPCs devem rejeitar chamadas sem identidade autenticada.
+select set_config('request.jwt.claim.sub','',true);
+do $
+begin
+  begin
+    perform public.respond_to_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000006','accepted'
+    );
+    raise exception 'RPC de resposta aceitou usuário não autenticado.';
+  exception when raise_exception then
+    if sqlerrm <> 'É necessário estar autenticado.' then raise; end if;
+  end;
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000006'
+    );
+    raise exception 'RPC de exclusão aceitou usuário não autenticado.';
+  exception when raise_exception then
+    if sqlerrm <> 'É necessário estar autenticado.' then raise; end if;
+  end;
+end;
+$;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+
+-- Outro integrante não pode excluir solicitação alheia.
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000006'
+    );
+    raise exception 'Integrante alheio conseguiu excluir solicitação.';
+  exception when raise_exception then
+    if sqlerrm <> 'Você não tem permissão para excluir esta solicitação.' then raise; end if;
+  end;
+end;
+$;
+
 -- Um integrante que não é o substituto não pode responder.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
 do $$
@@ -117,6 +169,12 @@ $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
 select public.respond_to_absence_swap_request(
   '5a000000-0000-4000-8000-000000000001','accepted'
+);
+
+-- O substituto também pode recusar; status e timestamp são definidos pela RPC.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+select public.respond_to_absence_swap_request(
+  '5a000000-0000-4000-8000-000000000006','declined'
 );
 
 -- O solicitante pode retirar a própria solicitação não tratada.
@@ -148,6 +206,36 @@ begin
   end;
 end;
 $$;
+
+-- O administrador não pode ocultar uma ausência aprovada.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000008'
+    );
+    raise exception 'Administrador conseguiu excluir ausência aprovada.';
+  exception when raise_exception then
+    if sqlerrm <> 'O administrador só pode excluir solicitações tratadas que não mantenham uma ausência aprovada ativa.' then raise; end if;
+  end;
+end;
+$;
+
+-- Integrante não pode usar o fluxo administrativo para excluir solicitação tratada.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000005'
+    );
+    raise exception 'Integrante não administrador excluiu solicitação tratada.';
+  exception when raise_exception then
+    if sqlerrm <> 'Você não tem permissão para excluir esta solicitação.' then raise; end if;
+  end;
+end;
+$;
 
 -- O administrador pode excluir uma solicitação tratada, sem ocultar ausência aprovada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
@@ -185,6 +273,20 @@ begin
     raise exception 'anon recebeu EXECUTE em uma RPC protegida.';
   end if;
 
+-- Uma segunda exclusão da mesma solicitação deve ser rejeitada.
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000004'
+    );
+    raise exception 'RPC permitiu excluir novamente uma solicitação já excluída.';
+  exception when raise_exception then
+    if sqlerrm <> 'A solicitação não foi encontrada ou já foi excluída.' then raise; end if;
+  end;
+end;
+$;
+
   if not exists (
     select 1 from public.absence_swap_requests
     where id='5a000000-0000-4000-8000-000000000001'
@@ -194,6 +296,26 @@ begin
       and deleted_at is null
   ) then
     raise exception 'A resposta aceita do substituto não foi registrada corretamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='5a000000-0000-4000-8000-000000000006'
+      and status='declined_by_substitute'
+      and replacement_response='declined'
+      and replacement_responded_at is not null
+      and deleted_at is null
+  ) then
+    raise exception 'A recusa do substituto não foi registrada corretamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='5a000000-0000-4000-8000-000000000008'
+      and status='approved'
+      and deleted_at is null
+  ) then
+    raise exception 'A ausência aprovada foi alterada indevidamente.';
   end if;
 
   if not exists (
