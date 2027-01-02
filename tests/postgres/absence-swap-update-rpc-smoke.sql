@@ -59,7 +59,7 @@ end;
 $$;
 
 -- UPDATE, DELETE e TRUNCATE devem falhar para authenticated e anon.
-do $
+do $$
 begin
   begin
     delete from public.absence_swap_requests
@@ -73,11 +73,11 @@ begin
   exception when insufficient_privilege then null;
   end;
 end;
-$;
+$$;
 
 reset role;
 set local role anon;
-do $
+do $$
 begin
   begin
     delete from public.absence_swap_requests;
@@ -90,7 +90,7 @@ begin
   exception when insufficient_privilege then null;
   end;
 end;
-$;
+$$;
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
