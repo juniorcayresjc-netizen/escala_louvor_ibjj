@@ -32,6 +32,12 @@ values
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'absence','rejected',null,
+   null,null,'Solicitação recusada.'),
+  ('50000000-0000-4000-8000-000000000005',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'absence','rejected',null,
    null,null,'Solicitação recusada.');
 
 -- A role authenticated não pode mais executar UPDATE direto.
@@ -87,6 +93,24 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003'
 select public.soft_delete_absence_swap_request(
   '50000000-0000-4000-8000-000000000003'
 );
+
+-- O solicitante não pode excluir uma solicitação já tratada.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '50000000-0000-4000-8000-000000000005'
+    );
+    raise exception 'Solicitante conseguiu excluir solicitação tratada.';
+  exception
+    when raise_exception then
+      if sqlerrm = 'Solicitante conseguiu excluir solicitação tratada.' then
+        raise;
+      end if;
+  end;
+end;
+$;
 
 -- O administrador pode excluir uma solicitação tratada, sem ocultar ausência aprovada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
