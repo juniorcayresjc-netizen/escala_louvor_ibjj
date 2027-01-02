@@ -197,7 +197,7 @@ select public.soft_delete_absence_swap_request(
 
 -- Responder não basta: o substituto não pode excluir antes da aprovação administrativa.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -216,7 +216,7 @@ begin
     if sqlerrm <> 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.' then raise; end if;
   end;
 end;
-$;
+$$;
 
 -- O administrador pode cancelar antes da tratativa sem preencher resposta ou registrar recusa.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
@@ -231,7 +231,7 @@ select public.soft_delete_absence_swap_request(
 
 -- O substituto não pode excluir uma troca recusada pela administração.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -242,7 +242,7 @@ begin
     if sqlerrm <> 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.' then raise; end if;
   end;
 end;
-$;
+$$;
 
 -- O solicitante pode excluir uma troca já tratada, preservando o registro.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
