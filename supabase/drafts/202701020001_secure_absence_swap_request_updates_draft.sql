@@ -121,7 +121,7 @@ begin
         or new.deleted_at is null
         or old.request_type <> 'swap'
         or old.status <> 'approved'
-        or old.replacement_response <> 'accepted'
+        or old.replacement_response is distinct from 'accepted'
         or new.status <> old.status
         or new.deleted_by is distinct from (select auth.uid())
         or new.deleted_by_role is distinct from 'replacement'
@@ -280,7 +280,7 @@ begin
   elsif v_access_role = 'member'
         and v_request.replacement_member_id = v_member_id then
     if v_request.request_type <> 'swap' or v_request.status <> 'approved'
-       or v_request.replacement_response <> 'accepted' then
+       or v_request.replacement_response is distinct from 'accepted' then
       raise exception 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.';
     end if;
     v_deleted_by_role := 'replacement';
