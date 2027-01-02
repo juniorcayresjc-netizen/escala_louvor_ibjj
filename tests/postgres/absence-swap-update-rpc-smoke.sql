@@ -58,6 +58,43 @@ begin
 end;
 $$;
 
+-- UPDATE, DELETE e TRUNCATE devem falhar para authenticated e anon.
+do $
+begin
+  begin
+    delete from public.absence_swap_requests
+    where id='5a000000-0000-4000-8000-000000000001';
+    raise exception 'DELETE direto inesperadamente permitido para authenticated.';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    truncate table public.absence_swap_requests;
+    raise exception 'TRUNCATE inesperadamente permitido para authenticated.';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$;
+
+reset role;
+set local role anon;
+do $
+begin
+  begin
+    delete from public.absence_swap_requests;
+    raise exception 'DELETE direto inesperadamente permitido para anon.';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    truncate table public.absence_swap_requests;
+    raise exception 'TRUNCATE inesperadamente permitido para anon.';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+
 -- Um integrante que não é o substituto não pode responder.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
 do $$
@@ -122,8 +159,15 @@ reset role;
 
 do $$
 begin
-  if has_table_privilege('authenticated','public.absence_swap_requests','UPDATE') then
-    raise exception 'authenticated ainda possui UPDATE direto.';
+  if has_table_privilege('authenticated','public.absence_swap_requests','UPDATE')
+     or has_table_privilege('authenticated','public.absence_swap_requests','DELETE')
+     or has_table_privilege('authenticated','public.absence_swap_requests','TRUNCATE') then
+    raise exception 'authenticated ainda possui UPDATE/DELETE/TRUNCATE direto.';
+  end if;
+  if has_table_privilege('anon','public.absence_swap_requests','UPDATE')
+     or has_table_privilege('anon','public.absence_swap_requests','DELETE')
+     or has_table_privilege('anon','public.absence_swap_requests','TRUNCATE') then
+    raise exception 'anon ainda possui UPDATE/DELETE/TRUNCATE direto.';
   end if;
   if not has_table_privilege('authenticated','public.absence_swap_requests','INSERT') then
     raise exception 'INSERT de solicitações deixou de estar disponível.';
