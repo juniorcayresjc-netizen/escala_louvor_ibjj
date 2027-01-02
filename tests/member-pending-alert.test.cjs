@@ -165,8 +165,12 @@ test("a exclusão lógica compartilhada retira a solicitação das listas dos en
   const deleteHandler = source.slice(deleteStart, deleteEnd);
   assert.ok(memberLoader.includes('.is("deleted_at",null)'), "a lista do integrante deve filtrar solicitações excluídas");
   assert.ok(adminLoader.includes('.is("deleted_at",null)'), "a lista administrativa deve filtrar solicitações excluídas");
-  assert.match(deleteHandler, /deleted_at:now/);
-  assert.match(deleteHandler, /deleted_by_role:role/);
+  assert.match(deleteHandler, /rpc\("soft_delete_absence_swap_request"/,
+    "a exclusão lógica deve passar pela RPC protegida");
+  assert.match(deleteHandler, /p_request_id:request\.id/,
+    "a RPC deve receber somente o ID da solicitação");
+  assert.doesNotMatch(deleteHandler, /\.update\(/,
+    "o frontend não deve executar UPDATE direto na tabela");
   assert.ok(deleteHandler.includes("refreshMemberScheduleRequests()"));
   assert.ok(deleteHandler.includes("renderMemberRequests()"));
   assert.ok(deleteHandler.includes("renderAdminRequests()"));
