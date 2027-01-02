@@ -90,7 +90,7 @@ jobs:
       - name: Aplicar migração de cancelamento de ausência prolongada
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261230090000_add_approved_absence_cancellation.sql
       - name: Aplicar migração de cancelamento de ausência pontual
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261231033000_add_event_absence_cancellation.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270102163401_add_approved_event_absence_cancellation.sql
       - name: Testar cancelamento de ausência pontual
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/event-absence-cancellation-smoke.sql
       - name: Aplicar migração de gravação atômica de evento
