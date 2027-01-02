@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
--- Testa as RPCs e a revogação de UPDATE somente no PostgreSQL descartável.
+-- Testa as RPCs e a revogação de privilégios diretos somente no PostgreSQL descartável.
 begin;
 
 insert into public.absence_swap_requests
@@ -157,23 +157,25 @@ select public.soft_delete_absence_swap_request(
 
 reset role;
 
-do $$
+do $
+declare
+  v_role text;
+  v_privilege text;
 begin
-  if has_table_privilege('authenticated','public.absence_swap_requests','UPDATE')
-     or has_table_privilege('authenticated','public.absence_swap_requests','DELETE')
-     or has_table_privilege('authenticated','public.absence_swap_requests','TRUNCATE') then
-    raise exception 'authenticated ainda possui UPDATE/DELETE/TRUNCATE direto.';
-  end if;
-  if has_table_privilege('anon','public.absence_swap_requests','UPDATE')
-     or has_table_privilege('anon','public.absence_swap_requests','DELETE')
-     or has_table_privilege('anon','public.absence_swap_requests','TRUNCATE') then
-    raise exception 'anon ainda possui UPDATE/DELETE/TRUNCATE direto.';
-  end if;
+  foreach v_role in array array['anon','authenticated','service_role']
+  loop
+    foreach v_privilege in array array[
+      'UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'
+    ]
+    loop
+      if has_table_privilege(v_role,'public.absence_swap_requests',v_privilege) then
+        raise exception '% ainda possui % direto em absence_swap_requests.',
+          v_role, v_privilege;
+      end if;
+    end loop;
+  end loop;
   if not has_table_privilege('authenticated','public.absence_swap_requests','INSERT') then
     raise exception 'INSERT de solicitações deixou de estar disponível.';
-  end if;
-  if has_table_privilege('service_role','public.absence_swap_requests','TRUNCATE') then
-    raise exception 'service_role ainda possui TRUNCATE direto.';
   end if;
   if not has_table_privilege('authenticated','public.absence_swap_requests','SELECT') then
     raise exception 'SELECT de solicitações deixou de estar disponível.';
