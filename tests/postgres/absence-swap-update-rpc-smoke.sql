@@ -244,7 +244,7 @@ select public.soft_delete_absence_swap_request(
 );
 
 -- Uma segunda exclusão da mesma solicitação deve ser rejeitada.
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -255,7 +255,7 @@ begin
     if sqlerrm <> 'A solicitação não foi encontrada ou já foi excluída.' then raise; end if;
   end;
 end;
-$;
+$$;
 
 reset role;
 
