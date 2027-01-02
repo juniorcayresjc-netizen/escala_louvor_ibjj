@@ -230,4 +230,4 @@ $$;
 
 rollback;
 
-select 'RPCs de solicitações e revogação de UPDATE aprovadas no PostgreSQL descartável.' as result;
+select 'RPCs de solicitações e revogação de privilégios diretos aprovadas no PostgreSQL descartável.' as result;
