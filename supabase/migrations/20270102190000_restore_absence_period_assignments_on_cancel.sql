@@ -1,3 +1,5 @@
+begin;
+
 -- Restaura as participações arquivadas ao cancelar uma ausência por período.
 -- Esta migration apenas define a função; sua aplicação no Supabase requer autorização separada.
 
@@ -397,3 +399,5 @@ comment on function public.cancel_approved_absence_period_and_restore(uuid,text)
   'Cancela ausência aprovada e restaura todas as participações arquivadas em uma única transação; qualquer inconsistência reverte tudo.';
 comment on function public.cancel_approved_absence_period(uuid,text) is
   'Compatibilidade: delega ao cancelamento atômico com restauração integral das participações arquivadas.';
+
+commit;
