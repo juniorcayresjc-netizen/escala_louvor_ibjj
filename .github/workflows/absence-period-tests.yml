@@ -1,0 +1,33 @@
+name: Testes de ausência prolongada
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "script.js"
+      - "tests/**"
+      - ".github/workflows/absence-period-tests.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "script.js"
+      - "tests/**"
+      - ".github/workflows/absence-period-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  absence-period-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Executar testes das regras de ausência prolongada
+        run: node --test tests/absence-period.test.cjs

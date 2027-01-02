@@ -39,7 +39,9 @@ nav{display:grid;gap:5px}
 .user{background:white;padding:10px 15px;border-radius:30px;font-size:12px;border:1px solid var(--border)}
 .page{display:none}
 .page.active{display:block}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:20px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:20px}
+.dashboard-requests-card{cursor:pointer;transition:border-color .15s,transform .15s}
+.dashboard-requests-card:hover,.dashboard-requests-card:focus-visible{border-color:var(--primary);transform:translateY(-1px);outline:none}
 .card{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:20px;min-width:0}
 .stats small{display:block;color:var(--muted);font-size:12px}
 .stats strong{display:block;font-size:30px;margin-top:12px}
@@ -63,6 +65,14 @@ th,td{padding:13px 11px;border-bottom:1px solid var(--border);vertical-align:mid
 .tag.green{background:#e8f7ef;color:var(--green)}
 .tag.red{background:#fff0f0;color:var(--red)}
 .event-card{border:1px solid var(--border);border-radius:11px;padding:16px;margin-bottom:12px;background:white}
+.incomplete-alert{border:1px solid #efb4b4;background:#fff1f1;color:#922b2b;border-radius:12px;padding:16px;margin-bottom:18px}
+.incomplete-alert h2{font-size:16px;margin:0 0 6px}
+.incomplete-alert p{font-size:12px;margin:0 0 10px;color:#922b2b}
+.incomplete-alert-list{display:grid;gap:8px}
+.incomplete-alert-item{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;border:1px solid #f0caca;background:#fff;border-radius:8px;padding:10px 12px;color:#742525;font-size:12px}
+.incomplete-alert-item strong{display:block;margin-bottom:3px}
+.incomplete-alert-item span{display:block;color:#9b4545}
+.incomplete-alert-item:hover{border-color:#d34545}
 .event-date{color:var(--primary);font-weight:800;font-size:12px}
 .event-card h3{font-size:15px;margin:7px 0}
 .event-card p{font-size:12px;color:var(--muted);margin:5px 0}
@@ -170,3 +180,36 @@ body.auth-locked .sidebar,body.auth-locked .main{display:none}
 .history-assignments{margin-top:8px;border-top:1px solid var(--border)}
 #history .filters{align-items:center}
 #history .filters label{font-size:12px;font-weight:700}
+
+
+/* AGENDA PESSOAL DO INTEGRANTE */
+.my-assignment{background:#f4f2ff;padding-left:9px;padding-right:9px;border-radius:7px}
+.member-event-card details{margin-top:13px;border-top:1px solid var(--border);padding-top:12px}
+.member-event-card summary{cursor:pointer;color:var(--primary);font-size:12px;font-weight:700}
+.member-team-list{margin-top:8px}
+
+
+/* SOLICITACOES DE AUSENCIA E TROCA */
+.member-request-actions,.request-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.request-item{border:1px solid var(--border);border-radius:10px;padding:14px;margin:10px 0;background:#fff}
+.request-item p{font-size:12px;color:var(--muted);line-height:1.6;margin:7px 0}
+.request-item small{font-size:10px;color:var(--muted)}
+.request-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+/* Campos de senha com controle para mostrar/ocultar */
+.auth-card .password-field{position:relative;display:flex;align-items:center;width:100%;margin:0 0 13px}
+.auth-card .password-field input{width:100%;padding-right:48px}
+.auth-card .password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:7px;background:transparent;color:#667085;font-size:19px;display:grid;place-items:center;cursor:pointer}
+.auth-card .password-toggle:hover{background:#f0f1f5;color:var(--primary)}
+.auth-card .password-toggle:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+
+
+/* AVISOS DE PENDÊNCIAS DO INTEGRANTE */
+.member-pending-alert{border:1px solid #e7c46a;background:#fff8e6;color:#6f4b00;border-radius:12px;padding:15px 17px;margin:0 0 18px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.member-pending-alert[hidden]{display:none}
+.member-pending-alert-content{min-width:0}
+.member-pending-alert strong{display:block;font-size:14px;margin-bottom:5px}
+.member-pending-alert ul{margin:6px 0 0;padding-left:19px;font-size:12px;line-height:1.6}
+.member-pending-alert li+li{margin-top:4px}
+.member-pending-alert .btn{flex-shrink:0}
+@media(max-width:550px){.member-pending-alert{align-items:stretch;flex-direction:column}.member-pending-alert .btn{width:100%}}

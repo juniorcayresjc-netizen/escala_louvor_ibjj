@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#111827">
   <meta name="description" content="Sistema de gestão de escalas de músicos e cantores de igrejas.">
   <title>Escala de Louvor</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=6">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="auth-locked">
@@ -18,9 +18,21 @@
       <label for="login-email">E-mail</label>
       <input id="login-email" type="email" autocomplete="username" required placeholder="seu@email.com">
       <label for="login-password">Senha</label>
-      <input id="login-password" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
+      <div class="password-field"><input id="login-password" type="password" autocomplete="current-password" required placeholder="Digite sua senha"><button class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false" data-password-target="login-password">◉</button></div>
       <button id="send-login" class="btn" type="submit">Entrar</button>
+      <button id="forgot-password" class="btn secondary" type="button">Esqueci minha senha</button>
       <p id="auth-message" class="auth-message" role="status"></p>
+    </form>
+    <form id="password-setup-form" class="auth-card" hidden>
+      <div class="auth-brand">♪ ESCALA DE LOUVOR</div>
+      <h1>Definir sua senha</h1>
+      <p>Crie uma senha para acessar o aplicativo. Use pelo menos seis caracteres.</p>
+      <label for="new-password">Nova senha</label>
+      <div class="password-field"><input id="new-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite sua nova senha"><button class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false" data-password-target="new-password">◉</button></div>
+      <label for="confirm-password">Confirme a senha</label>
+      <div class="password-field"><input id="confirm-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite novamente"><button class="password-toggle" type="button" aria-label="Mostrar senha" aria-pressed="false" data-password-target="confirm-password">◉</button></div>
+      <button id="save-password" class="btn" type="submit">Salvar senha</button>
+      <p id="password-setup-message" class="auth-message" role="status"></p>
     </form>
   </section>
   <aside class="sidebar" id="app-sidebar">
@@ -28,13 +40,16 @@
     <div class="logo">♪ <span>ESCALA</span></div>
     <p class="nav-title">MENU PRINCIPAL</p>
     <nav>
-      <button class="nav-btn active" data-page="dashboard">▦ Painel</button>
-      <button class="nav-btn" data-page="members">♙ Integrantes</button>
-      <button class="nav-btn" data-page="schedules">♫ Escalas</button>
-      <button class="nav-btn" data-page="history">▤ Histórico de escalas</button>
-      <button class="nav-btn" data-page="auto-schedules">▣ Escalas automáticas</button>
-      <button class="nav-btn" data-page="roles">⚙ Funções</button>
-      <button class="nav-btn" data-page="backup">▤ Backup</button>
+      <button class="nav-btn" data-page="my-schedule" hidden>♫ Minha agenda</button>
+      <button class="nav-btn" data-page="member-requests" hidden>✉ Solicitações</button>
+      <button class="nav-btn active admin-only" data-page="dashboard">▦ Painel</button>
+      <button class="nav-btn admin-only" data-page="members">♙ Integrantes</button>
+      <button class="nav-btn admin-only" data-page="requests">✉ Solicitações</button>
+      <button class="nav-btn admin-only" data-page="schedules">♫ Escalas</button>
+      <button class="nav-btn admin-only" data-page="history">▤ Histórico de escalas</button>
+      <button class="nav-btn admin-only" data-page="auto-schedules">▣ Escalas automáticas</button>
+      <button class="nav-btn admin-only" data-page="roles">⚙ Funções</button>
+      <button class="nav-btn admin-only" data-page="backup">▤ Backup</button>
     </nav>
     <div class="sidebar-footer">GESTÃO DO MINISTÉRIO<br>Versão 2.0</div>
   </aside>
@@ -47,19 +62,77 @@
       </div>
       <div class="user-area"><span class="user" id="user-email">♪ Ministério de Louvor</span><button class="btn secondary small" id="logout-button" type="button">Sair</button></div>
     </header>
+    <article id="member-pending-alert" class="member-pending-alert" hidden aria-live="polite"></article>
 
-    <section id="dashboard" class="page active">
+    <section id="my-schedule" class="page" hidden>
+      <article class="card">
+        <h2>Seus próximos compromissos</h2>
+        <p class="muted">Aqui você consulta os dias, horários, locais e funções em que está escalado.</p>
+        <div id="my-schedule-list"></div>
+      </article>
+    </section>
+
+    <section id="member-requests" class="page" hidden>
+      <div class="section-head"><h2>Solicitações</h2></div>
+      <article class="card">
+        <h2>Minhas solicitações e respostas</h2>
+        <p class="muted">Acompanhe seus pedidos, responda quando for escolhido como substituto e consulte as tratativas.</p>
+        <div id="member-requests-list"></div>
+      </article>
+      <article class="card space-top">
+        <h2>Solicitar troca ou ausência por evento</h2>
+        <p class="muted">Escolha uma escala em que você está escalado e selecione a solicitação desejada.</p>
+        <div id="member-requestable-events"></div>
+      </article>
+      <article class="card space-top">
+        <h2>Solicitar ausência prolongada</h2>
+        <p class="muted">Informe o período em que ficará temporariamente indisponível. O pedido não altera sua agenda enquanto estiver pendente.</p>
+        <form id="absence-period-form" class="auto-form">
+          <div class="two-cols">
+            <label>Data inicial<input id="absence-period-start" type="date" required></label>
+            <label>Data final<input id="absence-period-end" type="date" required></label>
+          </div>
+          <label>Motivo (opcional)<textarea id="absence-period-reason" rows="3" maxlength="1000" placeholder="Informe o motivo (opcional)"></textarea></label>
+          <button id="absence-period-submit" class="btn" type="submit">Enviar solicitação</button>
+        </form>
+        <h3>Meus pedidos de ausência prolongada</h3>
+        <div id="member-absence-period-requests"></div>
+      </article>
+    </section>
+    <section id="requests" class="page admin-only">
+      <div class="section-head"><h2>Solicitações de integrantes</h2></div>
+      <article class="card">
+        <p class="muted">Analise pedidos de ausência e troca. Ao aprovar ou recusar, você poderá registrar uma resposta.</p>
+        <div id="admin-requests-list"></div>
+      </article>
+      <article class="card">
+        <h2>Ausências prolongadas</h2>
+        <p class="muted">Consulte os pedidos, aprove ou recuse e registre uma resposta administrativa. A aprovação libera as participações dentro do período, preservando o histórico.</p>
+        <div id="admin-absence-period-list"></div>
+      </article>
+      <details class="card request-history-collapsible">
+        <summary>Histórico de solicitações tratadas</summary>
+        <p class="muted">Consulte solicitações concluídas ou excluídas, com as respostas e registros preservados.</p>
+        <div id="admin-request-history-list"></div>
+      </details>
+    </section>
+
+
+    <section id="dashboard" class="page active admin-only">
+      <article id="incomplete-schedules-alert" class="incomplete-alert" hidden aria-live="polite"></article>
       <div class="stats">
         <article class="card"><small>Integrantes</small><strong id="stat-members">0</strong></article>
         <article class="card"><small>Escalas cadastradas</small><strong id="stat-events">0</strong></article>
-        <article class="card"><small>Próximas escalas</small><strong id="stat-upcoming">0</strong></article>
-        <article class="card"><small>Participações</small><strong id="stat-assignments">0</strong></article>
+        <article class="card dashboard-requests-card" data-action="open-admin-requests" role="button" tabindex="0">
+          <small>Solicitações pendentes</small>
+          <strong id="stat-requests">0</strong>
+          <small id="stat-requests-hint">Carregando solicitações...</small>
+        </article>
       </div>
       <article class="card">
         <div class="section-head">
           <h2>Próximos eventos</h2>
           <div class="actions">
-            <button class="bulk-action" id="delete-dashboard-shown" type="button">Excluir escalas exibidas</button>
             <button class="bulk-action" id="delete-dashboard-all" type="button">Excluir todas as escalas</button>
             <button class="btn" id="new-event-dashboard">+ Nova escala</button>
           </div>
@@ -68,7 +141,7 @@
       </article>
     </section>
 
-    <section id="members" class="page">
+    <section id="members" class="page admin-only">
       <div class="section-head">
         <h2>Integrantes do ministério</h2>
         <button class="btn" id="new-member">+ Cadastrar integrante</button>
@@ -87,7 +160,7 @@
       </article>
     </section>
 
-    <section id="schedules" class="page">
+    <section id="schedules" class="page admin-only">
       <div class="section-head">
         <h2>Escalas</h2>
         <div class="actions">
@@ -106,7 +179,7 @@
       <div id="schedules-list"></div>
     </section>
 
-    <section id="history" class="page">
+    <section id="history" class="page admin-only">
       <div class="section-head"><h2>Histórico de escalas</h2></div>
       <article class="card">
         <div class="filters"><label for="history-month">Filtrar por mês</label><input type="month" id="history-month"></div>
@@ -115,7 +188,7 @@
       </article>
     </section>
 
-    <section id="auto-schedules" class="page">
+    <section id="auto-schedules" class="page admin-only">
       <article class="card">
         <h2>Gerar escalas recorrentes</h2>
         <p class="muted">Escolha os dias e o período. Depois confira a equipe sugerida antes de salvar.</p>
@@ -146,13 +219,13 @@
         </form>
       </article>
       <article class="card space-top" id="auto-preview-card" hidden>
-        <div class="section-head"><h2>Prévia das escalas</h2><button class="btn" id="auto-save" type="button">Aprovar e salvar</button></div>
+        <div class="section-head"><h2>Prévia das escalas</h2><div class="actions"><button class="btn secondary" id="auto-clear-preview" type="button">Apagar prévia</button><button class="btn" id="auto-save" type="button">Aprovar e salvar</button></div></div>
         <p class="muted" id="auto-preview-summary"></p>
         <div id="auto-preview-list"></div>
       </article>
     </section>
 
-    <section id="roles" class="page">
+    <section id="roles" class="page admin-only">
       <div class="section-head">
         <h2>Funções e instrumentos</h2>
         <button class="btn" id="new-role">+ Nova função</button>
@@ -163,18 +236,23 @@
       </article>
     </section>
 
-    <section id="backup" class="page">
+    <section id="backup" class="page admin-only">
       <article class="card">
-        <h2>Backup e segurança</h2>
-        <p class="muted">Exporte os dados para guardar uma cópia ou restaure um backup anterior.</p>
+        <h2>Exportação e segurança</h2>
+        <p class="muted">Gere uma cópia integral das 11 tabelas do banco, incluindo escalas, integrantes, funções, solicitações, históricos, perfis e registros técnicos. O arquivo não inclui senhas, tokens nem credenciais de autenticação.</p>
         <div class="actions">
-          <button class="btn" id="export-backup">Baixar backup</button>
-          <button class="btn secondary" id="import-button">Restaurar backup</button>
-          <input type="file" id="import-file" accept=".json" hidden>
+          <button class="btn" id="export-backup" type="button">Exportar backup completo (11 tabelas)</button>
+          <button class="btn secondary" id="export-operational-backup" type="button">Exportar dados operacionais (parcial)</button>
+          <button class="btn secondary" id="import-button" type="button" disabled title="Valide um arquivo para liberar a confirmação da restauração real">Restaurar backup (aguardando validação)</button>
+          <button class="btn secondary" id="select-restore-backup" type="button">Validar arquivo de backup</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
         </div>
+        <div id="restore-preflight-status" class="notice" role="status" aria-live="polite" hidden></div>
+        <p class="muted">A exportação integral está habilitada para administradores. A validação confere localmente a estrutura das 11 tabelas, as contagens e o checksum SHA-256. Após a validação, o botão de restauração solicita uma confirmação explícita e chama a RPC autenticada no Supabase real. A operação somente insere registros ausentes; conflitos abortam a transação. Não use esta ação sem conferir o arquivo e confirmar que deseja alterar o banco.</p>
         <hr>
         <h3>Apagar dados</h3>
-        <button class="btn danger" id="clear-data">Apagar todos os dados</button>
+        <button class="btn danger" id="clear-data" type="button" disabled title="Limpeza geral desabilitada no banco compartilhado">Apagar todos os dados (indisponível)</button>
+        <p class="muted">A limpeza geral está desabilitada para proteger os dados compartilhados. Use as ações administrativas específicas de cada cadastro ou escala.</p>
       </article>
     </section>
     <footer>ESCALA DE LOUVOR · Organização e excelência no servir.</footer>
@@ -186,6 +264,9 @@
       <input type="hidden" id="member-id">
       <label>Nome completo *</label>
       <input id="member-name" required maxlength="80">
+      <label>E-mail para acesso ao aplicativo (opcional)</label>
+      <input id="member-access-email" type="email" autocomplete="email" placeholder="integrante@email.com">
+      <small class="muted">Preencha para criar a conta de acesso. Depois, o integrante definirá a senha em “Esqueci minha senha” na tela de login. Se já existir uma conta vinculada, deixe em branco.</small>
       <label>Telefone</label>
       <input id="member-phone" type="tel">
       <label>Status</label>
@@ -210,6 +291,9 @@
         <div><label>Horário *</label><input id="event-time" type="time" required></div>
       </div>
       <label for="event-location">Local</label><div class="location-autocomplete"><input id="event-location" autocomplete="off" placeholder="Digite o endereço ou nome do local"><div id="location-suggestions" class="location-suggestions" role="listbox" hidden></div><small class="location-help">Digite para pesquisar endereços e locais (OpenStreetMap).</small></div><label for="event-location-number">Número do imóvel (opcional)</label><input id="event-location-number" inputmode="numeric" placeholder="Ex.: 123">
+      <label>Funções obrigatórias nesta escala</label>
+      <p class="muted">As funções selecionadas precisam ter um integrante. As seis funções principais já vêm marcadas por padrão.</p>
+      <div id="event-required-roles" class="checkboxes"></div>
       <label>Observações</label><textarea id="event-notes"></textarea>
       <div class="dialog-actions"><button type="button" class="btn secondary" data-close>Cancelar</button><button class="btn">Salvar</button></div>
     </form>
@@ -225,9 +309,12 @@
     </form>
     <h3>Equipe escalada</h3>
     <div id="assign-list"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="assign-finish">Concluir montagem</button>
+    </div>
   </dialog>
 
   <script src="supabaseClient.js"></script>
-  <script src="script.js?v=25"></script>
+  <script src="script.js?v=45"></script>
 </body>
 </html>

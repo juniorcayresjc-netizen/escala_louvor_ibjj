@@ -1,0 +1,47 @@
+name: Testes de isolamento RLS
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "tests/postgres/rls-isolation-fixture.sql"
+      - "tests/postgres/rls-isolation-smoke.sql"
+      - ".github/workflows/rls-isolation-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rls-isolation:
+    runs-on: ubuntu-latest
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Instalar cliente PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Preparar banco isolado com políticas RLS atuais
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/rls-isolation-fixture.sql
+      - name: Testar isolamento entre integrantes e acesso administrativo
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/rls-isolation-smoke.sql

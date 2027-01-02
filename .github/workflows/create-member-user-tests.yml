@@ -1,0 +1,33 @@
+name: Testes de segurança da criação de contas
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "supabase/functions/create-member-user/**"
+      - "tests/create-member-user.test.cjs"
+      - "script.js"
+      - ".github/workflows/create-member-user-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  create-member-user-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Testar criação de contas com dependências simuladas
+        run: node --test tests/create-member-user.test.cjs
+      - name: Configurar Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Verificar tipos e imports da Edge Function
+        run: deno check supabase/functions/create-member-user/index.ts

@@ -1,0 +1,67 @@
+name: Testes isolados de RPCs de solicitações
+
+on:
+  push:
+    branches:
+      - desenvolvimento/usuarios-acessos
+    paths:
+      - "script.js"
+      - "supabase/drafts/202701020001_secure_absence_swap_request_updates_draft.sql"
+      - "tests/absence-swap-update-rpc.test.cjs"
+      - "tests/postgres/absence-period-fixture.sql"
+      - "tests/postgres/absence-swap-update-rpc-trigger-fixture.sql"
+      - "tests/postgres/absence-swap-update-rpc-smoke.sql"
+      - ".github/workflows/absence-swap-rpc-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: absence-swap-rpc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-request-rpc-tests:
+    runs-on: ubuntu-latest
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verificar sintaxe JavaScript
+        run: node --check script.js
+      - name: Testar chamadas RPC no frontend
+        run: node --test tests/absence-swap-update-rpc.test.cjs
+      - name: Instalar cliente PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Preparar PostgreSQL descartável
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-period-fixture.sql
+      - name: Instalar gatilho de segurança na fixture descartável
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-swap-update-rpc-trigger-fixture.sql
+      - name: Aplicar rascunho somente no PostgreSQL descartável
+        run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202701020001_secure_absence_swap_request_updates_draft.sql
+      - name: Testar permissões e fluxos das RPCs
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-swap-update-rpc-smoke.sql
