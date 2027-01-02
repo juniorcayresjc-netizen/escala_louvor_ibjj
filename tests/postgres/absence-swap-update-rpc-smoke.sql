@@ -52,7 +52,19 @@ values
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'absence','approved',null,
-   null,null,'Ausência aprovada; deve permanecer ativa.');
+   null,null,'Ausência aprovada; deve permanecer ativa.'),
+  ('5a000000-0000-4000-8000-000000000009',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'swap','approved','20000000-0000-4000-8000-000000000002',
+   'accepted',now(),'Troca aprovada pela administração.'),
+  ('5a000000-0000-4000-8000-000000000010',
+   '10000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000001',
+   '40000000-0000-4000-8000-000000000001',
+   'swap','rejected','20000000-0000-4000-8000-000000000002',
+   'accepted',now(),'Troca recusada pela administração.');
 
 -- A role authenticated não pode mais executar UPDATE direto.
 set local role authenticated;
@@ -183,10 +195,59 @@ select public.soft_delete_absence_swap_request(
   '5a000000-0000-4000-8000-000000000002'
 );
 
--- O substituto pode excluir logicamente após registrar a resposta.
+-- Responder não basta: o substituto não pode excluir antes da aprovação administrativa.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000003'
+    );
+    raise exception 'Substituto excluiu troca aceita antes da aprovação administrativa.';
+  exception when raise_exception then
+    if sqlerrm <> 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.' then raise; end if;
+  end;
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000006'
+    );
+    raise exception 'Substituto excluiu troca recusada antes da decisão administrativa.';
+  exception when raise_exception then
+    if sqlerrm <> 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.' then raise; end if;
+  end;
+end;
+$;
+
+-- O administrador pode cancelar antes da tratativa sem preencher resposta ou registrar recusa.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 select public.soft_delete_absence_swap_request(
-  '5a000000-0000-4000-8000-000000000003'
+  '5a000000-0000-4000-8000-000000000006'
+);
+
+-- Após aprovação administrativa, o substituto pode excluir logicamente.
+select public.soft_delete_absence_swap_request(
+  '5a000000-0000-4000-8000-000000000009'
+);
+
+-- O substituto não pode excluir uma troca recusada pela administração.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+do $
+begin
+  begin
+    perform public.soft_delete_absence_swap_request(
+      '5a000000-0000-4000-8000-000000000010'
+    );
+    raise exception 'Substituto excluiu troca recusada pela administração.';
+  exception when raise_exception then
+    if sqlerrm <> 'O substituto só pode excluir a solicitação depois da aprovação administrativa da troca.' then raise; end if;
+  end;
+end;
+$;
+
+-- O solicitante pode excluir uma troca já tratada, preservando o registro.
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select public.soft_delete_absence_swap_request(
+  '5a000000-0000-4000-8000-000000000010'
 );
 
 -- O solicitante não pode excluir uma solicitação já tratada.
@@ -332,10 +393,40 @@ begin
     select 1 from public.absence_swap_requests
     where id='5a000000-0000-4000-8000-000000000003'
       and status='pending'
+      and deleted_at is null
+  ) then
+    raise exception 'A solicitação aceita antes da decisão administrativa foi ocultada indevidamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='5a000000-0000-4000-8000-000000000006'
+      and status='cancelled'
+      and deleted_at is not null
+      and deleted_by_role='admin'
+      and admin_response is null
+  ) then
+    raise exception 'O cancelamento administrativo antes da tratativa não foi preservado corretamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='5a000000-0000-4000-8000-000000000009'
+      and status='approved'
       and deleted_at is not null
       and deleted_by_role='replacement'
   ) then
-    raise exception 'A exclusão lógica pelo substituto não foi preservada corretamente.';
+    raise exception 'A exclusão lógica pelo substituto após aprovação não foi preservada corretamente.';
+  end if;
+
+  if not exists (
+    select 1 from public.absence_swap_requests
+    where id='5a000000-0000-4000-8000-000000000010'
+      and status='rejected'
+      and deleted_at is not null
+      and deleted_by_role='creator'
+  ) then
+    raise exception 'A exclusão lógica pelo solicitante após tratativa não foi preservada corretamente.';
   end if;
 
   if not exists (
