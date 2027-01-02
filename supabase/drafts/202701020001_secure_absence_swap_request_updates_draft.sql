@@ -3,7 +3,8 @@
 -- A aplicação no banco real permanece separada desta preparação.
 --
 -- O frontend mantém INSERT para criar solicitações e SELECT para leitura.
--- UPDATE, DELETE e TRUNCATE diretos de PUBLIC/anon/authenticated são revogados.
+-- UPDATE, DELETE e TRUNCATE diretos de PUBLIC/anon/authenticated são revogados;
+-- TRUNCATE também é removido de service_role, que não precisa truncar esta tabela.
 -- INSERT/SELECT necessários permanecem; alterações passam pelas RPCs protegidas.
 -- A RPC administrativa admin_review_member_request permanece como única via
 -- de aprovação/recusa administrativa.
@@ -168,6 +169,7 @@ grant execute on function public.soft_delete_absence_swap_request(uuid)
 -- privilégios de service_role; a RPC administrativa continua operando no banco.
 revoke update, delete, truncate on table public.absence_swap_requests
   from public, anon, authenticated;
+revoke truncate on table public.absence_swap_requests from service_role;
 
 do $
 declare
@@ -183,6 +185,10 @@ begin
       end if;
     end loop;
   end loop;
+
+  if has_table_privilege('service_role','public.absence_swap_requests','TRUNCATE') then
+    raise exception 'service_role ainda possui TRUNCATE em absence_swap_requests.';
+  end if;
 
   if not has_table_privilege('authenticated','public.absence_swap_requests','SELECT')
      or not has_table_privilege('authenticated','public.absence_swap_requests','INSERT') then
