@@ -315,17 +315,19 @@ test("histórico mostra snapshots arquivados com identificação de vaga liberad
 });
 
 
-test("cancelamento de ausência prolongada usa RPC administrativa e preserva auditoria", () => {
-  assert.match(source, /rpc\(["']cancel_approved_absence_period["']/);
+test("cancelamento de ausência prolongada usa RPC atômica e preserva auditoria", () => {
+  assert.match(source, /rpc\(["']cancel_approved_absence_period_and_restore["']/);
   assert.match(source, /p_cancellation_reason:reason\.trim\(\)/);
   assert.match(source, /data-action="cancel-absence-period"/);
   assert.match(source, /cancelled_at,cancelled_by,cancellation_reason/);
   assert.match(source, /request\.status==="cancelled"/);
-  assert.match(source, /O integrante está disponível novamente para novas escalas/);
+  assert.match(source, /result\.restored_assignments/);
+  assert.match(source, /Ausência cancelada e /);
   assert.doesNotMatch(source, /from\(["']absence_period_requests["']\)\s*\.(?:insert|upsert|update|delete)\b/);
 });
 
-test("cancelamento exige motivo e confirmação explícita", () => {
+test("cancelamento exige motivo, confirmação e não repete operação incerta", () => {
   assert.match(source, /reason\.trim\(\)\.length>2000/);
-  assert.match(source, /Confirma cancelar esta ausência aprovada/);
+  assert.match(source, /Confirma cancelar esta ausência aprovada e restaurar todas as participações arquivadas/);
+  assert.match(source, /Nenhuma parte da operação deve ser repetida até conferirmos o estado da solicitação/);
 });
