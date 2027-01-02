@@ -7,33 +7,33 @@ insert into public.absence_swap_requests
   (id,user_id,member_id,event_id,request_type,status,replacement_member_id,
    replacement_response,replacement_responded_at,admin_response)
 values
-  ('50000000-0000-4000-8000-000000000001',
+  ('5a000000-0000-4000-8000-000000000001',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'swap','awaiting_substitute',
    '20000000-0000-4000-8000-000000000002',
    null,null,null),
-  ('50000000-0000-4000-8000-000000000002',
+  ('5a000000-0000-4000-8000-000000000002',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'absence','pending',null,
    null,null,null),
-  ('50000000-0000-4000-8000-000000000003',
+  ('5a000000-0000-4000-8000-000000000003',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'swap','pending',
    '20000000-0000-4000-8000-000000000002',
    'accepted',now(),'Solicitação analisada.'),
-  ('50000000-0000-4000-8000-000000000004',
+  ('5a000000-0000-4000-8000-000000000004',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
    'absence','rejected',null,
    null,null,'Solicitação recusada.'),
-  ('50000000-0000-4000-8000-000000000005',
+  ('5a000000-0000-4000-8000-000000000005',
    '10000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000001',
    '40000000-0000-4000-8000-000000000001',
@@ -49,7 +49,7 @@ begin
   begin
     update public.absence_swap_requests
     set status='approved'
-    where id='50000000-0000-4000-8000-000000000001';
+    where id='5a000000-0000-4000-8000-000000000001';
     raise exception 'UPDATE direto inesperadamente permitido.';
   exception
     when insufficient_privilege then
@@ -64,7 +64,7 @@ do $$
 begin
   begin
     perform public.respond_to_absence_swap_request(
-      '50000000-0000-4000-8000-000000000001','accepted'
+      '5a000000-0000-4000-8000-000000000001','accepted'
     );
     raise exception 'Integrante não autorizado conseguiu responder.';
   exception
@@ -79,19 +79,19 @@ $$;
 -- O substituto vinculado pode aceitar; a RPC define status e timestamps.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
 select public.respond_to_absence_swap_request(
-  '50000000-0000-4000-8000-000000000001','accepted'
+  '5a000000-0000-4000-8000-000000000001','accepted'
 );
 
 -- O solicitante pode retirar a própria solicitação não tratada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
 select public.soft_delete_absence_swap_request(
-  '50000000-0000-4000-8000-000000000002'
+  '5a000000-0000-4000-8000-000000000002'
 );
 
 -- O substituto pode excluir logicamente após registrar a resposta.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
 select public.soft_delete_absence_swap_request(
-  '50000000-0000-4000-8000-000000000003'
+  '5a000000-0000-4000-8000-000000000003'
 );
 
 -- O solicitante não pode excluir uma solicitação já tratada.
@@ -100,7 +100,7 @@ do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
-      '50000000-0000-4000-8000-000000000005'
+      '5a000000-0000-4000-8000-000000000005'
     );
     raise exception 'Solicitante conseguiu excluir solicitação tratada.';
   exception
@@ -115,7 +115,7 @@ $$;
 -- O administrador pode excluir uma solicitação tratada, sem ocultar ausência aprovada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 select public.soft_delete_absence_swap_request(
-  '50000000-0000-4000-8000-000000000004'
+  '5a000000-0000-4000-8000-000000000004'
 );
 
 reset role;
@@ -138,7 +138,7 @@ begin
 
   if not exists (
     select 1 from public.absence_swap_requests
-    where id='50000000-0000-4000-8000-000000000001'
+    where id='5a000000-0000-4000-8000-000000000001'
       and status='pending'
       and replacement_response='accepted'
       and replacement_responded_at is not null
@@ -149,7 +149,7 @@ begin
 
   if not exists (
     select 1 from public.absence_swap_requests
-    where id='50000000-0000-4000-8000-000000000002'
+    where id='5a000000-0000-4000-8000-000000000002'
       and status='cancelled'
       and deleted_at is not null
       and deleted_by_role='creator'
@@ -159,7 +159,7 @@ begin
 
   if not exists (
     select 1 from public.absence_swap_requests
-    where id='50000000-0000-4000-8000-000000000003'
+    where id='5a000000-0000-4000-8000-000000000003'
       and status='pending'
       and deleted_at is not null
       and deleted_by_role='replacement'
@@ -169,7 +169,7 @@ begin
 
   if not exists (
     select 1 from public.absence_swap_requests
-    where id='50000000-0000-4000-8000-000000000004'
+    where id='5a000000-0000-4000-8000-000000000004'
       and status='rejected'
       and deleted_at is not null
       and deleted_by_role='admin'
