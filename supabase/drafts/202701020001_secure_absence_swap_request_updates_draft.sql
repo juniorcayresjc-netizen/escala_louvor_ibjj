@@ -171,7 +171,7 @@ revoke update, delete, truncate on table public.absence_swap_requests
   from public, anon, authenticated;
 revoke truncate on table public.absence_swap_requests from service_role;
 
-do $
+do $$
 declare
   v_role text;
   v_privilege text;
