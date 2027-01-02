@@ -964,12 +964,32 @@ async function refreshMemberScheduleRequests(){
 }
 
 async function loadMemberRequests(){
-  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time),member:members!absence_swap_requests_member_id_fkey(name),replacement:members!absence_swap_requests_replacement_member_id_fkey(name)";
+  const baseColumns="id,user_id,member_id,event_id,event_snapshot_name,event_snapshot_type,event_snapshot_date,event_snapshot_time,event_snapshot_location,request_type,role_id,role_snapshot_name,replacement_member_id,reason,status,admin_response,replacement_response,replacement_responded_at,deleted_at,deleted_by,deleted_by_role,deletion_reason,created_at,updated_at,event:events(name,event_date,event_time)";
   const buildQuery=columns=>window.supabaseClient.from("absence_swap_requests")
     .select(columns).is("deleted_at",null).order("created_at",{ascending:false});
-  let {data,error}=await buildQuery(baseColumns);
+  const {data,error}=await buildQuery(baseColumns);
   if(error)throw error;
-  return data||[];
+  const requests=data||[];
+  const swapIds=requests.filter(request=>request.request_type==="swap").map(request=>request.id);
+  if(currentUserRole==="member" && currentMemberId && swapIds.length){
+    const {data:names,error:namesError}=await window.supabaseClient.rpc(
+      "get_my_absence_swap_request_names",
+      {p_request_ids:swapIds}
+    );
+    if(namesError){
+      // A implantação que ainda não recebeu a migration continua exibindo os demais detalhes.
+      console.warn("Não foi possível carregar os nomes dos participantes das trocas:",namesError);
+    }else{
+      const namesByRequest=new Map((names||[]).map(row=>[row.request_id,row]));
+      requests.forEach(request=>{
+        const names=namesByRequest.get(request.id);
+        if(!names)return;
+        request.member={name:names.requester_name};
+        request.replacement={name:names.replacement_name};
+      });
+    }
+  }
+  return requests;
 }
 
 async function refreshMemberPendingAlert(){
