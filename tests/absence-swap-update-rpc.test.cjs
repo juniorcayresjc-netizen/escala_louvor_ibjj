@@ -80,18 +80,31 @@ test("solicitante e substituto recebem exclusão conforme a etapa da troca", () 
     "o cancelamento administrativo só aparece antes da decisão");
 });
 
-test("detalhes da troca permanecem visíveis após aprovação para os dois envolvidos", () => {
-  assert.match(source, /member:members!absence_swap_requests_member_id_fkey\(name\)/,
-    "o nome do solicitante deve vir do relacionamento persistente");
-  assert.match(source, /replacement:members!absence_swap_requests_replacement_member_id_fkey\(name\)/,
-    "o nome do substituto deve vir do relacionamento persistente");
-  assert.match(source, /const isSwapParticipant = request\.request_type === "swap" && \(isCreator \|\| isReplacement\)/,
+test("nomes das trocas são carregados por RPC restrita aos participantes", () => {
+  assert.match(source, /rpc\\(\\s*"get_my_absence_swap_request_names"/,
+    "os nomes não devem depender de JOIN bloqueado pelo RLS de members");
+  assert.match(source, /request\\.member=\\{name:names\\.requester_name\\}/,
+    "o nome do solicitante deve ser associado à solicitação");
+  assert.match(source, /request\\.replacement=\\{name:names\\.replacement_name\\}/,
+    "o nome do substituto deve ser associado à solicitação");
+  assert.match(source, /const isSwapParticipant = request\\.request_type === "swap" && \\(isCreator \\|\\| isReplacement\\)/,
     "solicitante e substituto devem receber os detalhes da troca");
   for (const field of ["Solicitante:", "Substituto:", "Evento:", "Data:", "Horário:", "Função:"]) {
     assert.ok(source.includes(field), "detalhe ausente na tela: " + field);
   }
 });
 
+test("RPC de nomes verifica o participante e não libera a tabela members", () => {
+  const draft = fs.readFileSync(
+    "supabase/drafts/20270102195000_member_swap_request_names_draft.sql",
+    "utf8"
+  );
+  assert.match(draft, /security definer/i);
+  assert.match(draft, /r\\.user_id = auth\\.uid\\(\\)\\s+or r\\.replacement_member_id = v_member_id/i,
+    "somente solicitante ou substituto podem obter os nomes");
+  assert.match(draft, /grant execute on function public\\.get_my_absence_swap_request_names\\(uuid\\[\\]\\) to authenticated/i);
+  assert.match(draft, /revoke all on function public\\.get_my_absence_swap_request_names\\(uuid\\[\\]\\) from anon/i);
+});
 test("RPC protegida bloqueia a solicitação durante alterações concorrentes", () => {
   const draft = fs.readFileSync(
     "supabase/drafts/202701020001_secure_absence_swap_request_updates_draft.sql",
