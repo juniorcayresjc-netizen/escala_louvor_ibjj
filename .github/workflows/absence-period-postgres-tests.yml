@@ -55,6 +55,8 @@ jobs:
         run: node --check script.js
       - name: Testar cancelamento de solicitações
         run: node --test tests/member-request-cancellation.test.js
+      - name: Testar RPCs de alteração de solicitações
+        run: node --test tests/absence-swap-update-rpc.test.cjs
       - name: Testar avisos e cancelamento de ausência pontual
         run: node --test tests/member-pending-alert.test.cjs tests/event-absence-cancellation.test.cjs
       - name: Testar exclusão lógica de integrantes no frontend
@@ -115,6 +117,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261231190000_centralize_pair_rotation_rule.sql
       - name: Testar regra central do rodízio Jairo e Tiane
         run: psql -v ON_ERROR_STOP=1 -f tests/postgres/pair-rotation-contract.sql
+      - name: Aplicar RPCs de solicitações somente no PostgreSQL temporário
+        run: psql -v ON_ERROR_STOP=1 -f supabase/drafts/202701020001_secure_absence_swap_request_updates_draft.sql
+      - name: Testar permissões e fluxos das RPCs de solicitações
+        run: psql -v ON_ERROR_STOP=1 -f tests/postgres/absence-swap-update-rpc-smoke.sql
 
 
   full-backup-tests:
