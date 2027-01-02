@@ -1476,18 +1476,21 @@ async function cancelApprovedAbsencePeriodRequest(requestId){
        !Number.isInteger(result.archived_assignments)){
       throw new Error("O banco não confirmou a restauração integral. Verifique o estado da solicitação antes de tentar novamente.");
     }
+    let refreshFailed=false;
     try{
       await loadApprovedAbsencePeriods();
       await loadCloudEvents();
       saveDB();
     }catch(refreshError){
+      refreshFailed=true;
       console.error("O cancelamento foi concluído, mas a agenda não pôde ser atualizada:",refreshError);
-      alert("Cancelamento e restauração concluídos no banco ("+result.restored_assignments+" participação(ões)). Atualize a página para recarregar a agenda.");
     }
     await renderAdminAbsencePeriodRequests();
     renderHistory();
     refreshDashboardRequestCount();
-    if(!result.restored_assignments){
+    if(refreshFailed){
+      alert("Cancelamento e restauração concluídos no banco ("+result.restored_assignments+" participação(ões)). A agenda não pôde ser atualizada; recarregue a página.");
+    }else if(!result.restored_assignments){
       alert("Ausência cancelada. Não havia participações arquivadas para restaurar.");
     }else{
       alert("Ausência cancelada e "+result.restored_assignments+" participação(ões) restaurada(s) com sucesso. O histórico original foi preservado.");
