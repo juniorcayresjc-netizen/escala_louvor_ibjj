@@ -111,7 +111,7 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002'
 
 -- RPCs devem rejeitar chamadas sem identidade autenticada.
 select set_config('request.jwt.claim.sub','',true);
-do $
+do $$
 begin
   begin
     perform public.respond_to_absence_swap_request(
@@ -130,11 +130,11 @@ begin
     if sqlerrm <> 'É necessário estar autenticado.' then raise; end if;
   end;
 end;
-$;
+$$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
 
 -- Outro integrante não pode excluir solicitação alheia.
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -145,7 +145,7 @@ begin
     if sqlerrm <> 'Você não tem permissão para excluir esta solicitação.' then raise; end if;
   end;
 end;
-$;
+$$;
 
 -- Um integrante que não é o substituto não pode responder.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
@@ -209,7 +209,7 @@ $$;
 
 -- O administrador não pode ocultar uma ausência aprovada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -220,11 +220,11 @@ begin
     if sqlerrm <> 'O administrador só pode excluir solicitações tratadas que não mantenham uma ausência aprovada ativa.' then raise; end if;
   end;
 end;
-$;
+$$;
 
 -- Integrante não pode usar o fluxo administrativo para excluir solicitação tratada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',true);
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -235,7 +235,7 @@ begin
     if sqlerrm <> 'Você não tem permissão para excluir esta solicitação.' then raise; end if;
   end;
 end;
-$;
+$$;
 
 -- O administrador pode excluir uma solicitação tratada, sem ocultar ausência aprovada.
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
@@ -274,7 +274,7 @@ begin
   end if;
 
 -- Uma segunda exclusão da mesma solicitação deve ser rejeitada.
-do $
+do $$
 begin
   begin
     perform public.soft_delete_absence_swap_request(
@@ -285,7 +285,7 @@ begin
     if sqlerrm <> 'A solicitação não foi encontrada ou já foi excluída.' then raise; end if;
   end;
 end;
-$;
+$$;
 
   if not exists (
     select 1 from public.absence_swap_requests
